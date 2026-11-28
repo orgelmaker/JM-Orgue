@@ -6,6 +6,8 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+## [0.9.70] - 2026-11-28
+
 ### Consolebouwer
 - **Intelligent uitlijnen.** Zet een paar bedieningen neer zoals je ze wilt hebben en kies ze met Shift+klik als voorbeeld. **Zet voort** plaatst de overige bedieningen van hetzelfde werk volgens jouw raster: dezelfde afstand, dezelfde regelafstand, hetzelfde afbreekpunt, een eventuele verspringing per rij, en dezelfde maat en vorm. **Maak netjes** schuift bedieningen die bijna op dat raster staan precies op hun plek. Je voorbeelden blijven staan, het blok stopt bij een ander werk, en na afloop kies je Behouden of Terugzetten.
 

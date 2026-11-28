@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Manual para la versión 0.9.69 &middot; noviembre de 2026</div>
+  <div class="onder">Manual para la versión 0.9.70 &middot; noviembre de 2026</div>
 </header>
 
 <p>JM-Orgue es un órgano de tubos virtual para Windows, macOS y Linux. Reproduce directamente los sets de muestras de Hauptwerk y GrandOrgue, incluidos los grandes sets surround y las definiciones Hauptwerk Custom Organ, y se toca con un teclado MIDI, una consola o el ratón. Lo que tocas puede anotarlo al instante, en notación de pentagrama o en klavar, e imprimirlo como PDF. Este manual recorre el programa; las capturas de pantalla proceden de la versión 0.9.16 y posteriores. El texto abarca también el nuevo Diseñador de consola.</p>
@@ -164,6 +164,10 @@
 <figure><img src="afbeeldingen/consolebouwer/orgelscherm-thema.jpg" alt="Una consola personalizada en la pantalla del órgano: el tema llena toda la superficie de juego, con el trémolo como botón."><figcaption>Una consola personalizada en la pantalla del órgano: el tema llena toda la superficie de juego, con el trémolo como botón.</figcaption></figure>
 <!-- bijgewerkt-0969 -->
 
+<p><b>Alineación inteligente.</b> Coloca unos cuantos mandos como los quieres y elígelos como ejemplo con Mayús+clic; reciben un contorno discontinuo. <b>Continuar</b> coloca los demás mandos de la misma división en tu cuadrícula: la misma distancia, el mismo interlineado y salto de línea, un posible desplazamiento por fila, y el mismo tamaño y estilo. El bloque se detiene en otra división; lo que no cabe se queda donde estaba y se indica. <b>Ordenar</b> mueve exactamente a su sitio los mandos que están casi en esa cuadrícula. Tus ejemplos nunca se mueven. Al terminar eliges <b>Conservar</b> o <b>Deshacer</b>.</p>
+<figure><img src="afbeeldingen/consolebouwer/intelligent-uitlijnen.jpg" alt="Alineación inteligente: dos ejemplos (contorno discontinuo) fijan la cuadrícula y el resto de la división la sigue."><figcaption>Alineación inteligente: dos ejemplos (contorno discontinuo) fijan la cuadrícula y el resto de la división la sigue.</figcaption></figure>
+<!-- bijgewerkt-0970 -->
+
 <h3 id="orgelbouwer">Constructor de órganos: combinar registros de varios juegos de muestras</h3>
 <p>Abra el <b>Constructor de órganos</b> o pulse <kbd>F5</kbd>, incluso sin órgano cargado. Puede usar de una a <b>64 definiciones de origen</b>. Empiece en la primera ficha de origen con <b>Elegir definición…</b> y luego use <b>Añadir origen…</b> o la siguiente ficha vacía. Seleccione los registros que quiera usar. Cada registro sigue completo, con sus tubos, capas de sonido, liberaciones y grabaciones de trémolo admitidas. Reparta la selección entre teclados y pedalier propios y ajuste los canales MIDI y los rangos de teclas.</p>
 <p>Cada ficha de origen tiene su propia <b>Carpeta del paquete…</b>, su afinación y, en su caso, su posición de grabación. Las letras de los orígenes continúan tras la Z con AA, AB, etc. Hasta cuatro orígenes se elige el órgano de origen de la lista de registros con botones; desde cinco orígenes se usa la lista desplegable <b>Órgano de origen</b>.</p>
@@ -181,6 +185,8 @@
 <p>Un control aparte de la forma de onda del trémolo grabado queda fuera de esta versión. Las cajas expresivas de secreto GO normales y los distintos grupos de trémolo aún requieren teclados de destino separados; las cajas de rango independientes de JM-ACOUSTICS no tienen esta limitación.</p>
 
 <!-- ============================================================ -->
+<p><b>Volumen por set de muestras.</b> Cada fuente tiene el campo <b>Volume (dB)</b>, de −40 a +20. Se aplica a todos los registros de ese set, para equilibrar los sets entre sí. La afinación automática comprueba además las propias grabaciones: si un set no lleva datos de altura, o no coinciden con lo que suena, JM-Orgue mide la desviación por fuente y la tiene en cuenta. En el registro figura lo que se ha medido para cada fuente.</p>
+
 <h2 id="werkbalk">4. La barra de herramientas</h2>
 <p>Sobre los registros está la barra de herramientas. A la izquierda, los teclados (Pedal, Hauptwerk, &hellip;) son botones: con ellos muestras u ocultas el teclado. A la derecha están las funciones siguientes.</p>
 <table>

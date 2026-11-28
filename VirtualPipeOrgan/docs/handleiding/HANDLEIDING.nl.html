@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Handleiding voor versie 0.9.69 &middot; november 2026</div>
+  <div class="onder">Handleiding voor versie 0.9.70 &middot; november 2026</div>
 </header>
 
 <p>JM-Orgue is een virtueel pijporgel voor Windows, macOS en Linux. Het programma speelt Hauptwerk- en GrandOrgue-samplesets rechtstreeks af, ook grote surround-sets en Hauptwerk Custom Organ-definities, en je bespeelt het met een MIDI-klavier, een orgelconsole of de muis. Wat je speelt kan het meteen noteren, in gewoon notenschrift of in klavar, en afdrukken als PDF. Deze handleiding loopt het programma door; de schermafbeeldingen komen uit versie 0.9.16 en latere versies. De tekst omvat ook de nieuwe Consolebouwer.</p>
@@ -169,6 +169,10 @@
 <figure><img src="afbeeldingen/consolebouwer/orgelscherm-thema.jpg" alt="Een eigen console op het orgelscherm: het thema vult het hele speelvlak, met de tremulant als knop."><figcaption>Een eigen console op het orgelscherm: het thema vult het hele speelvlak, met de tremulant als knop.</figcaption></figure>
 <!-- bijgewerkt-0969 -->
 
+<p><b>Intelligent uitlijnen.</b> Zet een paar bedieningen neer zoals je ze wilt hebben en kies ze met Shift+klik als voorbeeld; ze krijgen een stippellijn. <b>Zet voort</b> plaatst de overige bedieningen van hetzelfde werk volgens jouw raster: dezelfde afstand, regelafstand en afbreekpunt, een eventuele verspringing per rij, en dezelfde maat en vorm. Het blok stopt bij een ander werk; wat niet past blijft staan en wordt gemeld. <b>Maak netjes</b> schuift bedieningen die bijna op dat raster staan precies op hun plek. Je voorbeelden blijven altijd staan. Na afloop kies je <b>Behouden</b> of <b>Terugzetten</b>.</p>
+<figure><img src="afbeeldingen/consolebouwer/intelligent-uitlijnen.jpg" alt="Intelligent uitlijnen: twee voorbeelden (stippellijn) bepalen het raster, de rest van het werk volgt."><figcaption>Intelligent uitlijnen: twee voorbeelden (stippellijn) bepalen het raster, de rest van het werk volgt.</figcaption></figure>
+<!-- bijgewerkt-0970 -->
+
 <h3 id="orgelbouwer">Orgelbouwer: registers uit meerdere samplesets combineren</h3>
 <p>Open <b>Orgelbouwer</b> of druk op <kbd>F5</kbd>, ook zonder geladen orgel. Je kunt één tot <b>64 brondefinities</b> gebruiken. Begin op de eerste bronkaart met <b>Kies definitie…</b> en gebruik daarna <b>Bron toevoegen…</b> of de volgende lege kaart. Selecteer de registers die je wilt gebruiken. Elk register blijft compleet met zijn pijpen, klanklagen, releases en ondersteunde tremulantopnamen. Verdeel de selectie over eigen manualen en pedaal en stel de MIDI-kanalen en toetsbereiken in.</p>
 <p>Elke bronkaart heeft een eigen <b>Pakketmap…</b>, stemming en eventuele opnamepositie. Bronletters lopen na Z door met AA, AB, enzovoort. Tot en met vier bronnen kies je het bronorgel voor de registerlijst met knoppen; vanaf vijf bronnen gebruik je de keuzelijst <b>Bronorgel</b>.</p>
@@ -186,6 +190,8 @@
 <p>Aparte opgenomen tremulant-golfvormbesturing blijft buiten deze versie. Gewone GO-windchestzwelkasten en verschillende tremulantgroepen vragen nog afzonderlijke doelmanualen; onafhankelijke JM-ACOUSTICS-rankkasten hebben die beperking niet.</p>
 
 <!-- ============================================================ -->
+<p><b>Volume per sampleset.</b> Bij elke bron staat het veld <b>Volume (dB)</b>, van −40 tot +20. Het geldt voor alle registers uit die sampleset, zodat je sets onderling in balans brengt. <b>Automatisch gelijkstemmen</b> controleert bovendien de opnamen zelf: draagt een sampleset geen toonhoogtegegevens, of kloppen die niet met wat er klinkt, dan meet JM-Orgue per bron de afwijking en rekent die mee. In het logboek staat per bron wat er gemeten is.</p>
+
 <h2 id="werkbalk">4. De werkbalk</h2>
 <p>Boven de registers staat de werkbalk. Links staan de werken (Pedaal, Hauptwerk, &hellip;) als knoppen: daarmee zet je een werk in of uit beeld. Rechts staan de functies hieronder.</p>
 <table>

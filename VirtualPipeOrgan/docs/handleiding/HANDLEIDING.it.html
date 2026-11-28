@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Manuale per la versione 0.9.69 &middot; novembre 2026</div>
+  <div class="onder">Manuale per la versione 0.9.70 &middot; novembre 2026</div>
 </header>
 
 <p>JM-Orgue è un organo a canne virtuale per Windows, macOS e Linux. Riproduce direttamente i set di campioni Hauptwerk e GrandOrgue, compresi i grandi set surround e le definizioni Hauptwerk Custom Organ, e si suona con una tastiera MIDI, una consolle o il mouse. Ciò che suoni può essere annotato subito, in notazione tradizionale o in klavar, e stampato come PDF. Questo manuale guida attraverso il programma; le schermate provengono dalla versione 0.9.16 e da versioni successive. Il testo tratta anche la nuova Progettazione console.</p>
@@ -164,6 +164,10 @@
 <figure><img src="afbeeldingen/consolebouwer/orgelscherm-thema.jpg" alt="Una console personalizzata nella schermata dell’organo: il tema riempie tutta l’area di gioco, con il tremolo come pulsante."><figcaption>Una console personalizzata nella schermata dell’organo: il tema riempie tutta l’area di gioco, con il tremolo come pulsante.</figcaption></figure>
 <!-- bijgewerkt-0969 -->
 
+<p><b>Allineamento intelligente.</b> Sistema alcuni comandi come li vuoi e sceglili come esempio con Maiusc+clic; ricevono un contorno tratteggiato. <b>Continua</b> colloca gli altri comandi della stessa divisione sulla tua griglia: stessa distanza, stessa interlinea e stesso punto di a capo, un eventuale sfalsamento per fila, stessa misura e stesso stile. Il blocco si ferma a un’altra divisione; ciò che non entra resta dov’era e viene segnalato. <b>Riordina</b> sposta esattamente al loro posto i comandi che sono quasi su quella griglia. I tuoi esempi non si muovono mai. Alla fine scegli <b>Mantieni</b> o <b>Ripristina</b>.</p>
+<figure><img src="afbeeldingen/consolebouwer/intelligent-uitlijnen.jpg" alt="Allineamento intelligente: due esempi (tratteggiati) definiscono la griglia, il resto della divisione segue."><figcaption>Allineamento intelligente: due esempi (tratteggiati) definiscono la griglia, il resto della divisione segue.</figcaption></figure>
+<!-- bijgewerkt-0970 -->
+
 <h3 id="orgelbouwer">Costruttore di organi: combinare registri di più set di campioni</h3>
 <p>Aprite il <b>Costruttore di organi</b> o premete <kbd>F5</kbd>, anche senza un organo caricato. Potete usare da una a <b>64 definizioni sorgente</b>. Cominciate sulla prima scheda sorgente con <b>Scegli definizione…</b>, poi usate <b>Aggiungi sorgente…</b> o la scheda vuota successiva. Selezionate i registri da usare. Ogni registro resta completo, con le sue canne, i suoi strati sonori, i rilasci e le registrazioni di tremolo supportate. Distribuite la selezione su manuali e pedaliera propri e impostate i canali MIDI e le estensioni dei tasti.</p>
 <p>Ogni scheda sorgente ha la propria <b>Cartella del pacchetto…</b>, la propria accordatura e, se serve, la posizione di registrazione. Le lettere delle sorgenti proseguono dopo la Z con AA, AB e così via. Fino a quattro sorgenti scegliete l'organo sorgente per l'elenco dei registri con i pulsanti; da cinque sorgenti in poi usate l'elenco a discesa <b>Organo sorgente</b>.</p>
@@ -181,6 +185,8 @@
 <p>Un controllo separato della forma d'onda del tremolo registrato resta fuori da questa versione. I normali cassoni espressivi del somiere GO e i diversi gruppi di tremolo richiedono ancora manuali di destinazione separati; i cassoni di rango JM-ACOUSTICS indipendenti non hanno questo limite.</p>
 
 <!-- ============================================================ -->
+<p><b>Volume per set di campioni.</b> Ogni sorgente ha il campo <b>Volume (dB)</b>, da −40 a +20. Vale per tutti i registri di quel set, così puoi bilanciare i set tra loro. L’accordatura automatica controlla inoltre le registrazioni stesse: se un set non contiene dati di altezza, o se non corrispondono a ciò che suona, JM-Orgue misura lo scarto per sorgente e ne tiene conto. Nel registro è indicato che cosa è stato misurato per ogni sorgente.</p>
+
 <h2 id="werkbalk">4. La barra degli strumenti</h2>
 <p>Sopra i registri c'è la barra degli strumenti. A sinistra i manuali (Pedale, Hauptwerk, &hellip;) sono pulsanti: con essi mostri o nascondi il manuale. A destra ci sono le funzioni seguenti.</p>
 <table>

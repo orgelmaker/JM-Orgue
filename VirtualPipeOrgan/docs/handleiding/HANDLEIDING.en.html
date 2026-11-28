@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">User guide for version 0.9.69 &middot; November 2026</div>
+  <div class="onder">User guide for version 0.9.70 &middot; November 2026</div>
 </header>
 
 <p>JM-Orgue is a virtual pipe organ for Windows, macOS and Linux. It plays Hauptwerk and GrandOrgue sample sets directly, including large surround sets and Hauptwerk Custom Organ definitions, and you play it with a MIDI keyboard, an organ console or the mouse. It can write down what you play as you go, in staff notation or in klavar, and print it as a PDF. This guide walks through the program; the screenshots come from version 0.9.16 and later versions. The text also covers the new Console designer.</p>
@@ -164,6 +164,10 @@
 <figure><img src="afbeeldingen/consolebouwer/orgelscherm-thema.jpg" alt="A custom console on the organ screen: the theme fills the whole playing area, with the tremulant as a button."><figcaption>A custom console on the organ screen: the theme fills the whole playing area, with the tremulant as a button.</figcaption></figure>
 <!-- bijgewerkt-0969 -->
 
+<p><b>Smart alignment.</b> Place a few controls the way you want them and pick them as examples with Shift+click; they get a dashed outline. <b>Continue</b> places the remaining controls of the same division on your grid: the same spacing, line spacing and line break, any stagger per row, and the same size and style. The block stops at another division; what does not fit stays where it was and is reported. <b>Tidy up</b> moves controls that are almost on that grid exactly into place. Your examples never move. Afterwards you choose <b>Keep</b> or <b>Revert</b>.</p>
+<figure><img src="afbeeldingen/consolebouwer/intelligent-uitlijnen.jpg" alt="Smart alignment: two examples (dashed outline) set the grid, the rest of the division follows."><figcaption>Smart alignment: two examples (dashed outline) set the grid, the rest of the division follows.</figcaption></figure>
+<!-- bijgewerkt-0970 -->
+
 <h3 id="orgelbouwer">Organ builder: combine stops from several sample sets</h3>
 <p>Open <b>Organ builder</b> or press <kbd>F5</kbd>, even without a loaded organ. You can use from one to <b>64 source definitions</b>. Start on the first source card with <b>Choose definition…</b>, then use <b>Add source…</b> or the next empty card. Select the stops you want to use. Each stop stays complete with its pipes, sound layers, releases and supported tremulant recordings. Distribute the selection over your own manuals and pedal and set the MIDI channels and key ranges.</p>
 <p>Each source card has its own <b>Package folder…</b>, tuning and optional recording position. Source letters continue after Z with AA, AB and so on. Up to four sources, you choose the source organ for the stop list with buttons; from five sources on, use the <b>Source organ</b> drop-down list.</p>
@@ -181,6 +185,8 @@
 <p>Separate recorded tremulant waveform control stays outside this version. Ordinary GO windchest swell boxes and different tremulant groups still require separate target manuals; independent JM-ACOUSTICS rank boxes do not have this limitation.</p>
 
 <!-- ============================================================ -->
+<p><b>Volume per sample set.</b> Every source has a <b>Volume (dB)</b> field, from −40 to +20. It applies to all stops from that sample set, so you can balance sets against each other. Automatic equal tuning also checks the recordings themselves: if a sample set carries no pitch data, or the data does not match what sounds, JM-Orgue measures the deviation per source and takes it into account. The log shows what was measured for each source.</p>
+
 <h2 id="werkbalk">4. The toolbar</h2>
 <p>Above the stops is the toolbar. On the left are the divisions (Pedal, Hauptwerk, &hellip;) as buttons: with them you show or hide a division. On the right are the functions below.</p>
 <table>

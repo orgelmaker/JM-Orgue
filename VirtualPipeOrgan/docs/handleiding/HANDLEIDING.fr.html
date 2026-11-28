@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Manuel de la version 0.9.69 &middot; novembre 2026</div>
+  <div class="onder">Manuel de la version 0.9.70 &middot; novembre 2026</div>
 </header>
 
 <p>JM-Orgue est un orgue &agrave; tuyaux virtuel pour Windows, macOS et Linux. Le programme joue directement les jeux d&rsquo;&eacute;chantillons Hauptwerk et GrandOrgue, y compris les grands jeux surround et les d&eacute;finitions Hauptwerk Custom Organ, et se joue avec un clavier MIDI, une console d&rsquo;orgue ou la souris. Il peut noter aussit&ocirc;t ce que vous jouez, en notation classique ou en klavar, et l&rsquo;imprimer en PDF. Ce manuel parcourt le programme&nbsp;; les captures d&rsquo;&eacute;cran proviennent de la version 0.9.16 et de versions ult&eacute;rieures. Le texte couvre aussi le nouveau Créateur de console.</p>
@@ -164,6 +164,10 @@
 <figure><img src="afbeeldingen/consolebouwer/orgelscherm-thema.jpg" alt="Une console personnalisée sur l’écran d’orgue : le thème remplit toute la surface de jeu, avec le tremblant comme bouton."><figcaption>Une console personnalisée sur l’écran d’orgue : le thème remplit toute la surface de jeu, avec le tremblant comme bouton.</figcaption></figure>
 <!-- bijgewerkt-0969 -->
 
+<p><b>Alignement intelligent.</b> Placez quelques commandes comme vous le souhaitez et choisissez-les comme exemples avec Maj+clic ; elles reçoivent un contour en pointillé. <b>Continuer</b> place les autres commandes de la même division sur votre grille : même espacement, même interligne et même retour à la ligne, un éventuel décalage par rangée, ainsi que la même taille et le même style. Le bloc s’arrête à une autre division ; ce qui ne tient pas reste en place et est signalé. <b>Ranger</b> déplace exactement à leur place les commandes presque alignées sur cette grille. Vos exemples ne bougent jamais. Ensuite, vous choisissez <b>Conserver</b> ou <b>Rétablir</b>.</p>
+<figure><img src="afbeeldingen/consolebouwer/intelligent-uitlijnen.jpg" alt="Alignement intelligent : deux exemples (en pointillé) définissent la grille, le reste de la division suit."><figcaption>Alignement intelligent : deux exemples (en pointillé) définissent la grille, le reste de la division suit.</figcaption></figure>
+<!-- bijgewerkt-0970 -->
+
 <h3 id="orgelbouwer">Créateur d’orgue : combiner des jeux issus de plusieurs jeux d’échantillons</h3>
 <p>Ouvrez le <b>Créateur d’orgue</b> ou appuyez sur <kbd>F5</kbd>, même sans orgue chargé. Vous pouvez utiliser de une à <b>64 définitions sources</b>. Commencez sur la première carte source avec <b>Choisir une définition…</b>, puis utilisez <b>Ajouter une source…</b> ou la carte vide suivante. Sélectionnez les jeux à utiliser. Chaque jeu reste complet, avec ses tuyaux, couches sonores, relâchements et enregistrements de tremblant pris en charge. Répartissez la sélection entre vos propres claviers et pédalier, et réglez les canaux MIDI et les étendues de touches.</p>
 <p>Chaque carte source a son propre <b>Dossier du paquet…</b>, son accord et, le cas échéant, sa position d’enregistrement. Les lettres des sources continuent après Z avec AA, AB, etc. Jusqu’à quatre sources, vous choisissez l’orgue source de la liste des jeux avec des boutons ; à partir de cinq sources, utilisez la liste déroulante <b>Orgue source</b>.</p>
@@ -181,6 +185,8 @@
 <p>Une commande distincte de la forme d’onde de tremblant enregistrée reste hors de cette version. Les boîtes expressives de sommier GO ordinaires et les différents groupes de tremblant exigent encore des claviers cibles distincts ; les boîtes de rang JM-ACOUSTICS indépendantes n’ont pas cette limite.</p>
 
 <!-- ============================================================ -->
+<p><b>Volume par banque de sons.</b> Chaque source possède un champ <b>Volume (dB)</b>, de −40 à +20. Il s’applique à tous les jeux de cette banque, pour équilibrer les banques entre elles. L’accord automatique vérifie en outre les enregistrements eux-mêmes : si une banque ne contient pas de données de hauteur, ou si elles ne correspondent pas à ce que l’on entend, JM-Orgue mesure l’écart par source et en tient compte. Le journal indique ce qui a été mesuré pour chaque source.</p>
+
 <h2 id="werkbalk">4. La barre d&rsquo;outils</h2>
 <p>Au-dessus des jeux se trouve la barre d&rsquo;outils. &Agrave; gauche, les claviers (P&eacute;dale, Hauptwerk, &hellip;) sont des boutons&nbsp;: ils permettent d&rsquo;afficher ou de masquer un clavier. &Agrave; droite se trouvent les fonctions ci-dessous.</p>
 <table>
