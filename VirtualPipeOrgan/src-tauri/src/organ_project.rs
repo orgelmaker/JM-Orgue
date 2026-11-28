@@ -37,6 +37,10 @@ fn next_division() -> u32 {
     4
 }
 
+fn is_zero_f32(value: &f32) -> bool {
+    *value == 0.0
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TuningPolicy {
@@ -86,6 +90,10 @@ pub struct ProjectSource {
     pub tuning_policy: TuningPolicy,
     #[serde(default)]
     pub tuning_cents: f32,
+    /// Volume van alle registers uit deze bron (dB). Nul wordt niet weggeschreven,
+    /// zodat een project zonder volumecorrectie hetzelfde bestand blijft.
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub gain_db: f32,
     #[serde(default)]
     pub perspective: Option<String>,
     #[serde(default)]
@@ -167,6 +175,8 @@ pub struct SourceTuning {
     pub target_a4_hz: f64,
     pub cents: f32,
     pub force_tempered: bool,
+    /// Volgnummer van de bron in het project (voor meldingen en de toonhoogtemeting per bron).
+    pub source_index: usize,
 }
 
 pub struct CompiledProject {
@@ -305,6 +315,9 @@ pub fn validate_project(project: &OrganProject) -> Result<(), String> {
         }
         if !source.tuning_cents.is_finite() || !(-1200.0..=1200.0).contains(&source.tuning_cents) {
             return Err("Bronfijnstemming moet tussen -1200 en +1200 cent liggen".into());
+        }
+        if !source.gain_db.is_finite() || !(-40.0..=20.0).contains(&source.gain_db) {
+            return Err("Bronvolume moet tussen -40 en +20 dB liggen".into());
         }
         if source
             .perspective
@@ -1080,7 +1093,7 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
             stop.name = name.trim().into();
         }
         stop.first_midi_note = Some(stop_first(&value.definition, source_stop));
-        stop.gain_db += value.definition.organ.gain_db;
+        stop.gain_db += value.definition.organ.gain_db + source.gain_db;
         stop.amplitude_level *= value.definition.organ.amplitude_level / 100.0;
         stop.pitch_tuning_cents += value.definition.organ.pitch_tuning_cents;
         stop.pitch_correction = 0.0;
@@ -1263,6 +1276,7 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
                 target_a4_hz: project.target_a4_hz,
                 cents: source.tuning_cents,
                 force_tempered: false,
+                source_index: project.sources.iter().position(|s| s.id == source.id).unwrap_or(0),
             },
         );
         definition.stops.push(stop);
@@ -1642,7 +1656,7 @@ mod tests {
                 id: source_id.clone(), path: catalog.path, fingerprint: catalog.fingerprint,
                 package_root: None, reference_a4_hz: 400.0 + f64::from(index),
                 tuning_policy: if index % 2 == 0 { TuningPolicy::Normalize } else { TuningPolicy::Original },
-                tuning_cents: index as f32 / 2.0, perspective: None, resources: Vec::new(),
+                tuning_cents: index as f32 / 2.0, gain_db: 0.0, perspective: None, resources: Vec::new(),
             });
             let stop_id = project.next_stop_id;
             project.next_stop_id += 1;
@@ -1666,6 +1680,7 @@ mod tests {
                         reference_a4_hz: reference,
                         tuning_policy: TuningPolicy::Normalize,
                         tuning_cents: 0.0,
+                        gain_db: 0.0,
                         perspective: None,
                         resources: Vec::new(),
                     }
@@ -2208,6 +2223,32 @@ mod tests {
             let verwacht = if &stop.source_id == auto_bron { TuningPolicy::Auto } else { TuningPolicy::Normalize };
             assert_eq!(compiled.per_stop_tuning[&stop.id].policy, verwacht);
         }
+    }
+
+    /// Volume per bron: komt bovenop de versterking van elk register uit die bron,
+    /// wordt bewaard, en een project zonder correctie houdt hetzelfde bestand.
+    #[test]
+    fn bronvolume_telt_op_bij_de_registers_van_die_bron_en_wordt_bewaard() {
+        let fixture = Fixture::new();
+        let project = fixture.project();
+        let basis = compile_project(&fixture.path(), &save_project(&fixture.path(), project.clone()).unwrap()).unwrap();
+        let stored: serde_json::Value = serde_json::from_slice(&fs::read(fixture.path()).unwrap()).unwrap();
+        assert!(stored["sources"][0].get("gain_db").is_none());
+        let mut luider = project.clone();
+        luider.sources[0].gain_db = 6.0;
+        let saved = save_project(&fixture.path(), luider).unwrap();
+        assert_eq!(load_project(&fixture.path()).unwrap().sources[0].gain_db, 6.0);
+        let compiled = compile_project(&fixture.path(), &saved).unwrap();
+        let bron = &saved.sources[0].id;
+        for stop in &saved.stops {
+            let voor = basis.definition.stops.iter().find(|s| s.id == stop.id).unwrap().gain_db;
+            let na = compiled.definition.stops.iter().find(|s| s.id == stop.id).unwrap().gain_db;
+            let verwacht = if &stop.source_id == bron { 6.0 } else { 0.0 };
+            assert!((na - voor - verwacht).abs() < 1e-6, "register {}: {} -> {}", stop.id, voor, na);
+        }
+        let mut fout = project;
+        fout.sources[0].gain_db = 40.0;
+        assert!(save_project(&fixture.path(), fout).is_err());
     }
 
     #[test]

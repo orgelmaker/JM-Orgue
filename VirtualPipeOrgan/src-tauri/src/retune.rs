@@ -162,6 +162,63 @@ pub fn pipe_pitch_input(
 /// naam). Celestes zweven een paar tot hooguit enkele tientallen cent.
 pub const ZWEVING_MAX_CENTS: f32 = 50.0;
 
+/// Schat de toonhoogte van een opname met autocorrelatie, in absolute cents
+/// (6900 = a' 440 Hz). Zoekt alleen rond de verwachte toon (± 350 cent), zodat
+/// een octaaf- of kwintfout uitgesloten is. Eerst de periode zelf, daarna een
+/// veelvoud ervan voor de nauwkeurigheid. None = te kort of geen duidelijke toon.
+/// Alleen voor de laadthread (samengesteld orgel zonder toonhoogtegegevens).
+pub fn geschatte_cents(mono: &[f32], sample_rate: u32, verwacht_cents: f32) -> Option<f32> {
+    if sample_rate == 0 || !verwacht_cents.is_finite() { return None; }
+    let f0 = 440.0 * 2.0_f64.powf((verwacht_cents as f64 - 6900.0) / 1200.0);
+    if !(50.0..=3000.0).contains(&f0) { return None; }
+    let p0 = sample_rate as f64 / f0;
+    let rek = 2.0_f64.powf(350.0 / 1200.0);
+    let lo = ((p0 / rek).floor() as usize).max(4);
+    let hi = (p0 * rek).ceil() as usize + 1;
+    let n = mono.len();
+    if n < hi * 4 { return None; }
+    let gemiddeld = mono.iter().map(|&x| x as f64).sum::<f64>() / n as f64;
+    let x: Vec<f64> = mono.iter().map(|&v| v as f64 - gemiddeld).collect();
+    // Genormaliseerde autocorrelatie over een vast venster `w`.
+    let r = |lag: usize, w: usize| -> f64 {
+        let (mut num, mut a, mut b) = (0.0, 0.0, 0.0);
+        for i in 0..w {
+            num += x[i] * x[i + lag];
+            a += x[i] * x[i];
+            b += x[i + lag] * x[i + lag];
+        }
+        let den = (a * b).sqrt();
+        if den > 1e-12 { num / den } else { 0.0 }
+    };
+    // Beste lag in [van, tot] met parabolische verfijning; geeft (lag, r).
+    let zoek = |van: usize, tot: usize, w: usize| -> Option<(f64, f64)> {
+        let waarden: Vec<f64> = (van - 1..=tot + 1).map(|lag| r(lag, w)).collect();
+        let (mut beste, mut top) = (0usize, f64::MIN);
+        for (i, &v) in waarden.iter().enumerate().skip(1).take(waarden.len() - 2) {
+            if v > top { top = v; beste = i; }
+        }
+        // Een top op de rand van het zoekgebied is geen top: de toon ligt erbuiten.
+        if beste <= 1 || beste + 2 >= waarden.len() { return None; }
+        let (l, m, h) = (waarden[beste - 1], waarden[beste], waarden[beste + 1]);
+        let d = l - 2.0 * m + h;
+        let verschuiving = if d.abs() > 1e-12 { (0.5 * (l - h) / d).clamp(-0.5, 0.5) } else { 0.0 };
+        Some(((van - 1 + beste) as f64 + verschuiving, top))
+    };
+    let (p1, r1) = zoek(lo, hi, n - hi - 2)?;
+    if r1 < 0.7 { return None; }
+    let m = ((n as f64 / 2.0 / p1).floor() as usize).min(8);
+    let periode = if m >= 2 {
+        let midden = (m as f64 * p1).round() as usize;
+        let marge = ((midden as f64 * 0.01).ceil() as usize).max(2);
+        match zoek(midden - marge, midden + marge, n - midden - marge - 2) {
+            Some((p, rm)) if rm >= 0.5 => p / m as f64,
+            _ => p1,
+        }
+    } else { p1 };
+    let cents = 6900.0 + 1200.0 * (sample_rate as f64 / periode / 440.0).log2();
+    cents.is_finite().then_some(cents as f32)
+}
+
 /// Correctie voor de Origineel-route (zonder hertemperen): een vervangen of
 /// geleende opname naar de originele pijptoon (Hauptwerk "Original organ
 /// tuning"). None = onplausibel (meer dan een octaaf), dan geen correctie.
@@ -198,6 +255,38 @@ pub fn retune_cents(inp: &PipePitchInput) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn toon(hz: f64, sample_rate: u32, seconden: f64) -> Vec<f32> {
+        (0..(sample_rate as f64 * seconden) as usize).map(|i| {
+            let t = i as f64 / sample_rate as f64;
+            let fase = 2.0 * std::f64::consts::PI * hz * t;
+            (0.5 * fase.sin() + 0.3 * (2.0 * fase).sin() + 0.2 * (3.0 * fase + 0.7).sin() + 0.1 * (5.0 * fase).sin()) as f32
+        }).collect()
+    }
+
+    /// Een opname zonder toonhoogtegegevens: de meting vindt de echte toon binnen een cent,
+    /// ook als die een kwarttoon of een halve toon naast de verwachte toon ligt.
+    #[test]
+    fn geschatte_toonhoogte_volgt_de_opname() {
+        for (hz, verwacht) in [(427.0_f64, 6900.0_f32), (415.3, 6900.0), (466.2, 6900.0), (440.0, 6900.0), (128.4, 4800.0), (1046.5 * 0.985, 8400.0)] {
+            let echt = 6900.0 + 1200.0 * (hz / 440.0).log2();
+            for sample_rate in [44_100, 48_000, 96_000] {
+                let gemeten = geschatte_cents(&toon(hz, sample_rate, 0.3), sample_rate, verwacht).expect("toon gevonden");
+                assert!((gemeten as f64 - echt).abs() < 1.0, "{hz} Hz bij {sample_rate}: {gemeten} i.p.v. {echt}");
+            }
+        }
+    }
+
+    #[test]
+    fn geschatte_toonhoogte_weigert_ruis_stilte_en_te_korte_opnamen() {
+        assert_eq!(geschatte_cents(&[0.0; 16_384], 48_000, 6900.0), None);
+        assert_eq!(geschatte_cents(&toon(440.0, 48_000, 0.005), 48_000, 6900.0), None);
+        let mut s = 12345u32;
+        let ruis: Vec<f32> = (0..16_384).map(|_| { s = s.wrapping_mul(1664525).wrapping_add(1013904223); (s >> 8) as f32 / 8_388_608.0 - 1.0 }).collect();
+        assert_eq!(geschatte_cents(&ruis, 48_000, 6900.0), None);
+        // Een toon buiten het zoekgebied (een kwart ernaast) telt niet als meting.
+        assert_eq!(geschatte_cents(&toon(587.3, 48_000, 0.3), 48_000, 6900.0), None);
+    }
 
     #[test]
     fn zwevende_namen_worden_herkend() {

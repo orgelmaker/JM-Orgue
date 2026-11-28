@@ -9,6 +9,9 @@
   export let pageId = null;
   export let editing = false;
   export let selectedId = null;
+  // Voorbeelden voor intelligent uitlijnen (Shift+klik); alleen een markering.
+  export let anchorIds = [];
+  let shiftDown = null;
   // De ontwerper toont de schermkiezer altijd; op het orgelscherm alleen als het ontwerp dat vraagt.
   export let switcher = false;
   // Orgelscherm: kleur en textuur van het ontwerp vullen het hele vlak, niet alleen het bord.
@@ -39,7 +42,8 @@
     event.stopPropagation();
     event.currentTarget?.focus({ preventScroll: true });
     event.currentTarget?.setPointerCapture?.(event.pointerId);
-    dispatch('select', { elementId: element.id });
+    shiftDown = event.shiftKey && mode === 'move' ? element.id : null;
+    dispatch('select', { elementId: element.id, shift: shiftDown != null });
     drag = { element, pageId: page.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, scale, mode, moved: false };
     transient = null; guides = [];
   }
@@ -76,8 +80,11 @@
   }
   function activate(element) {
     if (suppressClick) return;
-    if (editing) dispatch('select', { elementId: element.id });
-    else if (!inert && element.kind !== 'label' && targets.has(`${element.kind}:${element.target_id}`))
+    if (editing) {
+      // De Shift+klik is bij het indrukken al verwerkt; niet nog eens als gewone selectie.
+      if (shiftDown === element.id) { shiftDown = null; return; }
+      dispatch('select', { elementId: element.id });
+    } else if (!inert && element.kind !== 'label' && targets.has(`${element.kind}:${element.target_id}`))
       dispatch('toggle', { kind: element.kind, targetId: element.target_id });
   }
   function learn(element) {
@@ -121,7 +128,7 @@
         <div class="board-trim" aria-hidden="true"></div>
         {#each elements as element (element.id)}
           {@const shown = transient?.id === element.id ? transient : element}
-          <div class="console-element" class:is-label={element.kind === 'label'} style="left:{shown.x}px;top:{shown.y}px;width:{shown.width}px;height:{shown.height}px;font-size:{Math.max(12, Math.min(17, element.width / 8))}px">
+          <div class="console-element" class:is-label={element.kind === 'label'} class:anchor={editing && anchorIds.includes(element.id)} style="left:{shown.x}px;top:{shown.y}px;width:{shown.width}px;height:{shown.height}px;font-size:{Math.max(12, Math.min(17, element.width / 8))}px">
             <ConsoleControl {element} target={targets.get(`${element.kind}:${element.target_id}`)} {editing} {inert}
               selected={selectedId === element.id} on:activate={() => activate(element)} on:learn={() => learn(element)}
               on:pointerdown={(e) => start(e.detail, element)} on:keydown={(e) => key(e.detail, element)} />
@@ -177,6 +184,7 @@
   .board-trim{position:absolute;inset:17px;z-index:1;border:1px solid #ffffff16;border-radius:3px;pointer-events:none}
   .console-board.grid:after{content:'';position:absolute;inset:10px;z-index:1;pointer-events:none;background-image:radial-gradient(#ffffff24 .8px,transparent .8px);background-size:var(--console-grid) var(--console-grid)}
   .console-element{position:absolute;min-width:0;z-index:2}
+  .console-element.anchor{outline:2px dashed var(--console-select,#ffc968);outline-offset:7px;border-radius:10px}
   .console-element:has(:global(.selected)){z-index:3}
   .resize-handle{position:absolute;right:calc(-3px / var(--console-scale,1));bottom:calc(-3px / var(--console-scale,1));display:grid;place-items:center;width:calc(20px / var(--console-scale,1));height:calc(20px / var(--console-scale,1));padding:0;border:1px solid #32210f;background:var(--console-select);color:#281c0e;border-radius:4px;z-index:5;font:500 calc(14px / var(--console-scale,1))/1 sans-serif;cursor:nwse-resize;touch-action:none}
   .resize-handle:focus-visible{outline:3px solid var(--console-select);outline-offset:3px}

@@ -6,6 +6,13 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+### Consolebouwer
+- **Intelligent uitlijnen.** Zet een paar bedieningen neer zoals je ze wilt hebben en kies ze met Shift+klik als voorbeeld. **Zet voort** plaatst de overige bedieningen van hetzelfde werk volgens jouw raster: dezelfde afstand, dezelfde regelafstand, hetzelfde afbreekpunt, een eventuele verspringing per rij, en dezelfde maat en vorm. **Maak netjes** schuift bedieningen die bijna op dat raster staan precies op hun plek. Je voorbeelden blijven staan, het blok stopt bij een ander werk, en na afloop kies je Behouden of Terugzetten.
+
+### Orgelbouwer
+- **Volume per sampleset.** Bij elke bron staat nu een veld Volume (dB), van −40 tot +20. Het geldt voor alle registers uit die sampleset.
+- **Automatisch gelijkstemmen controleert de opnamen zelf.** Een sampleset waarvan de opnamen geen toonhoogtegegevens dragen, of gewoon de nominale noot vermelden terwijl het orgel hoger of lager staat, bleef in een samengesteld orgel op zijn eigen toonhoogte. De app meet nu per bron aan de opnamen hoeveel de werkelijke toon afwijkt en rekent dat mee. Bronnen waarvan de gegevens kloppen blijven ongewijzigd; gewone orgels ook. In het logboek staat per bron wat er gemeten is.
+
 ## [0.9.69] - 2026-11-28
 
 ### Eigen console op het orgelscherm

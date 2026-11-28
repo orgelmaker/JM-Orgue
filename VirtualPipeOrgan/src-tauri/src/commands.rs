@@ -3931,6 +3931,12 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
         })?;
         (Some(compiled), divisions)
     } else { (None, Vec::new()) };
+    // Registers van bronnen met "Automatisch gelijkstemmen": register -> volgnummer van de bron.
+    let project_auto_bron: std::collections::HashMap<u32, usize> = compiled_project.as_ref()
+        .map(|p| p.per_stop_tuning.iter()
+            .filter(|(_, pitch)| matches!(pitch.policy, crate::organ_project::TuningPolicy::Auto))
+            .map(|(&stop, pitch)| (stop, pitch.source_index)).collect())
+        .unwrap_or_default();
     let project_acoustics = compiled_project.as_mut().and_then(|project| project.acoustics.take());
     let project_wind_plan = compiled_project.as_mut().and_then(|project| project.wind.take());
     let project_wind_runtime = {
@@ -4693,6 +4699,57 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
             }
         }
 
+        // Samengesteld orgel met "Automatisch gelijkstemmen": de toonhoogtegegevens
+        // van een bron zijn niet altijd te vertrouwen. Ontbreken ze, of vermelden de
+        // opnamen gewoon de nominale noot terwijl het orgel hoger of lager staat, dan
+        // bleef die bron op zijn eigen toonhoogte. Meet daarom per bron aan de opnamen
+        // zelf hoeveel de werkelijke toon afwijkt van wat de gegevens zeggen (mediaan
+        // over hooguit 64 pijpen in het middengebied). Vanaf 5 cent telt die afwijking
+        // mee; bronnen met kloppende gegevens blijven ongemoeid.
+        let mut bron_afwijking: HashMap<usize, f32> = HashMap::new();
+        if !project_auto_bron.is_empty() {
+            let mut kandidaten: std::collections::BTreeMap<usize, Vec<(&PathBuf, f32, f32)>> = Default::default();
+            for (key, path, inp, original_cents) in &retune_inputs {
+                let Some(&bron) = project_auto_bron.get(&key.0) else { continue };
+                if key.1 & crate::audio::TREM_FLAG != 0 { continue; }
+                let target = crate::retune::target_cents(inp.key_midi, inp.harmonic);
+                if !(4800.0..=8400.0).contains(&target) { continue; }
+                // Dezelfde volgorde als de hertemper-lus hieronder.
+                let volgens_gegevens = inp.measured_cents
+                    .or_else(|| path_buffers.get(&(path.clone(), SegKey::Attack))
+                        .and_then(|b| crate::retune::measured_from_smpl_for_target(b.smpl_unity_note, b.smpl_pitch_fraction_cents, target)))
+                    .or(*original_cents)
+                    .unwrap_or(target);
+                kandidaten.entry(bron).or_default().push((path, target, volgens_gegevens));
+            }
+            for (bron, lijst) in kandidaten {
+                let stap = (lijst.len() / 64).max(1);
+                let mut afwijkingen: Vec<f32> = lijst.iter().step_by(stap).filter_map(|(path, target, volgens_gegevens)| {
+                    let b = path_buffers.get(&((*path).clone(), SegKey::Attack))?;
+                    // Voorbij de aanspraak meten: het laatste deel van de startbuffer.
+                    let n = b.attack_data.len();
+                    let van = n * 2 / 5;
+                    let tot = n.min(van + 16_384);
+                    let mono: Vec<f32> = (van..tot).map(|i| b.attack_data.at(i)).collect();
+                    crate::retune::geschatte_cents(&mono, b.sample_rate, *target).map(|c| c - volgens_gegevens)
+                }).collect();
+                if afwijkingen.len() < 8 {
+                    info!("Samengesteld orgel: bron {}: te weinig meetbare pijpen ({}) om de toonhoogte te controleren", bron + 1, afwijkingen.len());
+                    continue;
+                }
+                afwijkingen.sort_by(|a, b| a.total_cmp(b));
+                let mediaan = afwijkingen[afwijkingen.len() / 2];
+                let spreiding = afwijkingen[afwijkingen.len() * 3 / 4] - afwijkingen[afwijkingen.len() / 4];
+                if mediaan.abs() >= 5.0 {
+                    info!("Samengesteld orgel: bron {} klinkt {:+.1} cent anders dan de toonhoogtegegevens zeggen (gemeten aan {} pijpen, spreiding {:.1} cent); meegenomen bij het gelijkstemmen",
+                        bron + 1, mediaan, afwijkingen.len(), spreiding);
+                    bron_afwijking.insert(bron, mediaan);
+                } else {
+                    info!("Samengesteld orgel: bron {}: toonhoogtegegevens kloppen met de opnamen ({:+.1} cent, {} pijpen)", bron + 1, mediaan, afwijkingen.len());
+                }
+            }
+        }
+
         let mut odf_retune: HashMap<(u32, u32), f32> = HashMap::new();
         let mut retune_rejected = 0usize;
         for (key, path, mut inp, original_cents) in retune_inputs {
@@ -4711,7 +4768,12 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
             }
             let had_measurement = inp.measured_cents.is_some();
             match crate::retune::retune_cents(&inp) {
-                Some(c) => { odf_retune.insert(key, c); }
+                Some(c) => {
+                    // Gemeten bronafwijking (alleen samengesteld orgel): ook een zwevende
+                    // stem schuift mee en houdt zo haar zweving t.o.v. de rest.
+                    let bron = project_auto_bron.get(&key.0).and_then(|bron| bron_afwijking.get(bron)).copied().unwrap_or(0.0);
+                    odf_retune.insert(key, c - bron);
+                }
                 None if had_measurement => retune_rejected += 1,
                 None => {}
             }

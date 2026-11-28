@@ -4,6 +4,7 @@
   import { t, tx } from '../lib/i18n.js';
   import ConsoleSurface from './ConsoleSurface.svelte';
   import { alignConsoleArray, consoleArray } from '../lib/consoleSnap.js';
+  import { continueConsolePattern, tidyConsolePattern } from '../lib/consolePattern.js';
   import { boundedConsoleElement, cloneConsoleLayout, consoleTargets, consoleLayoutError,
     defaultConsoleLayout, missingConsoleTargets, nextConsoleId, normalizeConsoleLayout,
     CONSOLE_APPEARANCES, CONSOLE_THEMES, CONSOLE_TEXTURES, CONSOLE_TEXTURE_MAX_BYTES, CONSOLE_MAX_PAGES, consoleCustomTextureError, roundConsoleAppearance, tredeConsoleAppearance, legacyConsoleAppearance, couplersAsTreden } from '../lib/consoleLayout.js';
@@ -23,6 +24,9 @@
   let forceDirty = false;
   let pageId = draft.pages[0].id;
   let selectedId = null;
+  // Intelligent uitlijnen: de voorbeelden (Shift+klik) en of het laatste voorstel nog terug te zetten is.
+  let anchorIds = [];
+  let proposal = false;
   let history = [];
   let preview = false;
   let grid = 8;
@@ -57,13 +61,13 @@
     const next = cloneConsoleLayout(draft);
     change(next);
     draft = next;
-    error = ''; warning = ''; message = '';
+    error = ''; warning = ''; message = ''; proposal = false;
   }
   function undo() {
     if (!history.length || saving) return;
     draft = history[history.length - 1]; history = history.slice(0, -1);
     if (!draft.pages.some(p => p.id === pageId)) pageId = draft.pages[0].id;
-    selectedId = null; error = ''; message = '';
+    selectedId = null; error = ''; message = ''; proposal = false;
   }
   export function resetDraft() {
     if (saving) return;
@@ -208,6 +212,49 @@
     const appearance = tredeConsoleAppearance(selected?.appearance) && !legacyConsoleAppearance(selected.appearance) ? selected.appearance : 'trede-iron';
     mutate(layout => layout.pages.forEach(p => { p.elements = couplersAsTreden(p, appearance).map(e => boundedConsoleElement(e, p)); }));
   }
+  $: anchors = anchorIds.map(id => page.elements.find(e => e.id === id)).filter(e => e && e.kind !== 'label');
+  function selectElement(detail) {
+    const id = detail.elementId;
+    if (detail.shift) {
+      const base = anchorIds.length ? anchorIds : (selectedId && selectedId !== id ? [selectedId] : []);
+      anchorIds = base.includes(id) ? base.filter(a => a !== id) : [...base, id];
+    } else if (!anchorIds.includes(id)) anchorIds = [];
+    selectedId = id;
+  }
+  function applyPattern(patches) {
+    const currentPage = page.id;
+    mutate(layout => {
+      const p = layout.pages.find(p => p.id === currentPage);
+      p.elements = p.elements.map(e => patches[e.id] ? boundedConsoleElement(e, p, patches[e.id]) : e);
+    });
+  }
+  // Zet voort: de overige bedieningen van hetzelfde werk (en dezelfde soort) als de voorbeelden
+  // volgen het raster van de voorbeelden, in de volgorde van de set.
+  function smartContinue() {
+    if (anchors.length < 2) return;
+    const group = e => `${e.kind}:${targets.find(x => x.kind === e.kind && x.id === e.target_id)?.divisionName ?? ''}`;
+    const groups = new Set(anchors.map(group)), ids = new Set(anchors.map(e => e.id));
+    const order = new Map(targets.map((x, i) => [`${x.kind}:${x.id}`, i]));
+    const rank = e => order.get(`${e.kind}:${e.target_id}`) ?? 1e9;
+    const movers = page.elements.filter(e => e.kind !== 'label' && !ids.has(e.id) && groups.has(group(e))).sort((a, b) => rank(a) - rank(b));
+    const moving = new Set(movers.map(e => e.id));
+    const result = continueConsolePattern(anchors, movers, page.elements.filter(e => !ids.has(e.id) && !moving.has(e.id)), page);
+    if (!result) { error = tx('console_builder.smart_none'); message = ''; return; }
+    if (!result.placed) { message = tx('console_builder.smart_nothing'); return; }
+    applyPattern(result.patches);
+    proposal = true;
+    message = tx(result.unplaced ? 'console_builder.smart_result_rest' : 'console_builder.smart_result').replace('{n}', result.placed).replace('{m}', result.unplaced);
+  }
+  // Maak netjes: wat bijna op het raster van de voorbeelden staat, schuift precies op zijn plek.
+  function smartTidy() {
+    if (anchors.length < 2) return;
+    const result = tidyConsolePattern(anchors, page.elements, page);
+    if (!result) { error = tx('console_builder.smart_none'); message = ''; return; }
+    if (!result.count) { message = tx('console_builder.smart_nothing'); return; }
+    applyPattern(result.patches);
+    proposal = true;
+    message = tx('console_builder.smart_tidy_result').replace('{n}', result.count);
+  }
   function removeSelected() {
     if (!selected) return;
     const id = selected.id;
@@ -264,7 +311,7 @@
     {#if error}<div class="builder-notice error" role="alert">{error}</div>{/if}
     {#if validationError}<div class="builder-notice error" role="alert">{$t('console_builder.invalid_draft')}</div>{/if}
     {#if warning}<div class="builder-notice warning" role="status">{warning}</div>{/if}
-    {#if message}<div class="builder-notice success" role="status">{message}</div>{/if}
+    {#if message}<div class="builder-notice success" role="status"><span>{message}</span>{#if proposal}<span class="proposal-actions"><button type="button" class="btn btn-primary btn-sm" on:click={() => { proposal = false; message = ''; }}>{$t('console_builder.smart_keep')}</button><button type="button" class="btn btn-secondary btn-sm" on:click={undo}>{$t('console_builder.smart_revert')}</button></span>{/if}</div>{/if}
     {#if missing.length}<div class="builder-notice warning" role="status"><span>{$t('console_builder.missing').replace('{n}', missing.length)}</span><button type="button" class="btn btn-secondary btn-sm" disabled={saving} on:click={removeMissing}>{$t('console_builder.remove_missing')}</button></div>{/if}
 
     <div class="builder-settings">
@@ -311,9 +358,9 @@
       <div class="builder-stage">
         <div class="stage-heading"><span>{preview ? $t('console_builder.preview_mode') : $t('console_builder.design_mode')}</span><span>{page.width} × {page.height}</span></div>
         {#if !preview}<div class="canvas-tools"><label><input type="checkbox" bind:checked={snapGuides}>{$t('console_builder.snap_guides')}</label><span>{$t('console_builder.snap_hint')}</span><button type="button" class="btn btn-ghost btn-sm" on:click={() => wideCanvas = !wideCanvas}>{$t(wideCanvas ? 'console_builder.normal_canvas' : 'console_builder.wide_canvas')}</button></div>{/if}
-        <ConsoleSurface layout={draft} {organInfo} {pageId} switcher editing={!preview && !saving && !readingTexture} inert={preview || saving || readingTexture} {selectedId} {grid} {snapGuides}
-          on:pageChange={e => { pageId = e.detail.pageId; selectedId = null; }}
-          on:select={e => { selectedId = e.detail.elementId; }}
+        <ConsoleSurface layout={draft} {organInfo} {pageId} switcher editing={!preview && !saving && !readingTexture} inert={preview || saving || readingTexture} {selectedId} {anchorIds} {grid} {snapGuides}
+          on:pageChange={e => { pageId = e.detail.pageId; selectedId = null; anchorIds = []; }}
+          on:select={e => selectElement(e.detail)}
           on:move={e => moveElement(e.detail)} on:resize={e => resizeElement(e.detail)} />
         {#if !preview}<p class="editor-hint">{$t('console_builder.editor_hint')} {$t('console_builder.screens_hint')}</p>{/if}
         <div class="page-controls">
@@ -344,6 +391,13 @@
               <button type="button" class="btn btn-secondary btn-sm" disabled={saving || rowSize < 2} title={$t('console_builder.align_hint')} on:click={() => alignArray('x')}>{$t('console_builder.align_row').replace('{n}', rowSize)}</button>
               <button type="button" class="btn btn-secondary btn-sm" disabled={saving || columnSize < 2} title={$t('console_builder.align_hint')} on:click={() => alignArray('y')}>{$t('console_builder.align_column').replace('{n}', columnSize)}</button>
             </div>
+            <div class="smart-tools">
+              <h3>{$t('console_builder.smart_title')}</h3>
+              <p>{$t('console_builder.smart_hint').replace('{n}', anchors.length)}</p>
+              <button type="button" class="btn btn-secondary btn-sm" disabled={saving || anchors.length < 2} title={$t('console_builder.smart_continue_hint')} on:click={smartContinue}>{$t('console_builder.smart_continue')}</button>
+              <button type="button" class="btn btn-secondary btn-sm" disabled={saving || anchors.length < 2} title={$t('console_builder.smart_tidy_hint')} on:click={smartTidy}>{$t('console_builder.smart_tidy')}</button>
+              {#if proposal}<p class="smart-result" role="status">{message}</p><div class="proposal-actions"><button type="button" class="btn btn-primary btn-sm" on:click={() => { proposal = false; message = ''; }}>{$t('console_builder.smart_keep')}</button><button type="button" class="btn btn-secondary btn-sm" on:click={undo}>{$t('console_builder.smart_revert')}</button></div>{/if}
+            </div>
             <button type="button" class="btn btn-secondary btn-sm" disabled={saving || page.elements.length >= 512} on:click={duplicate}>{$t('console_builder.duplicate')}</button>
             <button type="button" class="btn btn-ghost btn-sm remove-control" disabled={saving} on:click={removeSelected}>{$t('console_builder.remove')}</button>
           {:else}<p class="no-selection">{$t('console_builder.no_selection')}</p>{/if}
@@ -356,6 +410,12 @@
 
 <style>
   .console-builder{width:100%;padding:24px 24px 32px;color:var(--text);background:var(--bg-dark);box-sizing:border-box;overflow:auto;min-height:100%}
+  .smart-tools{display:flex;flex-direction:column;gap:6px;padding:10px 0 4px;border-top:1px solid var(--stop-porcelain-border)}
+  .smart-tools h3{font-size:12px;margin:0}
+  .smart-tools p{font-size:11.5px;line-height:1.4;color:var(--text-muted);margin:0}
+  .proposal-actions{display:inline-flex;gap:8px;margin-left:auto}
+  .smart-tools .proposal-actions{margin-left:0}
+  .smart-tools p.smart-result{color:var(--text)}
   .builder-heading{display:flex;justify-content:space-between;align-items:center;gap:24px;margin:0 0 20px}
   .builder-heading h1{font:500 27px/1.2 Georgia,serif;margin:4px 0 5px}
   .builder-heading p{color:var(--text-secondary);font-size:13px;margin:0}
