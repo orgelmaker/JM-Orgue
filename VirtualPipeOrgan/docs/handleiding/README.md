@@ -1,6 +1,6 @@
-# Handleiding JM-Orgue 0.9.70
+# Handleiding JM-Orgue 1.0.0
 
-De handleiding bestaat in alle zeven talen van het programma, met schermafdrukken in
+De handleiding voor versie 1.0.0 (december 2026) bestaat in alle zeven talen van het programma, met schermafdrukken in
 die taal. Open de PDF om te lezen of te printen.
 
 | Taal | PDF |
