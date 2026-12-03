@@ -1,6 +1,7 @@
 <script>
   import { createEventDispatcher } from 'svelte';
   import { t } from '../lib/i18n.js';
+  import InterfaceModeButton from './InterfaceModeButton.svelte';
 
   export let organName = null;
   export let organLoaded = false;
@@ -16,8 +17,20 @@
   // (= de bibliotheek) en Algemene Instellingen bereikbaar blijven, anders is
   // er vanuit de instellingen geen weg terug naar het startscherm.
   export let showTabs = false;
+  export let simpleMode = false;
+  export let modeBusy = false;
 
   const dispatch = createEventDispatcher();
+
+  function adjacentTab(event) {
+    let next;
+    if (event.key === 'ArrowLeft') next = event.currentTarget.previousElementSibling;
+    if (event.key === 'ArrowRight') next = event.currentTarget.nextElementSibling;
+    if (next?.getAttribute('role') !== 'tab') return;
+    event.preventDefault();
+    next.focus();
+    next.click();
+  }
 
   $: onHeadphones = audioProfiles?.active === 'headphones';
   // Twee heldere standen (0.7.3): Hoofdtelefoon of Speakers — nooit een derde
@@ -51,12 +64,21 @@
           class="header-tab"
           class:active={activeView === 'orgel'}
           on:click={() => dispatch('setView', 'orgel')}
-          on:keydown={(e) => { if (e.key === 'ArrowRight') dispatch('setView', organLoaded ? 'orgel-instellingen' : (secondary ? 'algemene-instellingen' : 'orgelbouwer')); }}
+          on:keydown={adjacentTab}
           role="tab"
           aria-selected={activeView === 'orgel'}
           tabindex={activeView === 'orgel' ? 0 : -1}
           title="F1"
         >{$t('nav.orgel')}</button>
+        {#if simpleMode}
+          <button type="button" class="header-tab" class:active={activeView === 'basisinstellingen'}
+            on:click={() => dispatch('setView', 'basisinstellingen')}
+            on:keydown={adjacentTab}
+            role="tab" aria-selected={activeView === 'basisinstellingen'}
+            tabindex={activeView === 'basisinstellingen' ? 0 : -1} title="F2">
+            <span aria-hidden="true">⚙</span> {$t('interface_mode.basic')}
+          </button>
+        {:else}
         {#if organLoaded}
           <!-- Orgel-Instellingen heeft zonder geladen orgel niets om in te
                stellen; de tab verdwijnt dan uit de rij. -->
@@ -64,10 +86,7 @@
             class="header-tab"
             class:active={activeView === 'orgel-instellingen'}
             on:click={() => dispatch('setView', 'orgel-instellingen')}
-            on:keydown={(e) => {
-              if (e.key === 'ArrowLeft') dispatch('setView', 'orgel');
-              if (e.key === 'ArrowRight') dispatch('setView', secondary ? 'algemene-instellingen' : 'consolebouwer');
-            }}
+            on:keydown={adjacentTab}
             role="tab"
             aria-selected={activeView === 'orgel-instellingen'}
             tabindex={activeView === 'orgel-instellingen' ? 0 : -1}
@@ -79,10 +98,7 @@
             class="header-tab"
             class:active={activeView === 'consolebouwer'}
             on:click={() => dispatch('setView', 'consolebouwer')}
-            on:keydown={(e) => {
-              if (e.key === 'ArrowLeft') dispatch('setView', 'orgel-instellingen');
-              if (e.key === 'ArrowRight') dispatch('setView', 'orgelbouwer');
-            }}
+            on:keydown={adjacentTab}
             role="tab"
             aria-selected={activeView === 'consolebouwer'}
             tabindex={activeView === 'consolebouwer' ? 0 : -1}
@@ -92,10 +108,7 @@
         {#if !secondary}
           <button class="header-tab" class:active={activeView === 'orgelbouwer'}
             on:click={() => dispatch('setView', 'orgelbouwer')}
-            on:keydown={(e) => {
-              if (e.key === 'ArrowLeft') dispatch('setView', organLoaded ? 'consolebouwer' : 'orgel');
-              if (e.key === 'ArrowRight') dispatch('setView', 'algemene-instellingen');
-            }}
+            on:keydown={adjacentTab}
             role="tab" aria-selected={activeView === 'orgelbouwer'} tabindex={activeView === 'orgelbouwer' ? 0 : -1} title="F5"
           >{$t('nav.organ_builder')}</button>
         {/if}
@@ -103,12 +116,13 @@
           class="header-tab"
           class:active={activeView === 'algemene-instellingen'}
           on:click={() => dispatch('setView', 'algemene-instellingen')}
-          on:keydown={(e) => { if (e.key === 'ArrowLeft') dispatch('setView', secondary ? (organLoaded ? 'orgel-instellingen' : 'orgel') : 'orgelbouwer'); }}
+          on:keydown={adjacentTab}
           role="tab"
           aria-selected={activeView === 'algemene-instellingen'}
           tabindex={activeView === 'algemene-instellingen' ? 0 : -1}
           title="F3"
         >{$t('nav.algemene_instellingen')}</button>
+        {/if}
       </div>
     </div>
   {/if}
@@ -137,7 +151,7 @@
           </svg>
         {/if}
         {profileLabel}
-        {#if status?.outputEqEnabled}
+        {#if !simpleMode && status?.outputEqEnabled}
           <!-- EQ-badge (0.7.78): de uitgangscorrectie van dit profiel staat aan. -->
           <span class="eq-badge" title={$t('eq.badge_title').replace('{name}', status.outputEqName || $t('eq.badge_own'))}>EQ</span>
         {/if}
@@ -165,6 +179,8 @@
           <polyline points="18 15 12 9 6 15"/>
         </svg>
       </button>
+    {:else}
+      <InterfaceModeButton {simpleMode} disabled={modeBusy} on:switch={() => dispatch('switchInterfaceMode')} />
     {/if}
   </div>
 </header>

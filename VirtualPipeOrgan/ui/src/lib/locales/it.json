@@ -3,6 +3,16 @@
     "title": "JM-Orgue",
     "subtitle": "Organo a canne virtuale"
   },
+  "interface_mode": {
+    "normal": "Normale",
+    "basic": "Impostazioni di base",
+    "hold": "Tieni premuto per 3 secondi per passare a {mode}.",
+    "upgrade": "L’interfaccia completa ora si chiama Pro. Tieni premuto Pro per 3 secondi per visualizzare i comandi di base.",
+    "save_prompt": "Salvare il progetto prima di passare a Normale?",
+    "save_switch": "Salva e cambia",
+    "stay": "Resta in Pro",
+    "recordings": "Registrazioni"
+  },
   "splash": {
     "starting": "Avvio in corso…",
     "audio_starting": "Avvio dell'uscita audio (ASIO)…"
@@ -1603,6 +1613,18 @@
     "enclosures_hint": "Queste casse espressive provengono dalla configurazione acustica del set e agiscono per fila, indipendentemente dalla tastiera. Assegna un pedale a ogni cassa.",
     "ranks": "file",
     "pipes": "canne"
+  },
+  "basic_setup": {
+    "activate_output": "Scegli un’uscita audio attiva per assegnare le tastiere.",
+    "division_outputs": "Uscita per tastiera",
+    "default_outputs": "Predefinita ({channels})",
+    "single_outputs": "Uscite singole",
+    "title": "Impostazioni di base",
+    "keyboards": "Manuali e pedaliera",
+    "test_tone": "Riproduci tono di prova",
+    "all_inputs": "Tutti gli ingressi MIDI",
+    "optional_swell": "Pedale di espressione (facoltativo)",
+    "play": "Suona"
   },
   "wizard": {
     "device": "Dispositivo",

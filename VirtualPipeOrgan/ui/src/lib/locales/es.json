@@ -3,6 +3,16 @@
     "title": "JM-Orgue",
     "subtitle": "Órgano de tubos virtual"
   },
+  "interface_mode": {
+    "normal": "Normal",
+    "basic": "Ajustes básicos",
+    "hold": "Mantén pulsado durante 3 segundos para cambiar a {mode}.",
+    "upgrade": "La interfaz completa ahora se llama Pro. Mantén pulsado Pro durante 3 segundos para ver los controles de interpretación básicos.",
+    "save_prompt": "¿Guardar este diseño antes de cambiar al modo Normal?",
+    "save_switch": "Guardar y cambiar",
+    "stay": "Seguir en Pro",
+    "recordings": "Grabaciones"
+  },
   "splash": {
     "starting": "Iniciando…",
     "audio_starting": "Iniciando la salida de audio (ASIO)…"
@@ -1603,6 +1613,18 @@
     "enclosures_hint": "Estas cajas expresivas proceden de la configuración acústica del set y actúan por hilera, independientemente del teclado. Asigne un pedal a cada caja.",
     "ranks": "hileras",
     "pipes": "tubos"
+  },
+  "basic_setup": {
+    "activate_output": "Selecciona una salida de audio activa para asignar los teclados.",
+    "division_outputs": "Salida por teclado",
+    "default_outputs": "Predeterminada ({channels})",
+    "single_outputs": "Salidas individuales",
+    "title": "Ajustes básicos",
+    "keyboards": "Teclados y pedalero",
+    "test_tone": "Reproducir tono de prueba",
+    "all_inputs": "Todas las entradas MIDI",
+    "optional_swell": "Pedal de expresión (opcional)",
+    "play": "Tocar"
   },
   "wizard": {
     "device": "Dispositivo",

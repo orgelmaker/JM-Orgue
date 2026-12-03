@@ -3,6 +3,16 @@
     "title": "JM-Orgue",
     "subtitle": "Wirtualne organy piszczałkowe"
   },
+  "interface_mode": {
+    "normal": "Normalny",
+    "basic": "Ustawienia podstawowe",
+    "hold": "Przytrzymaj przez 3 sekundy, aby przełączyć na tryb {mode}.",
+    "upgrade": "Pełny interfejs nazywa się teraz Pro. Przytrzymaj przycisk Pro przez 3 sekundy, aby włączyć podstawowe elementy sterowania.",
+    "save_prompt": "Zapisać projekt przed przełączeniem na tryb normalny?",
+    "save_switch": "Zapisz i przełącz",
+    "stay": "Pozostań w Pro",
+    "recordings": "Nagrania"
+  },
   "splash": {
     "starting": "Uruchamianie…",
     "audio_starting": "Uruchamianie wyjścia audio (ASIO)…"
@@ -1603,6 +1613,18 @@
     "enclosures_hint": "Te szafy ekspresyjne pochodzą z konfiguracji akustycznej zestawu i działają per głos, niezależnie od klawiatury. Przypisz pedał do każdej szafy.",
     "ranks": "głosy",
     "pipes": "piszczałek"
+  },
+  "basic_setup": {
+    "activate_output": "Wybierz aktywne wyjście audio, aby przypisać klawiatury.",
+    "division_outputs": "Wyjścia poszczególnych klawiatur",
+    "default_outputs": "Domyślnie ({channels})",
+    "single_outputs": "Pojedyncze wyjścia",
+    "title": "Ustawienia podstawowe",
+    "keyboards": "Manuały i pedał",
+    "test_tone": "Odtwórz dźwięk testowy",
+    "all_inputs": "Wszystkie wejścia MIDI",
+    "optional_swell": "Pedał ekspresji (opcjonalnie)",
+    "play": "Graj"
   },
   "wizard": {
     "device": "Urządzenie",

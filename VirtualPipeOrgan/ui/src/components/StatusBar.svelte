@@ -5,6 +5,7 @@
 
   export let status = {};
   export let error = null;
+  export let simpleMode = false;
 
   // App-versie dynamisch uit tauri.conf.json (voorheen hardcoded en verouderd).
   let appVersion = '';
@@ -35,6 +36,7 @@
       </div>
     {/if}
 
+    {#if !simpleMode}
     <div class="status-item">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M12 20v-6M6 20V10M18 20V4"/>
@@ -51,6 +53,7 @@
         <span title={$t('status_bar.licht_title')} style="color: var(--warning, #d9a441);">· {$t('status_bar.licht')}</span>
       {/if}
     </div>
+    {/if}
   </div>
 
   <div class="status-group">

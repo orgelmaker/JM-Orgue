@@ -3,6 +3,16 @@
     "title": "JM-Orgue",
     "subtitle": "Virtueel pijporgel"
   },
+  "interface_mode": {
+    "normal": "Normaal",
+    "basic": "Basisinstellingen",
+    "hold": "Houd 3 seconden ingedrukt om naar {mode} te gaan.",
+    "upgrade": "De volledige bediening heet nu Pro. Houd de knop Pro 3 seconden ingedrukt voor de eenvoudige speelstand.",
+    "save_prompt": "Wil je dit ontwerp opslaan voordat je naar Normaal gaat?",
+    "save_switch": "Opslaan en wisselen",
+    "stay": "In Pro blijven",
+    "recordings": "Opnamen"
+  },
   "splash": {
     "starting": "Bezig met starten…",
     "audio_starting": "Audio-uitgang (ASIO) wordt gestart…"
@@ -1603,6 +1613,18 @@
     "enclosures_hint": "Deze zwelkasten komen uit de akoestische configuratie van de set en werken per rank, los van het klavier. Koppel per kast een trede.",
     "ranks": "ranks",
     "pipes": "pijpen"
+  },
+  "basic_setup": {
+    "activate_output": "Kies eerst een werkende audio-uitgang om de klavieren toe te wijzen.",
+    "division_outputs": "Uitgang per klavier",
+    "default_outputs": "Standaard ({channels})",
+    "single_outputs": "Losse uitgangen",
+    "title": "Basisinstellingen",
+    "keyboards": "Klavieren en pedaal",
+    "test_tone": "Testtoon afspelen",
+    "all_inputs": "Alle MIDI-ingangen",
+    "optional_swell": "Zweltrede (optioneel)",
+    "play": "Spelen"
   },
   "wizard": {
     "device": "Apparaat",

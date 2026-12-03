@@ -547,6 +547,21 @@ fn route_test_only(
             "app_data_dir": state.app_data_dir.to_string_lossy(),
             "process_id": std::process::id(),
         })),
+        (tiny_http::Method::Get, "/settings/interface_mode") => {
+            crate::interface_mode::read(&state.app_data_dir)
+                .map(|prefs| json!(prefs)).map_err(|e| (500, e.to_string()))
+        }
+        (tiny_http::Method::Post, "/settings/interface_mode") => {
+            #[derive(serde::Deserialize)]
+            struct Selection { mode: crate::interface_mode::InterfaceMode }
+            let selection: Selection = serde_json::from_str(body).map_err(|e| (400, e.to_string()))?;
+            crate::interface_mode::select(&state.app_data_dir, selection.mode)
+                .map(|prefs| json!(prefs)).map_err(|e| (500, e.to_string()))
+        }
+        (tiny_http::Method::Post, "/settings/interface_mode/dismiss_hint") => {
+            crate::interface_mode::dismiss_hint(&state.app_data_dir)
+                .map(|prefs| json!(prefs)).map_err(|e| (500, e.to_string()))
+        }
         (tiny_http::Method::Get, "/stops/drawn") => Ok(handle_drawn_stops(state)),
         // Setzer-oproep / General Cancel: hele registratie in één keer zetten
         // (zelfde kern als het Tauri-commando set_drawn_stops). Body {"ids":[..]}.
@@ -1505,8 +1520,9 @@ fn handle_set_division_channels(state: &AppState, body: &str) -> Result<Value, (
     let channels: Vec<u16> = v.get("channels").and_then(|c| c.as_array())
         .map(|a| a.iter().filter_map(|x| x.as_u64()).map(|x| x as u16).collect())
         .unwrap_or_default();
-    crate::commands::set_division_output_channels_inner(state, division, channels.clone())
-        .map_err(|e| (500u16, e))?;
+    let expected = v.get("expected_organ_id").and_then(Value::as_str);
+    crate::commands::set_division_output_channels_inner(state, division, channels.clone(), expected)
+        .map_err(|e| (if expected.is_some() { 409u16 } else { 500u16 }, e))?;
     Ok(json!({ "ok": true, "division": division, "channels": channels }))
 }
 

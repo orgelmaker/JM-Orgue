@@ -63,6 +63,21 @@ De meerbronnenproef gebruikt `testen/orgelbouwer-meerbronnen-2026-11-26`.
 | `organ_project_multisource_ui_test.mjs` | Componentprocedure met echte Svelte en IPC-mocks: één beginvak, bronnen toevoegen, stemming/pakketmap per bron, keuzelijst vanaf vijf bronnen, labels na Z, grens 64/65 en compacte vensterbreedte. Native audio loopt via de achtergrondproef. |
 
 Projecten gebruiken nog schema 1 en kunnen één tot 64 bronnen bevatten.
+
+## Normaal en Pro op de achtergrond testen
+
+Voer vanuit `VirtualPipeOrgan` de volgende twee proeven uit met een gebouwde Windows-app. Elke proef maakt een eigen profiel en schrijft zijn bevindingen naar `result.json` in een nieuwe map onder `--output`.
+
+```powershell
+py testscripts/interface_mode_background_test.py --exe target/release/vpo-app.exe --output ../testen/normaal-pro
+py testscripts/interface_mode_webview_test.py --exe target/release/vpo-app.exe --output ../testen/normaal-pro
+```
+
+De eerste proef controleert onder meer profielopslag, registratie en twee orgels in dezelfde map. De tweede gebruikt de ingebouwde WebView2 op een apart Windows-bureaublad en vereist de Python-pakketten `pywin32` en `websocket-client`. Deze proef bedient de standknop en start de app opnieuw.
+
+De componentproeven `basic_settings_ui_test.mjs`, `midi_input_restart_ui_test.mjs` en `interface_mode_panel_ui_test.mjs` gebruiken headless Chromium. Geef met `--playwright` en `--chrome` de paden naar Playwright en de browser op als die afwijken van de lokale standaard.
+
+Met `py testscripts/basic_output_routing_background_test.py --exe target/release/vpo-app.exe` controleer je de kanaalkeuzes voor drie werken, de overdracht tussen Normaal en Pro en de opslag na een herstart. Deze proef start zelf een headless browser en de native app en accepteert ook `--playwright`, `--chrome` en `--output`.
 Bestaande projecten met twee bronnen blijven geldig. De globale grenzen blijven
 2.048 registers, 16 gebruikte rankkasten, 256 actieve windcompartimenten en
 4.096 windcontrollers; die worden niet per bron vermenigvuldigd. De interface

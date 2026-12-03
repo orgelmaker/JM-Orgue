@@ -19,6 +19,7 @@ mod background_sounds;
 mod feedback;
 mod geheugen;
 mod import_pakketroot;
+mod interface_mode;
 mod library;
 mod orgelbundel;
 mod orgelvlaggen;
@@ -345,6 +346,9 @@ fn main() {
             std::fs::create_dir_all(&app_data_dir).ok();
             info!("App data directory: {:?}", app_data_dir);
 
+            if let Err(error) = interface_mode::initialize(&app_data_dir) {
+                tracing::warn!("Bedieningsstand initialiseren mislukt: {}", error);
+            }
             let state = AppState::new(app_data_dir);
             // Uitgangscorrectie (0.7.77) van de laatst actieve profielsoort
             // meteen op de verse audiothread, nog vóór de frontend er is.
@@ -532,6 +536,9 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            interface_mode::get_interface_mode,
+            interface_mode::set_interface_mode,
+            interface_mode::dismiss_interface_mode_hint,
             // Automatische update (0.7.40): audio/MIDI netjes afsluiten vlak
             // vóór de installer start.
             commands::prepare_for_update,

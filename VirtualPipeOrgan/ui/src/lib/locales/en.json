@@ -3,6 +3,16 @@
     "title": "JM-Orgue",
     "subtitle": "Virtual pipe organ"
   },
+  "interface_mode": {
+    "normal": "Normal",
+    "basic": "Basic settings",
+    "hold": "Hold for 3 seconds to switch to {mode}.",
+    "upgrade": "The full interface is now called Pro. Hold the Pro button for 3 seconds for simpler playing controls.",
+    "save_prompt": "Save this design before switching to Normal?",
+    "save_switch": "Save and switch",
+    "stay": "Stay in Pro",
+    "recordings": "Recordings"
+  },
   "splash": {
     "starting": "Starting…",
     "audio_starting": "Starting audio output (ASIO)…"
@@ -1603,6 +1613,18 @@
     "enclosures_hint": "These swell boxes come from the set's acoustic configuration and work per rank, independent of the keyboard. Assign a pedal to each box.",
     "ranks": "ranks",
     "pipes": "pipes"
+  },
+  "basic_setup": {
+    "activate_output": "Choose a working audio output to route the keyboards.",
+    "division_outputs": "Output per keyboard",
+    "default_outputs": "Default ({channels})",
+    "single_outputs": "Individual outputs",
+    "title": "Basic settings",
+    "keyboards": "Manuals and pedal",
+    "test_tone": "Play test tone",
+    "all_inputs": "All MIDI inputs",
+    "optional_swell": "Swell pedal (optional)",
+    "play": "Play"
   },
   "wizard": {
     "device": "Device",

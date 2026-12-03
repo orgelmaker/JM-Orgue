@@ -4,6 +4,7 @@
   import { bestandsNaam, speeltNu, afspeelStappen } from '../lib/midiSpeler.js';
   import { open, confirm } from '@tauri-apps/plugin-dialog';
   import ConsoleBuilder from './ConsoleBuilder.svelte';
+  import BasicSettings from './BasicSettings.svelte';
   import OrganBuilder from './OrganBuilder.svelte';
   import ConsoleSurface from './ConsoleSurface.svelte';
   import { normalizeConsoleLayout, missingConsoleTargets } from '../lib/consoleLayout.js';
@@ -34,6 +35,7 @@
   export let loadingProgress = 0;
   export let loadingMessage = '';
   export let showOrganBrowser = true;
+  export let simpleMode = false;
 
   // The portable design belongs to the full organ definition ID. Window/page
   // selection remains local to each screen; drafts never enter autosave.
@@ -126,6 +128,13 @@
       if (organInfo?.id === id && organLoadEpoch === epoch) consoleLayoutError = String(e);
     }
   }
+  export async function allowModeChange() {
+    if (consoleSaving || organProjectSaving) return false;
+    if (activeView === 'consolebouwer' && consoleBuilder) return consoleBuilder.allowModeChange();
+    if (activeView === 'orgelbouwer' && organBuilder) return organBuilder.allowModeChange();
+    return true;
+  }
+
   export async function magConsoleVerlaten() {
     if (organProjectSaving) return false;
     if (organDraftDirty) {
@@ -258,6 +267,7 @@
   export let activeView = 'orgel';
   // Loopt de audio-stream? (uit de status-poll in App; voor de motor-melding)
   export let audioRunning = false;
+  export let applyBasicAudioOutput = null;
   export let audioDevices = [];
   export let audioHosts = [];
   export let selectedAudioHost = null;
@@ -271,6 +281,7 @@
   let deviceChannels = {};
   // Audio-uitvoerprofielen (speakers/hoofdtelefoon) — beheerd in App.svelte.
   export let audioProfiles = { speakers: null, headphones: null, active: null };
+  export let audioProfileSwitching = false;
   // Telt op bij elke geslaagde audio-uitgang-herbouw: de per-orgel DSP moet dan
   // opnieuw op de verse audio-thread toegepast worden, ook al is het orgel-id
   // gelijk gebleven (auditbevinding 20).
@@ -2187,14 +2198,41 @@
 
   // Spiegel van de per-klavier-kanalen verversen wanneer een ander venster ze
   // wijzigde (alleen lezen; apply_saved_output_channels niet opnieuw draaien).
-  $: if (divisionChannelsVersion > 0 && organInfo?.divisions?.length) refreshDivisionChannelMirror();
+  let routingReadGeneration = 0;
+  let routingReadyFor = null;
+  let routingReadError = '';
+  let routingNeedsReload = false;
+  let routingWritePending = false;
+  let routingWrite = null;
+  export function pendingDivisionOutputs() { return routingWrite; }
+  $: routingContext = organInfo?.id ? JSON.stringify([organInfo.id, organLoadEpoch, audioEpoch, audioProfiles?.active]) : null;
+  $: basicRoutingOpen = simpleMode && !secondary && activeView === 'basisinstellingen' && !showOrganBrowser;
+  $: if (routingContext && !audioProfileSwitching && (basicRoutingOpen || divisionChannelsVersion > 0)) refreshDivisionChannelMirror();
   async function refreshDivisionChannelMirror() {
+    const generation = ++routingReadGeneration;
+    const context = routingContext;
+    routingReadyFor = null;
+    routingReadError = '';
+    routingNeedsReload = false;
+    let restored = !basicRoutingOpen;
     try {
+      if (basicRoutingOpen) {
+        await tick();
+        await organSettingsPromise;
+        restored = true;
+      }
       const chans = await invoke('get_division_output_channels');
+      if (generation !== routingReadGeneration || context !== routingContext || audioProfileSwitching) return;
       const m = {};
-      organInfo.divisions.forEach((d, i) => { if (Array.isArray(chans?.[i]) && chans[i].length) m[d.name] = chans[i]; });
+      organInfo.divisions.forEach((d, i) => { if (Array.isArray(chans[i]) && chans[i].length) m[d.name] = chans[i]; });
       divisionOutputChannels = m;
-    } catch (e) {}
+      routingReadyFor = context;
+    } catch (e) {
+      if (generation === routingReadGeneration && context === routingContext) {
+        routingReadError = String(e);
+        routingNeedsReload = !restored;
+      }
+    }
   }
 
   function getDivisionChannels(div) {
@@ -2586,23 +2624,45 @@
   // Pas tonen zodra het orgelscherm écht in beeld is: bij de autoload aan
   // het begin staat de app nog op de bibliotheek, en daar hoort de wizard
   // niet overheen. Zodra de organist het orgel opent, komt hij.
-  let wizardPending = false;
-  $: if (wizardPending && organInfo?.id && !showOrganBrowser && activeView === 'orgel' && !loading) {
-    wizardPending = false; wizardStap = 0; wizardOpen = true;
+  let wizardPendingFor = null;
+  $: wizardOrganId = organInfo?.id ?? null;
+  $: if (wizardPendingFor && wizardPendingFor === wizardOrganId && !showOrganBrowser && activeView === 'orgel' && !loading) {
+    wizardPendingFor = null;
+    if (simpleMode) dispatch('setView', 'basisinstellingen');
+    else wizardStart();
     invoke('ui_log', { msg: 'wizard: geopend' }).catch(() => {});
   }
-  async function checkSetupWizard() {
-    if (secondary) return;
+  async function checkSetupWizard(organId) {
     const gen = ++wizardCheckGen;
+    wizardPendingFor = null;
+    if (secondary || !organId) return;
     for (const wacht of [0, 400, 800, 1500, 3000]) {
       if (wacht) await new Promise(r => setTimeout(r, wacht));
       if (gen !== wizardCheckGen) return;
       try {
-        if (await invoke('take_setup_wizard_pending')) { wizardPending = true; invoke('ui_log', { msg: `wizard: vlag ontvangen (secondary=${secondary})` }).catch(() => {}); return; }
+        if (await invoke('take_setup_wizard_pending')) {
+          if (gen === wizardCheckGen) wizardPendingFor = organId;
+          return;
+        }
       } catch (e) {}
     }
   }
-  $: if (organInfo?.id) checkSetupWizard();
+  $: checkSetupWizard(wizardOrganId);
+  async function finishBasicSetup(organId) {
+    if (organId && organId === organInfo?.id) {
+      wizardPendingFor = null;
+      await invoke('set_setup_wizard_done');
+      if (organId !== organInfo?.id) return;
+      dispatch('persistSettings');
+    }
+    dispatch('setView', 'orgel');
+  }
+  function closeBasicSwell(division) {
+    if (pedalLearnModal?.kind !== 'zwel' || pedalLearnModal.division !== division) return;
+    const pending = pedalLearnModal.step === 1 || pedalLearnModal.step === 2;
+    pedalLearnModal = null;
+    if (pending) cancelPedalLearn();
+  }
   function wizardStart() { wizardStap = 0; wizardOpen = true; }
   function wizardSluit(klaar) {
     wizardOpen = false;
@@ -2872,17 +2932,25 @@
       invoke('set_pitch_offset_cents', { cents: pitchOffsetCents }).catch(console.error);
     }, 60);
   }
+  async function saveDivisionOutputs(division, channels) {
+    if (routingWritePending || audioProfileSwitching || !organInfo?.id) return;
+    const context = routingContext;
+    const organId = organInfo.id;
+    const profile = audioProfiles?.active ?? null;
+    routingWritePending = true;
+    try {
+      routingWrite = invoke('set_division_output_channels', { division, channels, expectedOrganId: organId });
+      await routingWrite;
+      if (context !== routingContext || audioProfileSwitching) return;
+      divisionOutputChannels = { ...divisionOutputChannels, [division]: channels };
+      dispatch('divisionChannelsChanged', { organId, profile, division, channels });
+    } finally { routingWrite = null; routingWritePending = false; }
+  }
   function toggleDivisionChannel(div, ch) {
     let list = getDivisionChannels(div).slice();
     if (list.includes(ch)) list = list.filter(x => x !== ch);
     else { list.push(ch); list.sort((a, b) => a - b); }
-    divisionOutputChannels[div] = list;
-    divisionOutputChannels = divisionOutputChannels;
-    // set_division_output_channels schrijft de per-orgel state in de backend (geen localStorage meer);
-    // daarna het actieve profiel laten bijwerken (App.svelte) — pas na bevestiging.
-    invoke('set_division_output_channels', { division: div, channels: list })
-      .then(() => dispatch('divisionChannelsChanged'))
-      .catch(() => {});
+    saveDivisionOutputs(div, list).catch(e => console.error('Klavieruitgangen instellen mislukt:', e));
   }
 
   function getDivisionCcis(div) { return divisionCcis[div] === true; }
@@ -5237,6 +5305,7 @@
   let imageRefreshFired = {};
   const IMAGE_REFRESH_HOLD_MS = 3000;
   function startRefreshImage(e, organ) {
+    if (simpleMode) return;
     // Alleen primaire muisknop of touch — rechter-klik niet.
     if (e.button != null && e.button !== 0) return;
     // Pointerdown op een actieknop (foto kiezen, verwijderen, …) is géén
@@ -5867,7 +5936,7 @@
     // aanraakscherm net zo over de registers kunt vegen als met de muis.
     // Herschikken blijft muis-met-Shift — een aanraakscherm heeft geen Shift.
     if (e.pointerType === 'mouse' ? e.button !== 0 : !['touch', 'pen'].includes(e.pointerType)) return;
-    const mode = (e.pointerType === 'mouse' && e.shiftKey) ? 'reorder' : 'paint';
+    const mode = (!simpleMode && e.pointerType === 'mouse' && e.shiftKey) ? 'reorder' : 'paint';
     const organ = displayOrgan || organInfo || demoOrgan;
     const first = organ?.divisions?.find(d => d.name === divName)?.stops?.[idx];
     // 0.8.78: registerklik al bij pointerdown versturen (100-200 ms eerder dan
@@ -6157,6 +6226,7 @@
   let divDragJustEnded = false;
 
   function divPointerDown(e, idx) {
+    if (simpleMode) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     divDrag = { fromIdx: idx, startX: e.clientX, startY: e.clientY, active: false, overIdx: idx };
     window.addEventListener('pointermove', divPointerMove);
@@ -6210,7 +6280,19 @@
 <svelte:window bind:innerWidth={vensterBreedte} on:click={() => { indelingOpen = false; midiMenuOpen = false; }} />
 
 <main class="console">
-  {#if loading}
+  {#if simpleMode && !secondary && activeView === 'basisinstellingen' && !showOrganBrowser}
+    {#key wizardOrganId}
+      <BasicSettings {organInfo} {audioDevices} {selectedAudioDevice} {audioRunning}
+        testChannel={(Number(outputPairSel) || 0) * 2} applyAudioOutput={applyBasicAudioOutput}
+        {audioChannels} activeProfile={audioProfiles?.active} {divisionOutputChannels}
+        routesReady={routingContext === routingReadyFor && !loading} routeReadError={routingReadError} {routingNeedsReload}
+        outputSwitching={audioProfileSwitching || routingWritePending} {saveDivisionOutputs} on:refreshRoutes={refreshDivisionChannelMirror}
+        on:reloadOrgan={reloadCurrentOrgan}
+        {midiDevices} {selectedMidiDevice} {midiConnected} {midiMapByDiv}
+        {swellBindings} {learningSwellDivision} learnSwell={learnSwellPedal} closeSwell={closeBasicSwell} finish={finishBasicSetup}
+        on:selectAudioDevice on:connectMidi on:setMidiMapping />
+    {/key}
+  {:else if loading}
     <div class="loading-container fade-in">
       <div class="spinner"></div>
       <div class="loading-text">{loadingMessage}</div>
@@ -6260,6 +6342,7 @@
             </svg>
             {$t('library.scan_folder')}
           </button>
+          {#if !simpleMode}
           <button class="btn btn-secondary btn-sm" on:click={exportOrganFile} title={$t('library.export')}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -6275,6 +6358,7 @@
             </svg>
             {$t('library.app_settings_button')}
           </button>
+          {/if}
         </div>
       </div>
 
@@ -6303,11 +6387,12 @@
             on:pointerup={() => cancelRefreshImage(organ)}
             on:pointerleave={() => cancelRefreshImage(organ)}
             on:pointercancel={() => cancelRefreshImage(organ)}
-            title={$t('library.refresh_hold_hint')}
+            title={simpleMode ? organ.name : $t('library.refresh_hold_hint')}
             role="button"
             tabindex="0"
           >
             <div class="library-card-actions">
+              {#if !simpleMode}
               {#if organ.image_manual}
                 <button
                   class="library-card-btn"
@@ -6343,6 +6428,7 @@
                   <circle cx="12" cy="13" r="4"/>
                 </svg>
               </button>
+              {/if}
               <button
                 class="library-card-delete library-card-btn"
                 on:click={(e) => removeFromLibrary(e, organ.id)}
@@ -6360,9 +6446,9 @@
                   <rect x="25" y="8" width="5" height="24" rx="1.5" fill="currentColor" opacity="0.4"/>
                 </svg>
                 <!-- Geen foto gevonden: hier zelf een foto kiezen. -->
-                <button class="library-card-pick" on:click={(e) => chooseOrganImage(e, organ)}>
+                {#if !simpleMode}<button class="library-card-pick" on:click={(e) => chooseOrganImage(e, organ)}>
                   {$t('library.choose_image')}
-                </button>
+                </button>{/if}
               {/if}
             </div>
             <div class="library-card-info">
@@ -6556,7 +6642,7 @@
       </div>
     {/if}
 
-  {:else if activeView === 'orgelbouwer' && !secondary}
+  {:else if activeView === 'orgelbouwer' && !simpleMode && !secondary}
     <OrganBuilder bind:this={organBuilder} {organInfo}
       on:dirty={(e) => organDraftDirty = e.detail}
       on:saving={(e) => organProjectSaving = e.detail}
@@ -6614,6 +6700,7 @@
               </svg>
               {$t('speeltafel.exit_fullscreen')}
             </button>
+            {#if !simpleMode}
             <button
               class="speeltafel-knop speeltafel-uit"
               on:click={() => dispatch('shutdownRequest')}
@@ -6625,6 +6712,7 @@
               </svg>
               {$t('speeltafel.shutdown')}
             </button>
+            {/if}
           </div>
         {/if}
         <!-- Toolbar. In de speeltafelmodus weg tot "Balken" wordt gedrukt; dan
@@ -6653,7 +6741,7 @@
                 on:click={() => { if (divDragJustEnded) return; toggleDivision(naam); }}
               >{displayOrgan?.divisions?.find(d => d.name === naam)?.display_name || naam}</button>
             {/each}
-            {#if eigenDivisieVolgorde}
+            {#if !simpleMode && eigenDivisieVolgorde}
               <button
                 class="panel-div-reset"
                 on:click={herstelDivisieVolgorde}
@@ -6676,13 +6764,13 @@
                   aria-label={$t('toolbar.listen_title')}
                 />
                 <span class="luister-label">{$t('toolbar.listen_far')}</span>
-                <button
+                {#if !simpleMode}<button
                   class="btn btn-ghost btn-sm"
                   class:learning={miscLerenDoel === 'listening_position'}
                   style="padding: 0.1rem 0.4rem; font-size: 0.7rem;"
                   on:click={() => leerMiscCc('listening_position')}
                   title={miscBindingTekst('listening_position') || $t('toolbar.midi_learn')}
-                >{miscLerenDoel === 'listening_position' ? '…' : (miscBindingTekst('listening_position') ? '●' : '↻')}</button>
+                >{miscLerenDoel === 'listening_position' ? '…' : (miscBindingTekst('listening_position') ? '●' : '↻')}</button>{/if}
               </div>
             {/if}
             <!-- Perspectief-knoppen (0.8.83): heeft de set meerdere
@@ -6692,7 +6780,7 @@
                  instellingen → Perspectieven. Hoofdscherm alleen; voor
                  Rotterdam en soortgelijke surround-sets scheelt dit een uitstap
                  naar de instellingen tijdens het spelen. -->
-            {#if !secondary && perspectives.length >= 2}
+            {#if !simpleMode && !secondary && perspectives.length >= 2}
               <div class="persp-strook" title={$t('toolbar.perspective_title')}>
                 <span class="persp-strook-label">{$t('toolbar.perspective')}</span>
                 {#each perspectives as p (p.name)}
@@ -6773,6 +6861,7 @@
                  plaatsing — zodat de dagelijkse bediening (luisterpositie,
                  perspectief, motor) vooraan blijft en er ruimte is voor de
                  registers. Klik buiten het menu of Escape sluit het. -->
+            {#if !simpleMode}
             <div class="indeling-wrap" role="group" on:click|stopPropagation on:keydown={(e) => { if (e.key === 'Escape') indelingOpen = false; }}>
               <button
                 class="btn btn-ghost btn-sm panel-layout-btn"
@@ -6888,6 +6977,7 @@
             </div>
             <!-- (0.8.75) Speelgoed-plaatsing-knop vervallen: speelgoed is
                  nu altijd een eigen divisie. -->
+            {/if}
             {#if secondary && showPanelHeaderToggle}
               <!-- Hoofdbalk (tabs/profielwissel/start-stop) tonen op dit scherm -->
               <button
@@ -6901,7 +6991,7 @@
                 {$t('toolbar.bar')}
               </button>
             {/if}
-            {#if !secondary}
+            {#if !simpleMode && !secondary}
               <!-- Hoofdbalk + statusbalk van het hoofdvenster aan/uit: ~90px
                    extra hoogte voor de registers op een klein scherm. -->
               <button
@@ -6937,6 +7027,7 @@
               </svg>
               {$t('toolbar.fullscreen')}
             </button>
+            {#if !simpleMode}
             <button class="btn btn-ghost btn-sm panel-add-btn" on:click={() => openExtraWindow()}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="2" y="3" width="20" height="14" rx="2"/>
@@ -6964,7 +7055,9 @@
                  om een MIDI-bestand te openen. Is er een bestand (geopend of net opgenomen), dan staat er een
                  afspeelknop naast. Klik buiten het menu of Escape sluit het; die Escape mag niet doorlopen naar de
                  algemene Escape van App.svelte (terug naar de bibliotheek), maar alleen als het menu open is. -->
+            {/if}
             <div class="midi-knop-groep" role="group" on:click|stopPropagation on:keydown={(e) => { if (e.key === 'Escape' && midiMenuOpen) { midiMenuOpen = false; e.stopPropagation(); } }}>
+              {#if !simpleMode}
               <button
                 class="btn btn-ghost btn-sm record-btn midi-record-btn"
                 class:recording={midiRec.recording}
@@ -6980,21 +7073,35 @@
                   MIDI
                 {/if}
               </button>
+              {/if}
               <button
-                class="btn btn-ghost btn-sm midi-menu-knop"
+                class="btn btn-ghost btn-sm"
+                class:midi-menu-knop={!simpleMode}
+                class:recording={simpleMode && (recorderStatus.recording || midiRec.recording)}
                 class:aan={midiMenuOpen}
                 on:click={(e) => { midiMenuLinks = e.currentTarget.getBoundingClientRect().left < 260; indelingOpen = false; midiMenuOpen = !midiMenuOpen; }}
-                title={$t('toolbar.midi_menu_title')}
-                aria-label={$t('toolbar.midi_menu_title')}
+                title={simpleMode ? $t('interface_mode.recordings') : $t('toolbar.midi_menu_title')}
+                aria-label={simpleMode ? $t('interface_mode.recordings') : $t('toolbar.midi_menu_title')}
                 aria-expanded={midiMenuOpen}
                 aria-haspopup="menu"
               >
+                {#if simpleMode}
+                  {#if recorderStatus.recording || midiRec.recording}<span class="record-dot on"></span>{/if}
+                  {$t('interface_mode.recordings')}
+                  {#if recorderStatus.recording || midiRec.recording}{formatSeconds(Math.max(recorderStatus.recording ? recorderStatus.seconds : 0, midiRec.recording ? midiRec.seconds : 0))}{/if}
+                {/if}
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="6 9 12 15 18 9"/>
                 </svg>
               </button>
               {#if midiMenuOpen}
                 <div class="midi-menu" class:links={midiMenuLinks} role="menu">
+                  {#if simpleMode}
+                    <button class="btn btn-ghost btn-sm" role="menuitem" on:click={() => { midiMenuOpen = false; toggleRecording(); }}>
+                      <span class="record-dot" class:on={recorderStatus.recording}></span>
+                      MP3 · {recorderStatus.recording ? $t('toolbar.midi_menu_stop_rec') : $t('toolbar.midi_menu_rec')}
+                    </button>
+                  {/if}
                   <button class="btn btn-ghost btn-sm" role="menuitem" disabled={midiRec.recording} on:click={openMidiBestand}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
@@ -7003,9 +7110,14 @@
                   </button>
                   <button class="btn btn-ghost btn-sm" role="menuitem" on:click={() => { midiMenuOpen = false; toggleMidiRecording(); }}>
                     <span class="record-dot" class:on={midiRec.recording}></span>
-                    {midiRec.recording ? $t('toolbar.midi_menu_stop_rec') : $t('toolbar.midi_menu_rec')}
+                    {simpleMode ? 'MIDI · ' : ''}{midiRec.recording ? $t('toolbar.midi_menu_stop_rec') : $t('toolbar.midi_menu_rec')}
                   </button>
-                  {#if lastMidiPath && midiKanalen.length}
+                  {#if simpleMode && lastMidiPath && !midiRec.recording}
+                    <button class="btn btn-ghost btn-sm" role="menuitem" on:click={() => { midiMenuOpen = false; playLastMidi(); }}>
+                      {midiSpeeltNu ? $t('toolbar.midi_stop') : $t('toolbar.midi_play')} · {midiBestandNaam}
+                    </button>
+                  {/if}
+                  {#if !simpleMode && lastMidiPath && midiKanalen.length}
                     <div class="midi-route">
                       <label class="midi-route-aan">
                         <input type="checkbox" checked={midiRouteAan} on:change={(e) => zetMidiRouteAan(e.currentTarget.checked)} />
@@ -7031,7 +7143,7 @@
                 </div>
               {/if}
             </div>
-            {#if lastMidiPath && !midiRec.recording}
+            {#if !simpleMode && lastMidiPath && !midiRec.recording}
               <button
                 class="btn btn-ghost btn-sm midi-speel-knop"
                 class:aan={midiSpeeltNu}
@@ -7066,7 +7178,7 @@
                 </div>
               {/if}
             {/if}
-            {#if !midiRec.recording}
+            {#if !simpleMode && !midiRec.recording}
               <button
                 class="btn btn-ghost btn-sm"
                 on:click={openLiveNotation}
@@ -7080,10 +7192,10 @@
                 {$t('toolbar.notate')}
               </button>
             {/if}
-            <button
+            {#if !simpleMode}<button
               class="btn btn-ghost btn-sm shutdown-btn"
               on:click={() => dispatch('shutdownRequest')}
-              use:midiLearn={{ onTrigger: () => dispatch('shutdownLearn') }}
+              use:midiLearn={{ disabled: simpleMode, onTrigger: () => dispatch('shutdownLearn') }}
               title={$t('toolbar.shutdown_title')}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -7091,7 +7203,7 @@
                 <line x1="12" y1="2" x2="12" y2="12"/>
               </svg>
               {$t('toolbar.shutdown')}
-            </button>
+            </button>{/if}
           </div>
         </div>
 
@@ -7112,7 +7224,7 @@
         {#if consoleLayoutError || (savedConsoleLayout?.enabled && missingConsoleControls.length)}
           <div class="console-layout-notice" role="status">
             <span>{consoleLayoutError || $t('console_builder.missing_controls')} {$t('console_builder.fallback_layout')}</span>
-            {#if !secondary}<button class="btn btn-secondary btn-sm" on:click={() => dispatch('setView', 'consolebouwer')}>{$t('console_builder.open_builder')}</button>{/if}
+            {#if !simpleMode && !secondary}<button class="btn btn-secondary btn-sm" on:click={() => dispatch('setView', 'consolebouwer')}>{$t('console_builder.open_builder')}</button>{/if}
           </div>
         {/if}
         {#if customConsoleActive}
@@ -7126,6 +7238,7 @@
               } else dispatch(e.detail.kind === 'coupler' ? 'toggleCoupler' : 'toggleStop', e.detail.targetId);
             }}
             on:learn={(e) => {
+              if (simpleMode) return;
               if (e.detail.kind === 'tremulant') {
                 const i = displayOrgan.divisions.findIndex(d => d.name === e.detail.targetId);
                 if (i >= 0) learnTremulantLfo(i);
@@ -7146,7 +7259,7 @@
                 <div class="console-auxiliary-group">
                   <span>{division.display_name || division.name}</span>
                   {#if isSwellEnabled(division.name)}
-                    <label use:midiLearn={{ onTrigger: () => learnSwellPedal(division.name) }}>
+                    <label use:midiLearn={{ disabled: simpleMode, onTrigger: () => learnSwellPedal(division.name) }}>
                       {$t('a11y.swell_pedal')}
                       <input type="range" min="0" max="100" value={Math.round((divisionVolumes[division.name] ?? 1) * 100)}
                         on:input={(e) => setSwellLevel(division.name, Number(e.currentTarget.value) / 100)} />
@@ -7155,7 +7268,7 @@
                   {#if tremLos}
                     <button class="btn btn-secondary btn-sm" class:active={tremActive[division.name] === true}
                       on:click={() => setTremActive(division, tremActive[division.name] !== true)}
-                      use:midiLearn={{ onTrigger: () => { if (tremDivIdx >= 0) learnTremulantLfo(tremDivIdx); } }}
+                      use:midiLearn={{ disabled: simpleMode, onTrigger: () => { if (tremDivIdx >= 0) learnTremulantLfo(tremDivIdx); } }}
                       aria-pressed={tremActive[division.name] === true}>{$t('stops.tremulant')}</button>
                   {/if}
                 </div>
@@ -7183,8 +7296,8 @@
                    2 seconden vasthouden op de klaviernaam, zonder extra knopje.
                    use:midiLearn verzorgt beide gebaren uniform. -->
               <div class="division-header division-header-compact"
-                   use:midiLearn={{ pressDelayMs: 2000, onTrigger: () => learnChannel(division.name) }}
-                   title={$t('settings.midi_learn_division')}
+                   use:midiLearn={{ disabled: simpleMode, pressDelayMs: 2000, onTrigger: () => learnChannel(division.name) }}
+                   title={simpleMode ? undefined : $t('settings.midi_learn_division')}
                    class:learning={learningDivision === division.name}>
                 <div class="division-name">{division.display_name || division.name}</div>
                 {#if isSwellEnabled(division.name)}
@@ -7197,8 +7310,8 @@
                   <div class="swell-leds"
                        class:learning={learningSwellDivision === division.name}
                        on:touchstart|stopPropagation
-                       use:midiLearn={{ pressDelayMs: 2000, onTrigger: () => learnSwellPedal(division.name) }}
-                       title={$t('settings.midi_swell_learn_hint')}
+                       use:midiLearn={{ disabled: simpleMode, pressDelayMs: 2000, onTrigger: () => learnSwellPedal(division.name) }}
+                       title={simpleMode ? undefined : $t('settings.midi_swell_learn_hint')}
                        role="group"
                        aria-label="{$t('a11y.swell_pedal') || 'Zweltrede'} {division.display_name || division.name}: {Math.round((divisionVolumes[division.name] ?? 1.0) * 100)}%">
                     {#each Array(10) as _, i}
@@ -7241,7 +7354,7 @@
                       if (stop.__toy) { zetToy(stop.__toy_name, !toysAan[stop.__toy_name]); }
                       else dispatch('toggleStop', stop.id);
                     }}
-                    use:midiLearn={{ onTrigger: () => showStopContextMenuAt(stop.midi_action_code) }}
+                    use:midiLearn={{ disabled: simpleMode, onTrigger: () => showStopContextMenuAt(stop.midi_action_code) }}
                     title="{name}{stop.regel ? ' ' + stop.regel : ''}"
                     aria-label="{stop.name} {stop.regel || ''} — {stop.drawn ? $t('stops.drawn') : $t('stops.not_drawn')}"
                     aria-pressed={stop.drawn}
@@ -7259,7 +7372,7 @@
                     class:engaged={tremActive[division.name] === true}
                     class:has-midi={tremDivIdx >= 0 && tremLfoMidiBindings[ACTION_TREM_LFO_BASE + tremDivIdx] > 0}
                     on:click={() => setTremActive(division, tremActive[division.name] !== true)}
-                    use:midiLearn={{ onTrigger: () => { if (tremDivIdx >= 0) learnTremulantLfo(tremDivIdx); } }}
+                    use:midiLearn={{ disabled: simpleMode, onTrigger: () => { if (tremDivIdx >= 0) learnTremulantLfo(tremDivIdx); } }}
                     aria-label="{$t('stops.tremulant')} {division.name} — {tremActive[division.name] === true ? $t('stops.drawn') : $t('stops.not_drawn')}"
                     aria-pressed={tremActive[division.name] === true}
                   >
@@ -7275,7 +7388,7 @@
                       class:engaged={coupler.active}
                       class:has-midi={couplerMidiBindings[coupler.midi_action_code] > 0}
                       on:click={() => dispatch('toggleCoupler', coupler.id)}
-                      use:midiLearn={{ onTrigger: () => showCouplerContextMenuAt(coupler.midi_action_code) }}
+                      use:midiLearn={{ disabled: simpleMode, onTrigger: () => showCouplerContextMenuAt(coupler.midi_action_code) }}
                       title={coupler.name.replace(/\n/g, ' ')}
                       aria-label="{coupler.name.replace(/\n/g, ' ')} — {coupler.active ? $t('stops.drawn') : $t('stops.not_drawn')}"
                       aria-pressed={coupler.active}
@@ -7304,7 +7417,7 @@
                     class:engaged={coupler.active}
                     class:has-midi={couplerMidiBindings[coupler.midi_action_code] > 0}
                     on:click={() => dispatch('toggleCoupler', coupler.id)}
-                    use:midiLearn={{ onTrigger: () => showCouplerContextMenuAt(coupler.midi_action_code) }}
+                    use:midiLearn={{ disabled: simpleMode, onTrigger: () => showCouplerContextMenuAt(coupler.midi_action_code) }}
                     title={couplerLabel(coupler)}
                     aria-pressed={coupler.active}
                   >{couplerLabel(coupler)}</button>
@@ -7319,6 +7432,7 @@
              anders worden presets/acties dubbel toegepast. -->
         <SetzerBar
           organInfo={displayOrgan}
+          {simpleMode}
           consumeMidiTriggers={!secondary}
           {volume}
           on:volumeChange={(e) => onSetzerVolume(e.detail)}
@@ -7328,7 +7442,7 @@
         />
       </div>
 
-    {:else if activeView === 'consolebouwer' && organInfo && !secondary}
+    {:else if activeView === 'consolebouwer' && organInfo && !simpleMode && !secondary}
       {#if !consoleLayoutLoaded}
         <div class="loading-container" role="status"><div class="spinner"></div>{$t('console_builder.loading')}</div>
       {:else if consoleLayoutError && !rawConsoleLayout}
@@ -7345,7 +7459,7 @@
       {/if}
 
     <!-- ========== INSTELLINGEN VIEW ========== -->
-    {:else if activeView === 'orgel-instellingen' && displayOrgan}
+    {:else if activeView === 'orgel-instellingen' && !simpleMode && displayOrgan}
       <div class="instellingen-view">
         <nav class="instellingen-nav" aria-label={$t('settings.nav_label')}>
           <button class="instellingen-nav-knop" class:actief={instTabOrgel === 'klank'} on:click={() => zetInstTabOrgel('klank')}>{$t('settings.nav_klank')}</button>
@@ -8604,7 +8718,7 @@
                             {#each Array(audioChannelCount) as _, ch}
                               {@const isOn = divChannels.includes(ch)}
                               <label class="ch-chip" class:on={isOn} title="{channelLabel(ch, audioChannelCount)}">
-                                <input type="checkbox" checked={isOn} on:change={() => toggleDivisionChannel(division.name, ch)} />
+                                <input type="checkbox" checked={isOn} disabled={routingWritePending || audioProfileSwitching} on:change={() => toggleDivisionChannel(division.name, ch)} />
                                 <span>{ch + 1}</span>
                               </label>
                             {/each}
@@ -9025,7 +9139,7 @@
         </div>
       </div>
 
-    {:else if activeView === 'algemene-instellingen'}
+    {:else if activeView === 'algemene-instellingen' && !simpleMode}
       <!-- ============ ALGEMENE INSTELLINGEN ============ -->
       <div class="instellingen-view">
         <nav class="instellingen-nav" aria-label={$t('settings.nav_label')}>
@@ -9814,7 +9928,7 @@
             <div class="settings-block" class:inst-verborgen={instTabAlg !== 'midi' && instTabAlg !== 'alles'}>
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
                 <h3 class="settings-block-title" style="margin: 0;" id="sec-settings-midi_input">{$t('settings.midi_input')}</h3>
-                <button class="btn btn-ghost btn-sm" on:click={async () => { try { await invoke('refresh_midi_devices'); dispatch('refreshDevices'); } catch (e) {} }} title={$t('settings.midi_refresh')}>
+                <button class="btn btn-ghost btn-sm" on:click={() => dispatch('refreshMidiInputs')} title={$t('settings.midi_refresh')}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M23 4v6h-6M1 20v-6h6"/>
                     <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
@@ -10153,7 +10267,7 @@
     {/if}
 
     <!-- Instelwizard (0.8.90) -->
-    {#if wizardOpen && !secondary}
+    {#if wizardOpen && !secondary && !simpleMode}
       <div class="wizard-overlay" role="dialog" aria-modal="true" aria-label={$t('wizard.title')}>
         <div class="wizard">
           <div class="wizard-kop">
@@ -10265,7 +10379,7 @@
                     {#each Array(audioChannelCount) as _, ch}
                       {@const isOn = divChannels.includes(ch)}
                       <label class="ch-chip" class:on={isOn} title={channelLabel(ch, audioChannelCount)}>
-                        <input type="checkbox" checked={isOn} on:change={() => toggleDivisionChannel(d.name, ch)} />
+                        <input type="checkbox" checked={isOn} disabled={routingWritePending || audioProfileSwitching} on:change={() => toggleDivisionChannel(d.name, ch)} />
                         <span>{ch + 1}</span>
                       </label>
                     {/each}
@@ -10322,7 +10436,7 @@
     {/if}
 
   <!-- Coupler MIDI context menu -->
-  {#if couplerContextMenu}
+  {#if !simpleMode && couplerContextMenu}
     <div class="coupler-context-menu" style="left: {couplerContextMenu.x}px; top: {couplerContextMenu.y}px;">
       <button on:click={() => learnCouplerMidi(couplerContextMenu.action)}>
         {$t('midi.learn_title')} ({couplerMidiBindings[couplerContextMenu.action] || 0}/4)
@@ -10336,7 +10450,7 @@
   {/if}
 
   <!-- Stop MIDI context menu -->
-  {#if stopContextMenu}
+  {#if !simpleMode && stopContextMenu}
     <div class="coupler-context-menu" style="left: {stopContextMenu.x}px; top: {stopContextMenu.y}px;">
       <button on:click={() => learnStopMidi(stopContextMenu.action)}>
         {$t('midi.learn_title')} ({stopMidiBindings[stopContextMenu.action] || 0}/4)

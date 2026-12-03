@@ -111,7 +111,9 @@ try {
   assert.equal(await page.locator('.source-card.empty').count(), 1);
   await queueDialog(sourcePath(1)); await source(1).getByRole('button', { name: 'Kies definitie…', exact: true }).click();
   await source(1).getByRole('heading', { name: sourceName(1), exact: true }).waitFor();
-  await selectStop(1); await source(1).getByLabel('Opgenomen A (Hz)').fill('415');
+  await selectStop(1);
+  await source(1).getByLabel('Stemming', { exact: true }).selectOption('normalize');
+  await source(1).getByLabel('Opgenomen A (Hz)').fill('415');
   await queueDialog(projectPath); const one = await save();
   assert.equal(one.sources.length, 1); assert.equal(one.stops.length, 1); assert.equal(one.sources[0].reference_a4_hz, 415);
   assert.equal(await page.locator('.source-card.empty').count(), 1);
@@ -126,6 +128,7 @@ try {
   await source(3).getByLabel('Stemming', { exact: true }).selectOption('original');
   await source(3).getByLabel('Extra (cent)').fill('-5');
   assert(await source(3).getByLabel('Opgenomen A (Hz)').isDisabled());
+  await source(4).getByLabel('Stemming', { exact: true }).selectOption('normalize');
   await source(4).getByLabel('Opgenomen A (Hz)').fill('466'); await source(4).getByLabel('Extra (cent)').fill('10');
   assert.equal(await page.locator('.source-tabs button').count(), 4);
   for (const [index, letter] of ['A', 'B', 'C', 'D'].entries()) assert.equal(await source(index + 1).locator('.source-letter').textContent(), letter);

@@ -9,6 +9,7 @@
 // - Touch waarbij gebruiker vinger verschuift > 10px → annuleert
 //
 // Optionele extra opties:
+//   disabled       — behoudt de gewone bediening zonder MIDI-inleren
 //   pressDelayMs   — long-press duur (default 3000)
 //   moveThresholdPx — beweging-tolerantie (default 10)
 //   onTrigger      — callback wanneer learn moet starten
@@ -41,6 +42,7 @@ export function midiLearn(node, params = {}) {
   }
 
   function onContextMenu(e) {
+    if (opts.disabled) return;
     e.preventDefault();
     e.stopPropagation();
     triggered = false;
@@ -48,7 +50,7 @@ export function midiLearn(node, params = {}) {
   }
 
   function onTouchStart(e) {
-    if (e.touches.length !== 1) return;
+    if (opts.disabled || e.touches.length !== 1) return;
     triggered = false;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
@@ -82,6 +84,7 @@ export function midiLearn(node, params = {}) {
   return {
     update(newParams) {
       opts = normalize(newParams);
+      if (opts.disabled) clearTimer();
     },
     destroy() {
       clearTimer();
@@ -96,6 +99,7 @@ export function midiLearn(node, params = {}) {
 
 function normalize(p) {
   return {
+    disabled: p.disabled === true,
     pressDelayMs: p.pressDelayMs ?? LONG_PRESS_MS_DEFAULT,
     moveThresholdPx: p.moveThresholdPx ?? MOVE_THRESHOLD_DEFAULT,
     onTrigger: p.onTrigger,

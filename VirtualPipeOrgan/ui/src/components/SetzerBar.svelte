@@ -12,6 +12,7 @@
   const dispatch = createEventDispatcher();
 
   export let organInfo = null;
+  export let simpleMode = false;
   export let initialPresets = null; // Presets from library restore
   // Hoofdvolume (dB) voor de schuif rechts in de balk; wijzigingen gaan als
   // event 'volumeChange' naar de Console (0.7.65).
@@ -520,8 +521,8 @@
     class="setzer-btn set-btn"
     class:active={setMode}
     on:click={toggleSetMode}
-    use:midiLearn={{ onTrigger: () => showContextMenuAt(ACTION_SET) }}
-    title="{$t('setzer.set')} · {$t('setzer.midi_learn_hint')}"
+    use:midiLearn={{ disabled: simpleMode, onTrigger: () => showContextMenuAt(ACTION_SET) }}
+    title="{$t('setzer.set')}{simpleMode ? '' : ' · ' + $t('setzer.midi_learn_hint')}"
     aria-pressed={setMode}
     aria-label="{$t('setzer.set')}{setMode ? ' (' + ($t('setzer.aria_mode_active') || 'actief') + ')' : ''}"
   >SET</button>
@@ -552,8 +553,8 @@
         class:copy-mode={copyMode}
         class:has-midi={midiBindings[d] > 0}
         on:click={() => digitPressed(d)}
-        use:midiLearn={{ onTrigger: () => showContextMenuAt(d) }}
-        title="{$t('setzer.preset').replace('{n}', currentBank * 10 + d)} · {$t('setzer.midi_learn_hint')}"
+        use:midiLearn={{ disabled: simpleMode, onTrigger: () => showContextMenuAt(d) }}
+        title="{$t('setzer.preset').replace('{n}', currentBank * 10 + d)}{simpleMode ? '' : ' · ' + $t('setzer.midi_learn_hint')}"
         aria-label="{$t('setzer.preset').replace('{n}', currentBank * 10 + d)}{dataFlags[d] ? ' (' + ($t('setzer.aria_has_data') || 'bezet') + ')' : ''}"
         aria-pressed={d === activeDigit && !setMode}
       >{d}</button>
@@ -566,14 +567,14 @@
       class="setzer-btn nav-btn"
       class:has-midi={midiBindings[ACTION_MINUS1] > 0}
       on:click={() => stepPreset(-1)}
-      use:midiLearn={{ onTrigger: () => showContextMenuAt(ACTION_MINUS1) }}
+      use:midiLearn={{ disabled: simpleMode, onTrigger: () => showContextMenuAt(ACTION_MINUS1) }}
       title={$t('setzer.prev_preset')}
     >-1</button>
     <button
       class="setzer-btn nav-btn"
       class:has-midi={midiBindings[ACTION_PLUS1] > 0}
       on:click={() => stepPreset(1)}
-      use:midiLearn={{ onTrigger: () => showContextMenuAt(ACTION_PLUS1) }}
+      use:midiLearn={{ disabled: simpleMode, onTrigger: () => showContextMenuAt(ACTION_PLUS1) }}
       title={$t('setzer.next_preset')}
     >+1</button>
   </div>
@@ -584,14 +585,14 @@
       class="setzer-btn nav-btn"
       class:has-midi={midiBindings[ACTION_MINUS10] > 0}
       on:click={() => stepPreset(-10)}
-      use:midiLearn={{ onTrigger: () => showContextMenuAt(ACTION_MINUS10) }}
+      use:midiLearn={{ disabled: simpleMode, onTrigger: () => showContextMenuAt(ACTION_MINUS10) }}
       title={$t('setzer.prev_bank')}
     >-10</button>
     <button
       class="setzer-btn nav-btn"
       class:has-midi={midiBindings[ACTION_PLUS10] > 0}
       on:click={() => stepPreset(10)}
-      use:midiLearn={{ onTrigger: () => showContextMenuAt(ACTION_PLUS10) }}
+      use:midiLearn={{ disabled: simpleMode, onTrigger: () => showContextMenuAt(ACTION_PLUS10) }}
       title={$t('setzer.next_bank')}
     >+10</button>
   </div>
@@ -606,7 +607,7 @@
     class="setzer-btn gc-btn"
     class:has-midi={midiBindings[ACTION_GC] > 0}
     on:click={generalCancel}
-    use:midiLearn={{ onTrigger: () => showContextMenuAt(ACTION_GC) }}
+    use:midiLearn={{ disabled: simpleMode, onTrigger: () => showContextMenuAt(ACTION_GC) }}
     title={$t('setzer.general_cancel')}
   >G.C.</button>
 
@@ -619,7 +620,7 @@
         class:active={memoryLevel === level}
         class:has-midi={midiBindings[ACTION_M_BASE + level - 1] > 0}
         on:click={() => switchMemoryLevel(level)}
-        use:midiLearn={{ onTrigger: () => showContextMenuAt(ACTION_M_BASE + level - 1) }}
+        use:midiLearn={{ disabled: simpleMode, onTrigger: () => showContextMenuAt(ACTION_M_BASE + level - 1) }}
         title={$t('setzer.memory').replace('{n}', level)}
         aria-label={$t('setzer.memory').replace('{n}', level)}
         aria-pressed={memoryLevel === level}
@@ -636,8 +637,8 @@
       class:learning={crescLearning}
       role="button"
       tabindex="0"
-      use:midiLearn={{ onTrigger: learnCrescendoPedal }}
-      title="{$t('settings.crescendo')}: {$t('settings.crescendo_stage')} {crescStage}/{crescTotal}{crescEnabled ? '' : ' ' + $t('setzer.cresc_off')} · {$t('setzer.pedal_learn_hint')}"
+      use:midiLearn={{ disabled: simpleMode, onTrigger: learnCrescendoPedal }}
+      title="{$t('settings.crescendo')}: {$t('settings.crescendo_stage')} {crescStage}/{crescTotal}{crescEnabled ? '' : ' ' + $t('setzer.cresc_off')}{simpleMode ? '' : ' · ' + $t('setzer.pedal_learn_hint')}"
     >
       <span class="cresc-label">{$t('setzer.cresc_label')}</span>
       <div class="cresc-leds">
@@ -658,7 +659,7 @@
 </div>
 
 <!-- Context menu for MIDI learn -->
-{#if contextMenu}
+{#if !simpleMode && contextMenu}
   <div class="setzer-context-menu" style="left: {contextMenu.x}px; top: {contextMenu.y}px;">
     <button on:click={() => startMidiLearn(contextMenu.action)}>
       {$t('midi.learn_title')} ({midiBindings[contextMenu.action] || 0}/4)

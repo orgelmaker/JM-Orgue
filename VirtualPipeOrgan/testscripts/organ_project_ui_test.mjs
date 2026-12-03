@@ -46,7 +46,7 @@ const catalogs = {
 window.__test = {dialogs:[],storage:{},calls:[],loadEvents:[],consoleEvents:0,dirty:false,saving:false,organ:null};
 window.__TAURI_INTERNALS__ = {invoke:async (command,args) => {
  const s=window.__test;s.calls.push({command,args:copy(args || {})});
- if(command==='plugin:dialog|open' || command==='plugin:dialog|save') {
+ if(command==='plugin:dialog|open' || command==='plugin:dialog|save' || command==='plugin:dialog|confirm') {
   if(!s.dialogs.length) throw new Error('Onverwachte testdialoog: '+command);
   return s.dialogs.shift();
  }
@@ -54,6 +54,7 @@ window.__TAURI_INTERNALS__ = {invoke:async (command,args) => {
   if(!catalogs[args.path]) throw new Error('Onbekende testbron');return copy(catalogs[args.path]);
  }
  if(command==='save_organ_project') {
+  if(s.failSave) throw new Error('Test: opslaan mislukt');
   await new Promise(resolve=>setTimeout(resolve,25));
   const saved=copy(args.project);saved.sources.forEach(source=>{source.resources=[{path:source.path+'.wav',bytes:123,modified_ns:'123'}];});
   s.storage[args.path]=copy(saved);return saved;
@@ -74,6 +75,7 @@ window.__mount = () => {
  component.$on('console',()=>window.__test.consoleEvents++);
 };
 window.__mount();
+window.__allowModeChange = () => component.allowModeChange();
 </script></body></html>`;
 
 try {
@@ -182,6 +184,21 @@ try {
   assert.equal(await page.getByTestId('organ-project-name').inputValue(), 'Mijn atelierorgel');
   assert.equal(await page.evaluate(() => window.__test.dialogs.length), 0);
   report('tab opnieuw openen leest het geladen project zonder bestandsdialoog');
+  await page.getByTestId('organ-project-name').fill('Naam voor de volgende speelsessie');
+  await queueDialog(false);
+  assert.equal(await page.evaluate(() => window.__allowModeChange()), false);
+  assert.equal(await page.evaluate(() => window.__test.dirty), true);
+  await page.evaluate(() => { window.__test.failSave = true; });
+  await queueDialog(true);
+  assert.equal(await page.evaluate(() => window.__allowModeChange()), false);
+  assert.equal(await page.getByTestId('organ-project-name').inputValue(), 'Naam voor de volgende speelsessie');
+  assert.equal(await page.evaluate(path => window.__test.storage[path].name, projectPath), 'Mijn atelierorgel');
+  await page.evaluate(() => { window.__test.failSave = false; });
+  await queueDialog(true);
+  assert.equal(await page.evaluate(() => window.__allowModeChange()), true);
+  assert.equal(await page.evaluate(path => window.__test.storage[path].name, projectPath), 'Naam voor de volgende speelsessie');
+  assert.equal(await page.evaluate(() => window.__test.dirty), false);
+  report('wisselen naar Normaal beschermt het concept bij annuleren en schrijffout, en gaat door na opslaan');
   assert.deepEqual(pageErrors, []);
   await page.locator('.organ-builder').evaluate(element => element.scrollTop = 0);
   await page.screenshot({ path: path.join(output, 'orgelbouwer-project.png') });

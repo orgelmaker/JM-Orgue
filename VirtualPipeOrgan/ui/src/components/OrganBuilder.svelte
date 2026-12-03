@@ -1,6 +1,8 @@
 <script>
   import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { confirm } from '@tauri-apps/plugin-dialog';
+  import { tx } from '../lib/i18n.js';
   import ProjectWindControls from './ProjectWindControls.svelte';
   import { newOrganProject, cloneOrganProject, chooseProjectStop, withoutProjectSource,
     addProjectDivision, organProjectError, sameOrganProjectPath, ORGAN_PROJECT_MAX_SOURCES,
@@ -186,6 +188,13 @@
     } catch (e) { if (alive) error = describeError(e); }
     finally { if (alive) busy = false; }
   }
+  export async function allowModeChange() {
+    if (locked) return false;
+    if (!dirty) return true;
+    if (!(await confirm(tx('interface_mode.save_prompt'), { title: tx('nav.organ_builder'),
+      okLabel: tx('interface_mode.save_switch'), cancelLabel: tx('interface_mode.stay') }))) return false;
+    return (await saveProject()) === true;
+  }
   async function saveProject(andLoad = false, saveAs = false) {
     if (busy) return;
     error = ''; message = '';
@@ -210,6 +219,7 @@
         await tick();
         if (alive) dispatch('load', { path: projectPath });
       }
+      return true;
     } catch (e) { if (alive) error = describeError(e); }
     finally { if (alive) busy = false; }
   }

@@ -12,6 +12,7 @@
   import { t, tx } from './lib/i18n.js';
   import { loadAudioProfiles, profileMatchesOutput, deriveProfileFromOutput as deriveProfile, AUDIO_PROFILES_KEY } from './lib/audioProfiles.js';
   import { pickDevice, opgeslagenUitgang } from './lib/audioDevices.js';
+  import { readMidiInputPreference, createMidiInputConnection } from './lib/midiInputPreference.js';
   import { isTekstveld } from './lib/toetsen.js';
   import { kiesOudeInstellingen, maakMigratieBewaking, voltooiOrgelHerstel } from './lib/legacySettings.js';
   import { pasSfeerToeAlsGewijzigd } from './lib/sfeer.js';
@@ -53,7 +54,8 @@
   // Het apparaat uit de opgeslagen uitgang (backend); voorkeur bij het kiezen
   // van een apparaat uit de lijst van een host.
   let opgeslagenApparaat = null;
-  let selectedMidiDevice = null;
+  let selectedMidiDevice = readMidiInputPreference();
+  const midiInputConnection = createMidiInputConnection(invoke);
   let organInfo = null;
   let status = {
     audioRunning: false,
@@ -178,6 +180,54 @@
   // UI state
   let showOrganBrowser = true;
   let activeView = 'orgel';
+  let simpleMode = true;
+  let modeReady = false;
+  let modeChanging = false;
+  let pendingUpgradeHint = false;
+  let showUpgradeHint = false;
+
+  async function readMode() {
+    try {
+      const prefs = await invoke('get_interface_mode');
+      simpleMode = prefs.mode === 'normal';
+      pendingUpgradeHint = prefs.show_upgrade_hint;
+    } catch (e) {
+      error = String(e);
+    } finally {
+      modeReady = true;
+    }
+  }
+
+  async function switchInterfaceMode() {
+    if (!modeReady || modeChanging) return;
+    modeChanging = true;
+    try {
+      if (!simpleMode && !(await consoleComponent?.allowModeChange?.() ?? true)) return;
+      const prefs = await invoke('set_interface_mode', { mode: simpleMode ? 'pro' : 'normal' });
+      simpleMode = prefs.mode === 'normal';
+      showUpgradeHint = false;
+      // Only move if this page disappears. Keep the mounted console, audio and current organ.
+      if (activeView !== 'orgel') {
+        activeView = 'orgel';
+        showOrganBrowser = !organInfo;
+      }
+      const { emit } = await import('@tauri-apps/api/event');
+      await emit('jm-orgue:interface-mode-changed', prefs.mode);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      modeChanging = false;
+    }
+  }
+
+  $: if (pendingUpgradeHint && !booting) presentUpgradeHint();
+  async function presentUpgradeHint() {
+    pendingUpgradeHint = false;
+    showUpgradeHint = true;
+    await tick();
+    try { await invoke('dismiss_interface_mode_hint'); }
+    catch (e) { console.warn('Interface hint:', e); }
+  }
   // Hoofdbalk + statusbalk zichtbaar? Console beheert de stand (per orgel) en
   // meldt hem hier; zie de knop "Balk" op het orgelscherm.
   let showMainChrome = true;
@@ -512,6 +562,7 @@
     // Noodrem: wat er in de init ook blijft hangen, na 8 s is de splash weg —
     // een onklikbaar startscherm is erger dan een balk die alsnog inploft.
     const bootFailsafe = setTimeout(() => { booting = false; audioStarting = false; }, 18000);
+    await readMode();
 
     // Hoofdvenster-geometrie herstellen + vastleggen (extra schermen doen dit
     // al zelf in PanelApp; het hoofdvenster had tot 0.7.11 géén persistentie
@@ -583,18 +634,8 @@
     }
     await refreshMidiMappings();
 
-    // Auto-connect ALL available MIDI devices at startup
-    if (midiDevices.some(d => d.is_input)) {
-      try {
-        const count = await invoke('connect_all_midi');
-        if (count > 0) {
-          selectedMidiDevice = 'all';
-          status.midiConnected = true;
-        }
-      } catch (e) {
-        console.warn('Auto-connect MIDI failed:', e);
-      }
-    }
+    try { await midiInputConnection.restore(midiDevices, status.midiConnected); }
+    catch (e) { console.warn('Auto-connect MIDI failed:', e); }
 
     // Poll status every 100ms
     const statusInterval = setInterval(refreshStatus, 100);
@@ -640,26 +681,7 @@
     }, 300);
 
     // Auto-rescan MIDI devices every 5s to detect newly paired Bluetooth devices
-    const midiRescanInterval = setInterval(async () => {
-      try {
-        const newDevices = await invoke('get_midi_devices');
-        const countChanged = newDevices.length !== midiDevices.length;
-        if (countChanged) {
-          midiDevices = newDevices;
-        }
-        // Ook zonder apparaat-wijziging opnieuw verbinden zolang er inputs
-        // zijn maar geen actieve verbinding: een console die nét ingeschakeld
-        // is kan de eerste connect-poging laten mislukken (USB-handshake), en
-        // die werd voorheen nooit herhaald — de gebruiker moest dan handmatig
-        // MIDI "aan/uit zetten" om de klavieren te activeren.
-        if ((countChanged || !status.midiConnected) && newDevices.some(d => d.is_input)) {
-          const count = await invoke('connect_all_midi');
-          if (count > 0) {
-            selectedMidiDevice = 'all';
-          }
-        }
-      } catch(e) {}
-    }, 5000);
+    const midiRescanInterval = setInterval(() => refreshMidiInputs().catch(() => {}), 5000);
 
     // Add keyboard listeners
     window.addEventListener('keydown', handleKeyDown);
@@ -715,6 +737,13 @@
     let panelUnlisteners = [];
     try {
       const { listen } = await import('@tauri-apps/api/event');
+      panelUnlisteners.push(await listen('jm-orgue:open-basic-settings', () => {
+        if (simpleMode) setView('basisinstellingen');
+      }));
+      panelUnlisteners.push(await listen('jm-orgue:select-midi-input', e => {
+        if (typeof e.payload === 'string') connectMidi(e.payload);
+      }));
+      panelUnlisteners.push(await listen('jm-orgue:refresh-midi-inputs', refreshMidiInputsManually));
       panelUnlisteners.push(await listen('jm-orgue:open-panel', () => {
         try { consoleComponent?.openPanel?.(); } catch (e) {}
       }));
@@ -763,8 +792,8 @@
       }));
       // Kanaalkeuze gewijzigd op een extra scherm: profielkopie bijwerken en de
       // spiegel in het hoofdvenster verversen (divisionChannelsVersion).
-      panelUnlisteners.push(await listen('jm-orgue:division-channels-changed', () => {
-        syncActiveProfileChannels();
+      panelUnlisteners.push(await listen('jm-orgue:division-channels-changed', e => {
+        syncActiveProfileChannels(e.payload);
       }));
       // Instellingen gewijzigd in een paneel: lijsten verversen + autosaven
       // (zelfde route als Console's eigen refreshMidiMappings-event).
@@ -867,8 +896,12 @@
   // expliciet verlaten: in de Console wint de bibliotheek-tak van de
   // instellingen-tak. Zo kun je nooit meer stranden in de instellingen.
   async function setView(view) {
+    if (modeChanging) return;
+    if (simpleMode && (view === 'orgel-instellingen' || view === 'algemene-instellingen')) view = 'basisinstellingen';
+    if (simpleMode && view !== 'orgel' && view !== 'basisinstellingen') return;
+    if (!simpleMode && view === 'basisinstellingen') return;
     if (view !== activeView && !(await consoleComponent?.magConsoleVerlaten?.() ?? true)) return;
-    if (!organInfo && !loading && view !== 'algemene-instellingen' && view !== 'orgelbouwer') {
+    if (!organInfo && !loading && view !== 'algemene-instellingen' && view !== 'orgelbouwer' && view !== 'basisinstellingen') {
       activeView = 'orgel';
       showOrganBrowser = true;
       return;
@@ -909,7 +942,7 @@
     }
 
     // Editing text, positioning controls and undo must never play notes.
-    if (activeView === 'consolebouwer' || activeView === 'orgelbouwer') return;
+    if (activeView === 'consolebouwer' || activeView === 'orgelbouwer' || activeView === 'basisinstellingen') return;
 
     // Ignore repeated keydown events
     if (event.repeat) return;
@@ -1086,15 +1119,23 @@
   // override is door set_division_output_channels al bijgewerkt; hier alleen de
   // opgeslagen profielkopie en de dedupe-sleutel gelijktrekken.
   let divisionChannelsVersion = 0;
-  async function syncActiveProfileChannels() {
+  async function syncActiveProfileChannels(change = {}) {
+    if (change?.organId && (change.organId !== organInfo?.id || change.profile !== audioProfiles.active)) return;
+    scheduleAutoSave();
     divisionChannelsVersion += 1;
     const kind = audioProfiles.active;
+    const organId = organInfo?.id;
     const p = kind && audioProfiles[kind];
     if (!p || !p.channels || !organInfo?.divisions?.length) return;
     try {
-      const chans = await invoke('get_division_output_channels');
       const map = new Map(p.channels);
-      organInfo.divisions.forEach((d, i) => map.set(d.name, Array.isArray(chans?.[i]) ? chans[i] : []));
+      if (change?.division && Array.isArray(change.channels)) {
+        map.set(change.division, change.channels);
+      } else {
+        const chans = await invoke('get_division_output_channels');
+        if (kind !== audioProfiles.active || p !== audioProfiles[kind] || organId !== organInfo?.id) return;
+        organInfo.divisions.forEach((d, i) => map.set(d.name, Array.isArray(chans?.[i]) ? chans[i] : []));
+      }
       p.channels = [...map];
       audioProfiles = audioProfiles;
       persistAudioProfiles();
@@ -1158,6 +1199,8 @@
   // draait. De frontend hoeft dus nooit meer zelf te reverten — alleen de
   // status gelijktrekken met wat er werkelijk speelt.
   async function switchAudioProfile(kind = null) {
+    const pendingRoute = consoleComponent?.pendingDivisionOutputs?.();
+    if (pendingRoute) await pendingRoute.catch(() => {});
     if (audioProfileSwitching) return;
     // Zonder expliciet doel: vanaf hoofdtelefoon → speakers; vanaf speakers →
     // hoofdtelefoon; zonder actieve stand (zeldzaam sinds de 0.7.3-migratie,
@@ -1465,10 +1508,23 @@
     }
   }
 
+  async function refreshMidiInputs(force = false) {
+    const devices = await invoke('get_midi_devices');
+    if (JSON.stringify(devices) !== JSON.stringify(midiDevices)) midiDevices = devices;
+    await midiInputConnection.restore(devices, status.midiConnected, force);
+  }
+
+  async function refreshMidiInputsManually() {
+    try { await refreshMidiInputs(true); }
+    catch (e) { error = vertaalFout(e); }
+  }
+
   async function connectMidi(deviceName) {
     try {
-      await invoke('connect_midi', { deviceName });
+      await midiInputConnection.select(deviceName, midiDevices);
       selectedMidiDevice = deviceName;
+      const { emit } = await import('@tauri-apps/api/event');
+      await emit('jm-orgue:midi-input-changed', deviceName);
     } catch (e) {
       error = vertaalFout(e);
     }
@@ -1565,7 +1621,7 @@
 
   async function openOrganBrowser() {
     if (!(await consoleComponent?.magConsoleVerlaten?.() ?? true)) return;
-    if (!organInfo) activeView = 'orgel';
+    if (simpleMode || !organInfo) activeView = 'orgel';
     showOrganBrowser = true;
   }
 
@@ -1985,13 +2041,16 @@
        instellingen blijft de balk altijd staan — anders kom je er niet meer uit.
        In de speeltafelmodus is de hoofdbalk weg tot "Balken" wordt gedrukt, en
        ligt hij dan als laag óver de registers (styles.css, #app.balken-open). -->
-  {#if speeltafelActief ? balkenZichtbaar : (showMainChrome || showOrganBrowser || activeView !== 'orgel')}
+  {#if speeltafelActief ? balkenZichtbaar : (simpleMode || showMainChrome || showOrganBrowser || activeView !== 'orgel')}
     <Header
       organName={organInfo?.name}
       organLoaded={!showOrganBrowser && organInfo}
-      showTabs={!showOrganBrowser}
+      showTabs
+      {simpleMode}
+      modeBusy={!modeReady || modeChanging}
+      on:switchInterfaceMode={switchInterfaceMode}
       {status}
-      {activeView}
+      activeView={showOrganBrowser ? 'orgel' : activeView}
       {audioProfiles}
       {audioProfileSwitching}
       on:startAudio={startAudio}
@@ -2002,6 +2061,12 @@
     />
   {/if}
 
+  {#if showUpgradeHint}
+    <div class="update-banner" role="status" data-testid="interface-mode-upgrade">
+      <span>{$t('interface_mode.upgrade')}</span>
+      <button class="btn btn-ghost btn-sm" aria-label={$t('actions.close')} on:click={() => { showUpgradeHint = false; }}>✕</button>
+    </div>
+  {/if}
   {#if updateInfo}
     <!-- Update-melding: wegklikken onthoudt déze versie; een volgende release
          meldt zich gewoon weer (zie runUpdateCheck). Is de update automatisch
@@ -2057,7 +2122,9 @@
   {#if importBanner}
     <div class="update-banner">
       <span>{tx('import_report.banner_partial').replace('{loaded}', importBanner.geladen).replace('{total}', importBanner.totaal)}</span>
-      <button class="btn btn-ghost btn-sm" on:click={toonImportVerslag}>{$t('import_report.open_report')}</button>
+      {#if !simpleMode}
+        <button class="btn btn-ghost btn-sm" on:click={toonImportVerslag}>{$t('import_report.open_report')}</button>
+      {/if}
       <button class="btn btn-ghost btn-sm" on:click={() => { importBanner = null; }} title={$t('actions.close')} aria-label={$t('actions.close')}>✕</button>
     </div>
   {/if}
@@ -2112,9 +2179,11 @@
     </div>
   {/if}
 
-  <div class="main-content">
+  <div class="main-content" inert={modeChanging}>
     <Console
       bind:this={consoleComponent}
+      {simpleMode}
+      applyBasicAudioOutput={applyAudioOutput}
       {organInfo}
       audioRunning={status.audioRunning}
       {loading}
@@ -2143,11 +2212,12 @@
       {panelCloseQuits}
       on:toggleStop={(e) => toggleStop(e.detail)}
       on:toggleCoupler={(e) => toggleCoupler(e.detail)}
-      on:divisionChannelsChanged={syncActiveProfileChannels}
+      on:divisionChannelsChanged={e => syncActiveProfileChannels(e.detail)}
       on:onlineSetsSettled={() => meldOnlineSetsKlaar()}
       on:startUpdate={(e) => startUpdate(e.detail)}
       on:refreshOrgan={refreshOrganInfoNow}
       on:refreshDevices={refreshDevices}
+      on:refreshMidiInputs={refreshMidiInputsManually}
       on:refresh={refreshDevices}
       on:setView={(e) => setView(e.detail)}
       on:loadOrgan={(e) => loadOrgan(e.detail)}
@@ -2172,6 +2242,7 @@
       {selectedSampleRate}
       {audioProfiles}
       {audioEpoch}
+      {audioProfileSwitching}
       {organLoadEpoch}
       on:saveAudioProfile={(e) => saveAudioProfile(e.detail)}
       on:clearAudioProfile={(e) => clearAudioProfile(e.detail)}
@@ -2191,8 +2262,9 @@
 
   <!-- In de speeltafelmodus nooit: onderaan staat de setzerbalk, en die moet
        vrij blijven. De audiobediening zit in de hoofdbalk (Balken). -->
-  {#if !speeltafelActief && (showMainChrome || showOrganBrowser || activeView !== 'orgel')}
+  {#if !speeltafelActief && (simpleMode || showMainChrome || showOrganBrowser || activeView !== 'orgel')}
     <StatusBar
+      {simpleMode}
       {status}
       {error}
     />

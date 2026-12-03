@@ -3,6 +3,16 @@
     "title": "JM-Orgue",
     "subtitle": "Orgue à tuyaux virtuel"
   },
+  "interface_mode": {
+    "normal": "Normal",
+    "basic": "Réglages de base",
+    "hold": "Maintenez le bouton pendant 3 secondes pour passer en mode {mode}.",
+    "upgrade": "L’interface complète s’appelle désormais Pro. Maintenez le bouton Pro pendant 3 secondes pour passer à la vue de jeu simplifiée.",
+    "save_prompt": "Enregistrer ce projet avant de passer en mode Normal ?",
+    "save_switch": "Enregistrer et changer",
+    "stay": "Rester en mode Pro",
+    "recordings": "Enregistrements"
+  },
   "splash": {
     "starting": "Démarrage…",
     "audio_starting": "Démarrage de la sortie audio (ASIO)…"
@@ -1603,6 +1613,18 @@
     "enclosures_hint": "Ces boîtes expressives proviennent de la configuration acoustique du jeu d'échantillons et agissent par rang, indépendamment du clavier. Affectez une pédale à chaque boîte.",
     "ranks": "rangs",
     "pipes": "tuyaux"
+  },
+  "basic_setup": {
+    "activate_output": "Choisissez une sortie audio active pour affecter les claviers.",
+    "division_outputs": "Sortie par clavier",
+    "default_outputs": "Par défaut ({channels})",
+    "single_outputs": "Sorties individuelles",
+    "title": "Réglages de base",
+    "keyboards": "Claviers et pédalier",
+    "test_tone": "Jouer un son de test",
+    "all_inputs": "Toutes les entrées MIDI",
+    "optional_swell": "Pédale d’expression (facultative)",
+    "play": "Jouer"
   },
   "wizard": {
     "device": "Appareil",

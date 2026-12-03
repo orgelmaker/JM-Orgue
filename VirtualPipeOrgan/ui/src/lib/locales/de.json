@@ -3,6 +3,16 @@
     "title": "JM-Orgue",
     "subtitle": "Virtuelle Pfeifenorgel"
   },
+  "interface_mode": {
+    "normal": "Normal",
+    "basic": "Grundeinstellungen",
+    "hold": "3 Sekunden gedrückt halten, um zu {mode} zu wechseln.",
+    "upgrade": "Die vollständige Bedienoberfläche heißt jetzt Pro. Für die einfache Spielansicht die Pro-Taste 3 Sekunden gedrückt halten.",
+    "save_prompt": "Diesen Entwurf vor dem Wechsel zu Normal speichern?",
+    "save_switch": "Speichern und wechseln",
+    "stay": "In Pro bleiben",
+    "recordings": "Aufnahmen"
+  },
   "splash": {
     "starting": "Wird gestartet…",
     "audio_starting": "Audioausgang (ASIO) wird gestartet…"
@@ -1603,6 +1613,18 @@
     "enclosures_hint": "Diese Schwellkästen stammen aus der akustischen Konfiguration des Sets und wirken je Rank, unabhängig vom Manual. Weisen Sie jedem Kasten einen Tritt zu.",
     "ranks": "Ranks",
     "pipes": "Pfeifen"
+  },
+  "basic_setup": {
+    "activate_output": "Wählen Sie einen aktiven Audioausgang, um die Klaviaturen zuzuweisen.",
+    "division_outputs": "Ausgänge je Klaviatur",
+    "default_outputs": "Standard ({channels})",
+    "single_outputs": "Einzelne Ausgänge",
+    "title": "Grundeinstellungen",
+    "keyboards": "Manuale und Pedal",
+    "test_tone": "Testton abspielen",
+    "all_inputs": "Alle MIDI-Eingänge",
+    "optional_swell": "Schwelltritt (optional)",
+    "play": "Spielen"
   },
   "wizard": {
     "device": "Gerät",

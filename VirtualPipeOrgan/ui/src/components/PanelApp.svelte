@@ -19,6 +19,7 @@
   import { isTekstveld } from '../lib/toetsen.js';
   import { loadAudioProfiles, deriveProfileFromOutput } from '../lib/audioProfiles.js';
   import { pickDevice, opgeslagenUitgang } from '../lib/audioDevices.js';
+  import { readMidiInputPreference } from '../lib/midiInputPreference.js';
 
   // Schermnummer uit de URL-hash (#panel&n=2): bepaalt de panel-state-sleutel.
   const panelNumber = (() => {
@@ -39,6 +40,7 @@
   let error = null;
   let activeView = 'orgel';
   let showOrganBrowser = true;
+  let simpleMode = true;
   let midiMappings = [];
 
   // Hoofdbalk aan/uit — per scherm × orgel bewaard; default UIT zodat
@@ -58,7 +60,7 @@
   let opgeslagenApparaat = null;
   let selectedBufferFrames = null;
   let selectedSampleRate = null;
-  let selectedMidiDevice = null;
+  let selectedMidiDevice = readMidiInputPreference();
   const audioPaneelId = `${Date.now()}-${Math.random()}`;
   // Een wijziging in een ander venster mag een nog niet toegepaste keuze in dit
   // venster niet wissen. Bij opnieuw openen wordt de opgeslagen keuze geladen.
@@ -381,12 +383,8 @@
     }
   }
 
-  async function connectMidi(deviceName) {
-    try {
-      await invoke('connect_midi', { deviceName });
-      selectedMidiDevice = deviceName;
-      emitToMain('jm-orgue:settings-changed', { scope: 'midi' });
-    } catch (e) { error = e.toString(); }
+  function connectMidi(deviceName) {
+    return emitToMain('jm-orgue:select-midi-input', deviceName);
   }
 
   async function startAudio() {
@@ -425,6 +423,12 @@
   // er geen Orgel(-Instellingen)-weergave, dus die routes tonen de bibliotheek;
   // Algemene Instellingen verlaat de bibliotheek expliciet.
   function setView(view) {
+    if (simpleMode && view !== 'orgel') {
+      if (['basisinstellingen', 'orgel-instellingen', 'algemene-instellingen'].includes(view)) {
+        emitToMain('jm-orgue:open-basic-settings');
+      }
+      return;
+    }
     if (!organInfo && view !== 'algemene-instellingen') {
       activeView = 'orgel';
       showOrganBrowser = true;
@@ -455,6 +459,36 @@
   let profilesPoll = null;
   let panelUnlisteners = [];
 
+  onMount(() => {
+    let disposed = false;
+    let updated = false;
+    let unlisten;
+    function applyMode(mode) {
+      if (disposed || !['normal', 'pro'].includes(mode)) return;
+      simpleMode = mode === 'normal';
+      if (simpleMode && activeView !== 'orgel') {
+        activeView = 'orgel';
+        showOrganBrowser = !organInfo;
+      }
+    }
+    async function syncMode() {
+      try {
+        const { listen } = await import('@tauri-apps/api/event');
+        unlisten = await listen('jm-orgue:interface-mode-changed', ({ payload }) => {
+          updated = true;
+          applyMode(payload);
+        });
+        if (disposed) { unlisten(); return; }
+      } catch (e) { console.error('Interface mode listener:', e); }
+      try {
+        const prefs = await invoke('get_interface_mode');
+        if (!updated) applyMode(prefs.mode);
+      } catch (e) { error = String(e); }
+    }
+    syncMode();
+    return () => { disposed = true; unlisten?.(); };
+  });
+
   onMount(async () => {
     await pollOrganInfo();
     organPoll = setInterval(pollOrganInfo, 300);
@@ -470,6 +504,11 @@
     // Wissel-status + actieve profiel van het hoofdvenster volgen.
     try {
       const { listen } = await import('@tauri-apps/api/event');
+      panelUnlisteners.push(await listen('jm-orgue:midi-input-changed', ({ payload }) => {
+        selectedMidiDevice = payload;
+      }));
+      // Re-read after subscribing in case another window changed the input during startup.
+      selectedMidiDevice = readMidiInputPreference();
       panelUnlisteners.push(await listen('jm-orgue:profile-switch-state', (e) => {
         const p = e?.payload || {};
         audioProfileSwitching = p.switching === true;
@@ -514,7 +553,8 @@
     <Header
       organName={organInfo?.name}
       organLoaded={!showOrganBrowser && organInfo}
-      showTabs={!showOrganBrowser}
+      showTabs={simpleMode || !showOrganBrowser}
+      {simpleMode}
       {status}
       {activeView}
       {audioProfiles}
@@ -533,6 +573,7 @@
     <Console
       bind:this={consoleComponent}
       secondary
+      {simpleMode}
       {panelNumber}
       showPanelHeaderToggle={!showHeader}
       {showMotorKey}
@@ -561,12 +602,14 @@
       restoreRegistration={localStorage.getItem('jm-orgue-restore-registration') === 'true'}
       autoLoadLastOrgan={localStorage.getItem('jm-orgue-autoload-organ') !== 'false'}
       {audioProfiles}
+      {audioProfileSwitching}
       audioEpoch={0}
       on:toggleStop={(e) => toggleStop(e.detail)}
       on:toggleCoupler={(e) => toggleCoupler(e.detail)}
-      on:divisionChannelsChanged={() => emitToMain('jm-orgue:division-channels-changed', {})}
+      on:divisionChannelsChanged={(e) => emitToMain('jm-orgue:division-channels-changed', e.detail || {})}
       on:refreshOrgan={() => pollOrganInfo(true)}
       on:refreshDevices={refreshDevices}
+      on:refreshMidiInputs={() => { emitToMain('jm-orgue:refresh-midi-inputs'); refreshDevices(); }}
       on:refresh={refreshDevices}
       on:setView={(e) => setView(e.detail)}
       on:loadOrgan={(e) => emitToMain('jm-orgue:load-organ', { kind: 'organ', path: e.detail })}
@@ -606,8 +649,8 @@
     />
   </div>
 
-  {#if showHeader && !speeltafelActief}
-    <StatusBar {status} {error} />
+  {#if !speeltafelActief && (showHeader || (simpleMode && error))}
+    <StatusBar {status} {error} {simpleMode} />
   {/if}
 </div>
 

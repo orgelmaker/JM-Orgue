@@ -2164,8 +2164,11 @@ pub async fn apply_sampleset_loops(directory: String, only_missing: Option<bool>
 }
 
 #[tauri::command]
-pub fn get_midi_devices(state: State<AppState>) -> Result<Vec<MidiDeviceDto>, String> {
-    let devices = state.list_midi_devices();
+pub async fn get_midi_devices(state: State<'_, AppState>) -> Result<Vec<MidiDeviceDto>, String> {
+    let st = state.inner().clone();
+    let devices = tokio::task::spawn_blocking(move || st.list_midi_devices())
+        .await
+        .map_err(|e| format!("MIDI-apparaten opvragen mislukt: {}", e))?;
     info!("Found {} MIDI devices", devices.len());
     Ok(devices.into_iter().map(|d| {
         let bt = is_bluetooth_midi(&d.name);
@@ -2368,17 +2371,25 @@ pub async fn restart_for_asio(state: State<'_, AppState>) -> Result<(), String> 
 }
 
 #[tauri::command]
-pub fn connect_midi(state: State<AppState>, device_name: String) -> Result<(), String> {
-    info!("Connecting to MIDI device: {}", device_name);
-    state.connect_midi(&device_name)?;
-    info!("Connected to MIDI device: {}", device_name);
-    Ok(())
+pub async fn connect_midi(state: State<'_, AppState>, device_name: String) -> Result<(), String> {
+    let st = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        info!("Connecting to MIDI device: {}", device_name);
+        st.connect_midi(&device_name)?;
+        info!("Connected to MIDI device: {}", device_name);
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("MIDI-verbinding mislukt: {}", e))?
 }
 
 #[tauri::command]
-pub fn connect_all_midi(state: State<AppState>) -> Result<usize, String> {
+pub async fn connect_all_midi(state: State<'_, AppState>) -> Result<usize, String> {
     info!("Connecting to all MIDI devices...");
-    let count = state.connect_all_midi()?;
+    let st = state.inner().clone();
+    let count = tokio::task::spawn_blocking(move || st.connect_all_midi())
+        .await
+        .map_err(|e| format!("MIDI-verbinding mislukt: {}", e))??;
     info!("Connected to {} MIDI devices", count);
     Ok(count)
 }
@@ -2602,12 +2613,15 @@ pub fn learn_keyboard_range(state: State<AppState>, division: String, first_samp
 /// gebruiker beweegt de trede en houdt hem stil → (kanaal, cc, waarde).
 /// `channel`/`cc_num` beperken fase 2 tot dezelfde trede.
 #[tauri::command]
-pub fn learn_pedal_position(state: State<AppState>, channel: Option<u8>, cc_num: Option<u8>) -> Result<Option<(u8, u8, u8)>, String> {
+pub async fn learn_pedal_position(state: State<'_, AppState>, channel: Option<u8>, cc_num: Option<u8>) -> Result<Option<(u8, u8, u8)>, String> {
     let filter = match (channel, cc_num) {
         (Some(ch), Some(cc)) => Some((ch, cc)),
         _ => None,
     };
-    state.learn_pedal_position(filter)
+    let st = state.inner().clone();
+    tokio::task::spawn_blocking(move || st.learn_pedal_position(filter))
+        .await
+        .map_err(|e| format!("Trede-inleren mislukt: {}", e))?
 }
 
 /// Pas een via de popup ingeleerde ZWELTREDE toe. Inversie wordt automatisch
@@ -2670,8 +2684,11 @@ pub fn apply_learned_crescendo(state: State<AppState>, channel: u8, cc_num: u8, 
 /// Wacht op één toetsaanslag (voor de stapsgewijze klavier-inleer-popup).
 /// Geeft (kanaal, noot) terug, of None bij time-out (20 s).
 #[tauri::command]
-pub fn learn_keyboard_note(state: State<AppState>) -> Result<Option<(u8, u8)>, String> {
-    state.learn_single_note()
+pub async fn learn_keyboard_note(state: State<'_, AppState>) -> Result<Option<(u8, u8)>, String> {
+    let st = state.inner().clone();
+    tokio::task::spawn_blocking(move || st.learn_single_note())
+        .await
+        .map_err(|e| format!("Klavierinleren mislukt: {}", e))?
 }
 
 /// Pas een via de popup ingeleerd toetsbereik toe: zelfde transpose-logica als
@@ -6220,9 +6237,7 @@ pub fn get_crescendo_claims(state: State<AppState>) -> Vec<String> {
     state.crescendo_active_stops.read().clone()
 }
 
-/// Lopende trede-inleer afbreken (Annuleren/Opnieuw in de popup). Async:
-/// de blokkerende learn_pedal_position houdt de main-thread bezet, dus dit
-/// commando moet op een eigen taak lopen om überhaupt aan te komen.
+/// Breek de lopende trede-inleer af wanneer de speler Annuleren of Opnieuw kiest.
 #[tauri::command]
 pub async fn cancel_pedal_learn(state: State<'_, AppState>) -> Result<(), String> {
     state.learn_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -8309,15 +8324,18 @@ pub fn reset_stop_voicing(state: State<AppState>, stop_id: u32) -> Result<(), St
 /// kanalen vormen (L,R)-paren; een los laatste kanaal krijgt mono. Zo kan een klavier
 /// uit 1 t/m alle beschikbare kanalen klinken (eigen ideale mapping).
 #[tauri::command]
-pub fn set_division_output_channels(state: State<AppState>, division: String, channels: Vec<u16>) -> Result<(), String> {
-    set_division_output_channels_inner(&state, &division, channels)
+pub fn set_division_output_channels(state: State<AppState>, division: String, channels: Vec<u16>, expected_organ_id: Option<String>) -> Result<(), String> {
+    set_division_output_channels_inner(&state, &division, channels, expected_organ_id.as_deref())
 }
 
 /// Kern van set_division_output_channels, ook aanroepbaar zonder Tauri-State
 /// (test-API: POST /division_channels).
-pub fn set_division_output_channels_inner(state: &AppState, division: &str, channels: Vec<u16>) -> Result<(), String> {
+pub fn set_division_output_channels_inner(state: &AppState, division: &str, channels: Vec<u16>, expected_organ_id: Option<&str>) -> Result<(), String> {
     let organ = state.loaded_organ_info.read();
     if let Some(ref o) = *organ {
+        if expected_organ_id.is_some_and(|id| id != o.id) {
+            return Err("Het geladen orgel is gewijzigd.".to_string());
+        }
         if let Some(idx) = o.divisions.iter().position(|d| d.name == division) {
             {
                 let mut chans = state.division_output_channels.write();

@@ -1,6 +1,7 @@
 <script>
   import { createEventDispatcher, onDestroy } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { confirm } from '@tauri-apps/plugin-dialog';
   import { t, tx } from '../lib/i18n.js';
   import ConsoleSurface from './ConsoleSurface.svelte';
   import { alignConsoleArray, consoleArray } from '../lib/consoleSnap.js';
@@ -85,6 +86,13 @@
     else mutate(layout => { layout.pages = next.pages; });
     pageId = draft.pages[0].id; selectedId = null; preview = false;
   }
+  export async function allowModeChange() {
+    if (saving || readingTexture) return false;
+    if (!dirty) return true;
+    if (!(await confirm(tx('interface_mode.save_prompt'), { title: tx('nav.console_builder'),
+      okLabel: tx('interface_mode.save_switch'), cancelLabel: tx('interface_mode.stay') }))) return false;
+    return (await apply()) === true;
+  }
   async function apply() {
     if (saving || readingTexture || invalid || (draft.enabled && missing.length)) return;
     if (validationError) { error = tx('console_builder.invalid_draft'); return; }
@@ -98,6 +106,7 @@
       savedOnce = true; forceDirty = false; history = [];
       warning = result?.warning || ''; message = tx('console_builder.saved');
       dispatch('saved', { layout: cloneConsoleLayout(snapshot), organId });
+      return true;
     } catch (e) {
       if (alive) error = `${tx('console_builder.save_error')} ${String(e?.message || e)}`;
     } finally {
