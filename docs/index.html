@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JM-Orgue — virtueel pijporgel voor thuis</title>
-<meta name="description" content="JM-Orgue speelt Hauptwerk- en GrandOrgue-samplesets rechtstreeks af, met registers, koppels, zwelkasten, tremulant, galm en een generaal crescendo. Gratis, geen dongle, Windows, macOS en Linux, zeven talen.">
+<meta name="description" content="JM-Orgue 1.0 speelt Hauptwerk- en GrandOrgue-samplesets rechtstreeks af, met registers, koppels, zwelkasten, tremulant, galm en een generaal crescendo. Gratis, geen dongle, Windows, macOS en Linux, zeven talen.">
 <meta property="og:title" content="JM-Orgue — virtueel pijporgel voor thuis">
 <meta property="og:description" content="Hauptwerk- en GrandOrgue-samplesets afspelen op uw eigen pc of Mac, met een echte speeltafel-ervaring. Gratis, geen dongle, zeven talen.">
 <meta property="og:type" content="website">
@@ -14,21 +14,28 @@
 <link rel="icon" type="image/png" href="assets/jm-orgue-rond.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body id="top">
 
-<!-- Taalkeuze; wordt door i18n.js met localStorage onthouden -->
-<nav class="langbar" aria-label="Language">
-  <button data-lang="nl" aria-label="Nederlands">NL</button>
-  <button data-lang="en" aria-label="English">EN</button>
-  <button data-lang="de" aria-label="Deutsch">DE</button>
-  <button data-lang="fr" aria-label="Français">FR</button>
-  <button data-lang="it" aria-label="Italiano">IT</button>
-  <button data-lang="es" aria-label="Español">ES</button>
-  <button data-lang="pl" aria-label="Polski">PL</button>
+<nav class="topbar" aria-label="JM-Orgue">
+  <a class="brand" href="#top">JM-Orgue</a>
+  <div class="topnav">
+    <a href="#downloaden" data-i18n="cta_download">Downloaden</a>
+    <a href="#standen" data-i18n="nav_modes">Normaal en Pro</a>
+    <a href="#demo" data-i18n="nav_demo">Luisteren</a>
+    <a href="#console" data-i18n="nav_console">Speeltafel</a>
+    <a href="#functies" data-i18n="nav_features">Functies</a>
+    <a href="#handleiding" data-i18n="cta_manual">Handleiding</a>
+    <a href="#faq" data-i18n="nav_faq">Vragen</a>
+  </div>
+  <select id="taal" aria-label="Language"><option value="nl">Nederlands</option><option value="en">English</option><option value="de">Deutsch</option><option value="fr">Français</option><option value="it">Italiano</option><option value="es">Español</option><option value="pl">Polski</option></select>
 </nav>
 
 <header class="hero">
   <div class="hero-inner">
+    <p class="release-strip">
+      <a class="pill pill-gold" href="#standen" data-i18n="rel_pill">Versie 1.0 · uit de bèta</a>
+      <a class="pill" href="https://github.com/orgelmaker/JM-Orgue/releases"><b id="dl-teller">6.343</b> <span data-i18n="rel_downloads">downloads</span></a>
+    </p>
     <h1>JM-Orgue</h1>
     <p class="hero-tagline" data-i18n="tagline">Een virtueel pijporgel voor thuis.</p>
     <p class="hero-sub" data-i18n="sub">Sluit een orgelklavier aan, kies een sampleset en speel. JM-Orgue leest opnamen van echte orgels en geeft ze terug met registers, koppels, zwelkasten, tremulant, galm en een generaal crescendo.</p>
@@ -48,16 +55,55 @@
   </div>
 </header>
 
-<section class="shots" aria-labelledby="shots-h">
-  <h2 id="shots-h" class="sr-only" data-i18n="shots_h">Schermafbeeldingen</h2>
-  <figure>
-    <img src="assets/jm-orgue-rond.png" alt="" loading="lazy">
-    <figcaption data-i18n="shot_round">Ronde knoppen, licht thema</figcaption>
-  </figure>
-  <figure>
-    <img src="assets/jm-orgue-blauw.png" alt="" loading="lazy">
-    <figcaption data-i18n="shot_blue">Blauw thema met vijf werken</figcaption>
-  </figure>
+<section id="standen" class="section" aria-labelledby="modes-h">
+  <h2 id="modes-h" data-i18n="modes_h">Eén programma, twee standen</h2>
+  <p data-i18n="modes_lead">Met versie 1.0 is JM-Orgue uit de bèta. Het programma heeft nu twee standen, voor twee soorten gebruikers. Beide zijn gratis en zitten in dezelfde download.</p>
+  <div class="modes">
+    <article class="mode"><span class="mode-tag" data-i18n="mode_n_who">Voor wie wil spelen</span><h3 data-i18n="mode_n_h">Normaal</h3><ul data-i18n="mode_n_list"><li>Orgel kiezen en meteen spelen</li><li>Registers, koppels, tremulanten en setzer</li><li>Basisinstellingen: audio-uitgang met testtoon, MIDI-ingang, klavieren en zweltrede</li><li>Een eigen uitgang voor elk klavier en het pedaal</li></ul></article>
+    <article class="mode mode-pro"><span class="mode-tag" data-i18n="mode_p_who">Voor wie wil bouwen en afstellen</span><h3 data-i18n="mode_p_h">Pro</h3><ul data-i18n="mode_p_list"><li>Alles uit Normaal</li><li>Orgelbouwer: registers uit meerdere samplesets combineren</li><li>Consolebouwer: een eigen speeltafel ontwerpen</li><li>Uitgebreide instellingen per orgel en voor het hele programma</li></ul></article>
+  </div>
+  <p class="note" data-i18n="modes_switch">Wisselen doet u in het programma zelf: houd de standknop rechtsboven drie seconden ingedrukt. Een nieuwe installatie begint in Normaal; wie bijwerkt, begint in Pro.</p>
+</section>
+
+<section id="downloaden" class="section section-alt" aria-labelledby="dl-h">
+  <h2 id="dl-h" data-i18n="dl_h">Downloaden</h2>
+  <p data-i18n="dl_lead">De links hieronder wijzen altijd naar de nieuwste versie.</p>
+  <p class="dl-badges">
+    <a href="https://github.com/orgelmaker/JM-Orgue/releases/latest"><img src="https://img.shields.io/github/v/release/orgelmaker/JM-Orgue?style=flat-square&amp;label=nieuwste&amp;color=d4af37" alt="Nieuwste versie"></a>
+  </p>
+  <div class="dl-grid">
+    <a class="dl-card" href="https://github.com/orgelmaker/JM-Orgue/releases/latest/download/JM-Orgue-setup.exe">
+      <strong>Windows</strong>
+      <span>JM-Orgue-setup.exe</span>
+      <small data-i18n="dl_win_user">installeert voor uzelf, geen beheerder nodig</small>
+    </a>
+    <a class="dl-card" href="https://github.com/orgelmaker/JM-Orgue/releases/latest/download/JM-Orgue.msi">
+      <strong>Windows</strong>
+      <span>JM-Orgue.msi</span>
+      <small data-i18n="dl_win_all">installeert voor alle gebruikers</small>
+    </a>
+    <a class="dl-card" href="https://github.com/orgelmaker/JM-Orgue/releases/latest/download/JM-Orgue.dmg">
+      <strong>macOS</strong>
+      <span>JM-Orgue.dmg</span>
+      <small data-i18n="dl_mac">universal — Intel en Apple Silicon</small>
+    </a>
+    <a class="dl-card" href="https://github.com/orgelmaker/JM-Orgue/releases/latest/download/JM-Orgue.AppImage">
+      <strong>Linux</strong>
+      <span>JM-Orgue.AppImage</span>
+      <small data-i18n="dl_linux_appimage">uitvoerbaar maken en starten</small>
+    </a>
+    <a class="dl-card" href="https://github.com/orgelmaker/JM-Orgue/releases/latest/download/JM-Orgue.deb">
+      <strong>Linux</strong>
+      <span>JM-Orgue.deb</span>
+      <small data-i18n="dl_linux_deb">Debian, Ubuntu en verwanten</small>
+    </a>
+    <a class="dl-card dl-card-source" href="https://github.com/orgelmaker/JM-Orgue/releases">
+      <strong data-i18n="dl_all">Alle versies</strong>
+      <span data-i18n="dl_releases">GitHub releases</span>
+      <small data-i18n="dl_changelog">met wijzigingen per uitgave</small>
+    </a>
+  </div>
+  <p class="note" data-i18n="dl_update">In de app zelf meldt een nieuwe versie zich vanzelf en installeert op verzoek.</p>
 </section>
 
 <section id="demo" class="section" aria-labelledby="demo-h">
@@ -97,7 +143,6 @@
   </figure>
 </section>
 
-<!-- console-sectie-0964 -->
 <section id="console" class="section" aria-labelledby="console-h">
   <h2 id="console-h" data-i18n="console_h">Bouw je eigen speeltafel</h2>
   <p class="video-lead" data-i18n="console_lead">Ontwerp zelf hoe de registers eruitzien en waar ze staan, en combineer samplesets tot een eigen orgel.</p>
@@ -106,6 +151,8 @@
     <article><h3 data-i18n="console_o_h">Orgelbouwer</h3><p data-i18n="console_o_p">Combineer registers uit meerdere samplesets tot één orgel, met eigen klavieren, pedaal en koppels. De stemming stel je per bron in; de originele samples blijven ongewijzigd en alles wordt als project bewaard. Het volume stel je per sampleset in, en de app meet zelf of de sets op dezelfde toonhoogte staan.</p></article>
   </div>
   <figure class="console-scherm"><img src="assets/console/orgelscherm.jpg" alt="Een eigen console op het orgelscherm: het thema vult het hele speelvlak, met de tremulant als knop." loading="lazy" width="1100" height="559"><figcaption data-i18n="console_screen">Een eigen console op het orgelscherm: het thema vult het hele speelvlak, met de tremulant als knop.</figcaption></figure>
+  <details class="meer">
+    <summary data-i18n="styles_more">Alle achttien bedieningsvormen bekijken</summary>
   <div class="stijl-grid">
     <figure><img src="assets/console/stijl1.jpg" alt="Registerwipper" loading="lazy" width="720" height="288"><figcaption data-i18n="style1">Registerwipper</figcaption></figure>
     <figure><img src="assets/console/stijl2.jpg" alt="Porseleinen registerwipper" loading="lazy" width="720" height="288"><figcaption data-i18n="style2">Porseleinen registerwipper</figcaption></figure>
@@ -127,11 +174,45 @@
     <figure><img src="assets/console/stijl18.jpg" alt="Trede, breed vernikkeld" loading="lazy" width="720" height="288"><figcaption data-i18n="style18">Trede, breed vernikkeld</figcaption></figure>
   </div>
   <p class="stijl-noot"><span data-i18n="console_styles">Achttien bedieningsvormen, hier in verschillende afwerkingen, kleuren en texturen. Koppels kunnen als voettreden onderaan, zoals bij een Cavaillé-Coll-orgel.</span> <span data-i18n="console_credit">Houttexturen: ambientCG.com (CC0).</span></p>
+  </details>
+</section>
+
+<section class="shots" aria-labelledby="shots-h">
+  <h2 id="shots-h" class="sr-only" data-i18n="shots_h">Schermafbeeldingen</h2>
+  <figure>
+    <img src="assets/jm-orgue-rond.png" alt="" loading="lazy">
+    <figcaption data-i18n="shot_round">Ronde knoppen, licht thema</figcaption>
+  </figure>
+  <figure>
+    <img src="assets/jm-orgue-blauw.png" alt="" loading="lazy">
+    <figcaption data-i18n="shot_blue">Blauw thema met vijf werken</figcaption>
+  </figure>
+</section>
+
+<section id="functies" class="section" aria-labelledby="feat-h">
+  <h2 id="feat-h" data-i18n="feat_h">Wat het doet</h2>
+  <div class="feat-grid">
+    <details class="feat"><summary data-i18n="f_play_h">Spelen</summary><p data-i18n="f_play_p">Registers, koppels, zwelkasten, tremulant en een generaal crescendo, te bedienen met de muis, een aanraakscherm of de knoppen van uw eigen speeltafel via MIDI.</p></details>
+    <details class="feat"><summary data-i18n="f_sound_h">Klinken</summary><p data-i18n="f_sound_p">Galm en toonregeling per uitgang, keuze uit zo'n vijftig temperamenten, een windmodel dat de druk laat meebewegen met wat u speelt, en microfoonposities waartussen u live wisselt.</p></details>
+    <details class="feat"><summary data-i18n="f_out_h">Uitvoer</summary><p data-i18n="f_out_p">ASIO of WASAPI op Windows, CoreAudio op macOS, ALSA op Linux. Meerdere uitgangen tegelijk, met de divisies verdeeld over de kanalen.</p></details>
+    <details class="feat"><summary data-i18n="f_rec_h">Opnemen</summary><p data-i18n="f_rec_p">MIDI en MP3, met een archief dat vanzelf meeschrijft. Zo kunt u uw spel teruglezen zonder er aan te hoeven denken.</p></details>
+    <details class="feat"><summary data-i18n="f_notate_h">Noteren</summary><p data-i18n="f_notate_p">Wat u speelt verschijnt als notenschrift in een eigen venster, met laag-voor-laag bewerken en export naar MIDI of PDF.</p></details>
+    <details class="feat"><summary data-i18n="f_remote_h">Afstandsbediening</summary><p data-i18n="f_remote_p">Een QR-code opent een tablet of telefoon in uw eigen wifi als tweede registreerscherm, zonder iets te installeren.</p></details>
+    <details class="feat"><summary data-i18n="f_eq_h">Hoofdtelefoon en luidsprekers</summary><p data-i18n="f_eq_p">Correctie voor 522 koptelefoonmodellen (AutoEq-presets) en ruim duizend gemeten luidsprekers (de curve wordt bij het kiezen online opgehaald), plus een eigen EQ per uitgang.</p></details>
+    <details class="feat"><summary data-i18n="f_midi_h">MIDI-leren overal</summary><p data-i18n="f_midi_p">Rechtsklik of twee seconden vasthouden op elke knop koppelt hem aan uw eigen speeltafel. Werkt op registers, koppels, zweltreden en de setzerbalk.</p></details>
+    <details class="feat"><summary data-i18n="f_console_h">Speeltafel ontwerpen</summary><p data-i18n="f_console_p">De Consolebouwer: eigen indeling, vormen en texturen voor registers en koppels, per orgel bewaard.</p></details>
+    <details class="feat"><summary data-i18n="f_builder_h">Eigen orgel samenstellen</summary><p data-i18n="f_builder_p">De Orgelbouwer combineert registers uit meerdere samplesets, met stemming per bron.</p></details>
+    <details class="feat"><summary data-i18n="f_midiplay_h">MIDI-bestanden afspelen</summary><p data-i18n="f_midiplay_p">Met een positiebalk om te spoelen, en per kanaal te kiezen op welk klavier en in welk octaaf het klinkt.</p></details>
+    <details class="feat"><summary data-i18n="f_update_h">Sets bijwerken</summary><p data-i18n="f_update_p">Komt er een nieuwere versie van een geïnstalleerde set, dan biedt de bibliotheek een update aan, zonder de oude set te beschadigen.</p></details>
+    <details class="feat"><summary data-i18n="f_lang_h">Zeven talen</summary><p data-i18n="f_lang_p">Nederlands, Engels, Duits, Frans, Italiaans, Spaans en Pools — in de speeltafel én de handleiding.</p></details>
+  </div>
 </section>
 
 <section id="waarom" class="section" aria-labelledby="waarom-h">
   <h2 id="waarom-h" data-i18n="why_h">Waarom JM-Orgue</h2>
   <p data-i18n="why_lead">Vergelijkbare mogelijkheden als de bekende commerciële pakketten, maar gratis, zonder dongle en in uw eigen taal.</p>
+  <details class="meer">
+    <summary data-i18n="cmp_more">Vergelijking met andere pakketten</summary>
   <div class="compare-wrap">
     <table class="compare" role="table">
       <thead>
@@ -160,67 +241,7 @@
     </table>
   </div>
   <p class="footnote" data-i18n="why_foot">Vergelijking gebaseerd op openbare prijslijsten en release-aankondigingen. Elke sampleset heeft zijn eigen voorwaarden; die vallen niet onder de software-licentie.</p>
-</section>
-
-<section id="downloaden" class="section section-alt" aria-labelledby="dl-h">
-  <h2 id="dl-h" data-i18n="dl_h">Downloaden</h2>
-  <p data-i18n="dl_lead">De links hieronder wijzen altijd naar de nieuwste versie.</p>
-  <p class="dl-badges">
-    <a href="https://github.com/orgelmaker/JM-Orgue/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Forgelmaker.github.io%2FJM-Orgue%2Fdownloads.json&amp;style=flat-square&amp;label=downloads&amp;color=d4af37&amp;cacheSeconds=3600" alt="Totaal aantal downloads"></a>
-    <a href="https://github.com/orgelmaker/JM-Orgue/releases/latest"><img src="https://img.shields.io/github/v/release/orgelmaker/JM-Orgue?style=flat-square&amp;label=nieuwste&amp;color=d4af37" alt="Nieuwste versie"></a>
-  </p>
-  <div class="dl-grid">
-    <a class="dl-card" href="https://github.com/orgelmaker/JM-Orgue/releases/latest/download/JM-Orgue-setup.exe">
-      <strong>Windows</strong>
-      <span>JM-Orgue-setup.exe</span>
-      <small data-i18n="dl_win_user">installeert voor uzelf, geen beheerder nodig</small>
-    </a>
-    <a class="dl-card" href="https://github.com/orgelmaker/JM-Orgue/releases/latest/download/JM-Orgue.msi">
-      <strong>Windows</strong>
-      <span>JM-Orgue.msi</span>
-      <small data-i18n="dl_win_all">installeert voor alle gebruikers</small>
-    </a>
-    <a class="dl-card" href="https://github.com/orgelmaker/JM-Orgue/releases/latest/download/JM-Orgue.dmg">
-      <strong>macOS</strong>
-      <span>JM-Orgue.dmg</span>
-      <small data-i18n="dl_mac">universal — Intel en Apple Silicon</small>
-    </a>
-    <a class="dl-card" href="https://github.com/orgelmaker/JM-Orgue/releases/latest/download/JM-Orgue.AppImage">
-      <strong>Linux</strong>
-      <span>JM-Orgue.AppImage</span>
-      <small data-i18n="dl_linux_appimage">uitvoerbaar maken en starten</small>
-    </a>
-    <a class="dl-card" href="https://github.com/orgelmaker/JM-Orgue/releases/latest/download/JM-Orgue.deb">
-      <strong>Linux</strong>
-      <span>JM-Orgue.deb</span>
-      <small data-i18n="dl_linux_deb">Debian, Ubuntu en verwanten</small>
-    </a>
-    <a class="dl-card dl-card-source" href="https://github.com/orgelmaker/JM-Orgue/releases">
-      <strong data-i18n="dl_all">Alle versies</strong>
-      <span data-i18n="dl_releases">GitHub releases</span>
-      <small data-i18n="dl_changelog">met wijzigingen per uitgave</small>
-    </a>
-  </div>
-  <p class="note" data-i18n="dl_update">In de app zelf meldt een nieuwe versie zich vanzelf en installeert op verzoek.</p>
-</section>
-
-<section class="section" aria-labelledby="feat-h">
-  <h2 id="feat-h" data-i18n="feat_h">Wat het doet</h2>
-  <div class="features">
-    <article><h3 data-i18n="f_play_h">Spelen</h3><p data-i18n="f_play_p">Registers, koppels, zwelkasten, tremulant en een generaal crescendo, te bedienen met de muis, een aanraakscherm of de knoppen van uw eigen speeltafel via MIDI.</p></article>
-    <article><h3 data-i18n="f_sound_h">Klinken</h3><p data-i18n="f_sound_p">Galm en toonregeling per uitgang, keuze uit zo'n vijftig temperamenten, een windmodel dat de druk laat meebewegen met wat u speelt, en microfoonposities waartussen u live wisselt.</p></article>
-    <article><h3 data-i18n="f_out_h">Uitvoer</h3><p data-i18n="f_out_p">ASIO of WASAPI op Windows, CoreAudio op macOS, ALSA op Linux. Meerdere uitgangen tegelijk, met de divisies verdeeld over de kanalen.</p></article>
-    <article><h3 data-i18n="f_rec_h">Opnemen</h3><p data-i18n="f_rec_p">MIDI en MP3, met een archief dat vanzelf meeschrijft. Zo kunt u uw spel teruglezen zonder er aan te hoeven denken.</p></article>
-    <article><h3 data-i18n="f_notate_h">Noteren</h3><p data-i18n="f_notate_p">Wat u speelt verschijnt als notenschrift in een eigen venster, met laag-voor-laag bewerken en export naar MIDI of PDF.</p></article>
-    <article><h3 data-i18n="f_remote_h">Afstandsbediening</h3><p data-i18n="f_remote_p">Een QR-code opent een tablet of telefoon in uw eigen wifi als tweede registreerscherm, zonder iets te installeren.</p></article>
-    <article><h3 data-i18n="f_eq_h">Hoofdtelefoon en luidsprekers</h3><p data-i18n="f_eq_p">Correctie voor 522 koptelefoonmodellen (AutoEq-presets) en ruim duizend gemeten luidsprekers (de curve wordt bij het kiezen online opgehaald), plus een eigen EQ per uitgang.</p></article>
-    <article><h3 data-i18n="f_midi_h">MIDI-leren overal</h3><p data-i18n="f_midi_p">Rechtsklik of twee seconden vasthouden op elke knop koppelt hem aan uw eigen speeltafel. Werkt op registers, koppels, zweltreden en de setzerbalk.</p></article>
-    <article><h3 data-i18n="f_console_h">Speeltafel ontwerpen</h3><p data-i18n="f_console_p">De Consolebouwer: eigen indeling, vormen en texturen voor registers en koppels, per orgel bewaard.</p></article>
-    <article><h3 data-i18n="f_builder_h">Eigen orgel samenstellen</h3><p data-i18n="f_builder_p">De Orgelbouwer combineert registers uit meerdere samplesets, met stemming per bron.</p></article>
-    <article><h3 data-i18n="f_midiplay_h">MIDI-bestanden afspelen</h3><p data-i18n="f_midiplay_p">Met een positiebalk om te spoelen, en per kanaal te kiezen op welk klavier en in welk octaaf het klinkt.</p></article>
-    <article><h3 data-i18n="f_update_h">Sets bijwerken</h3><p data-i18n="f_update_p">Komt er een nieuwere versie van een geïnstalleerde set, dan biedt de bibliotheek een update aan, zonder de oude set te beschadigen.</p></article>
-    <article><h3 data-i18n="f_lang_h">Zeven talen</h3><p data-i18n="f_lang_p">Nederlands, Engels, Duits, Frans, Italiaans, Spaans en Pools — in de speeltafel én de handleiding.</p></article>
-  </div>
+  </details>
 </section>
 
 <section id="handleiding" class="section section-alt" aria-labelledby="manual-h">
@@ -236,8 +257,8 @@
     <li><a href="https://github.com/orgelmaker/JM-Orgue/raw/master/VirtualPipeOrgan/docs/handleiding/JM-Orgue-handleiding.pl.pdf">Polski (PDF)</a></li>
   </ul>
   <p data-i18n="man_app">In de app zelf opent u de handleiding via de knop <b>Handleiding</b> onderaan de bibliotheek, in de taal van de app.</p>
-  <div class="video-blok" id="video-instructies">
-    <h3 data-i18n="vid_h">Video-instructies</h3>
+  <details class="meer" id="video-instructies">
+    <summary data-i18n="vid_h">Video-instructies</summary>
     <p class="video-lead" data-i18n="vid_lead">Twee korte films laten stap voor stap zien hoe u speelt en tegelijk de noten op het scherm ziet verschijnen. De uitleg staat in de ondertiteling, in de taal van deze pagina.</p>
     <div class="video-grid">
       <figure class="video-card">
@@ -271,7 +292,7 @@
         </figcaption>
       </figure>
     </div>
-  </div>
+  </details>
 </section>
 
 <section id="zusterproject" class="section" aria-labelledby="sister-h">
@@ -288,7 +309,7 @@
   </div>
 </section>
 
-<section class="section" aria-labelledby="faq-h">
+<section id="faq" class="section" aria-labelledby="faq-h">
   <h2 id="faq-h" data-i18n="faq_h">Veelgestelde vragen</h2>
   <details>
     <summary data-i18n="faq_q1">Welke samplesets werken?</summary>

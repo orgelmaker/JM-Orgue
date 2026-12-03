@@ -36,6 +36,24 @@ const DICT = {
     style17: "Trede, ijzer met houten tredevlak",
     style18: "Trede, breed vernikkeld",
     console_screen: "Een eigen console op het orgelscherm: het thema vult het hele speelvlak, met de tremulant als knop.",
+    nav_modes: "Normaal en Pro",
+    nav_demo: "Luisteren",
+    nav_console: "Speeltafel",
+    nav_features: "Functies",
+    nav_faq: "Vragen",
+    rel_pill: "Versie 1.0 · uit de bèta",
+    rel_downloads: "downloads",
+    modes_h: "Eén programma, twee standen",
+    modes_lead: "Met versie 1.0 is JM-Orgue uit de bèta. Het programma heeft nu twee standen, voor twee soorten gebruikers. Beide zijn gratis en zitten in dezelfde download.",
+    mode_n_who: "Voor wie wil spelen",
+    mode_n_h: "Normaal",
+    mode_n_list: "<li>Orgel kiezen en meteen spelen</li><li>Registers, koppels, tremulanten en setzer</li><li>Basisinstellingen: audio-uitgang met testtoon, MIDI-ingang, klavieren en zweltrede</li><li>Een eigen uitgang voor elk klavier en het pedaal</li>",
+    mode_p_who: "Voor wie wil bouwen en afstellen",
+    mode_p_h: "Pro",
+    mode_p_list: "<li>Alles uit Normaal</li><li>Orgelbouwer: registers uit meerdere samplesets combineren</li><li>Consolebouwer: een eigen speeltafel ontwerpen</li><li>Uitgebreide instellingen per orgel en voor het hele programma</li>",
+    modes_switch: "Wisselen doet u in het programma zelf: houd de standknop rechtsboven drie seconden ingedrukt. Een nieuwe installatie begint in Normaal; wie bijwerkt, begint in Pro.",
+    styles_more: "Alle achttien bedieningsvormen bekijken",
+    cmp_more: "Vergelijking met andere pakketten",
     shots_h: "Schermafbeeldingen",
     shot_round: "Ronde knoppen, licht thema", shot_dark: "Donker thema met gouden koppen", shot_blue: "Blauw thema met vijf werken",
     demo_h: "Hoor het zelf",
@@ -143,6 +161,24 @@ const DICT = {
     style17: "Foot lever, iron with wooden tread",
     style18: "Foot lever, wide nickel-plated",
     console_screen: "A custom console on the organ screen: the theme fills the whole playing area, with the tremulant as a button.",
+    nav_modes: "Normal and Pro",
+    nav_demo: "Listen",
+    nav_console: "Console",
+    nav_features: "Features",
+    nav_faq: "FAQ",
+    rel_pill: "Version 1.0 · out of beta",
+    rel_downloads: "downloads",
+    modes_h: "One program, two modes",
+    modes_lead: "With version 1.0, JM-Orgue is out of beta. The program now has two modes, for two kinds of users. Both are free and come in the same download.",
+    mode_n_who: "For those who want to play",
+    mode_n_h: "Normal",
+    mode_n_list: "<li>Choose an organ and play right away</li><li>Stops, couplers, tremulants and setter</li><li>Basic settings: audio output with test tone, MIDI input, keyboards and swell pedal</li><li>A separate output for each keyboard and the pedal</li>",
+    mode_p_who: "For those who want to build and fine-tune",
+    mode_p_h: "Pro",
+    mode_p_list: "<li>Everything in Normal</li><li>Organ builder: combine stops from several sample sets</li><li>Console designer: design your own console</li><li>Advanced settings per organ and for the whole program</li>",
+    modes_switch: "You switch inside the program: hold the mode button at the top right for three seconds. A new installation starts in Normal; if you update, you start in Pro.",
+    styles_more: "See all eighteen control styles",
+    cmp_more: "Comparison with other packages",
     shots_h: "Screenshots",
     shot_round: "Round draw-stops, light theme", shot_dark: "Dark theme with gold caps", shot_blue: "Blue theme with five divisions",
     demo_h: "Hear it for yourself",
@@ -250,6 +286,24 @@ const DICT = {
     style17: "Fußtritt, Eisen mit Holztrittfläche",
     style18: "Fußtritt, breit vernickelt",
     console_screen: "Eine eigene Konsole auf dem Orgelbildschirm: Das Thema füllt die ganze Spielfläche, mit dem Tremulanten als Knopf.",
+    nav_modes: "Normal und Pro",
+    nav_demo: "Anhören",
+    nav_console: "Spieltisch",
+    nav_features: "Funktionen",
+    nav_faq: "Fragen",
+    rel_pill: "Version 1.0 · Beta beendet",
+    rel_downloads: "Downloads",
+    modes_h: "Ein Programm, zwei Modi",
+    modes_lead: "Mit Version 1.0 hat JM-Orgue die Betaphase verlassen. Das Programm hat jetzt zwei Modi für zwei Arten von Nutzern. Beide sind kostenlos und stecken im selben Download.",
+    mode_n_who: "Für alle, die spielen wollen",
+    mode_n_h: "Normal",
+    mode_n_list: "<li>Orgel wählen und sofort spielen</li><li>Register, Koppeln, Tremulanten und Setzer</li><li>Grundeinstellungen: Audioausgang mit Testton, MIDI-Eingang, Klaviaturen und Schwelltritt</li><li>Ein eigener Ausgang für jede Klaviatur und das Pedal</li>",
+    mode_p_who: "Für alle, die bauen und feinjustieren wollen",
+    mode_p_h: "Pro",
+    mode_p_list: "<li>Alles aus Normal</li><li>Orgelbauer: Register aus mehreren Samplesets kombinieren</li><li>Spieltisch-Designer: einen eigenen Spieltisch gestalten</li><li>Erweiterte Einstellungen pro Orgel und für das ganze Programm</li>",
+    modes_switch: "Gewechselt wird im Programm selbst: Halten Sie die Modus-Schaltfläche oben rechts drei Sekunden gedrückt. Eine neue Installation beginnt in Normal; wer aktualisiert, beginnt in Pro.",
+    styles_more: "Alle achtzehn Bedienformen ansehen",
+    cmp_more: "Vergleich mit anderen Paketen",
     shots_h: "Bildschirmfotos",
     shot_round: "Runde Register, helles Thema", shot_dark: "Dunkles Thema mit goldenen Köpfen", shot_blue: "Blaues Thema mit fünf Werken",
     demo_h: "Hören Sie selbst",
@@ -357,6 +411,24 @@ const DICT = {
     style17: "Pédale de combinaison, fer et bois",
     style18: "Pédale de combinaison, large nickelée",
     console_screen: "Une console personnalisée sur l’écran d’orgue : le thème remplit toute la surface de jeu, avec le tremblant comme bouton.",
+    nav_modes: "Normal et Pro",
+    nav_demo: "Écouter",
+    nav_console: "Console",
+    nav_features: "Fonctions",
+    nav_faq: "Questions",
+    rel_pill: "Version 1.0 · fin de la bêta",
+    rel_downloads: "téléchargements",
+    modes_h: "Un programme, deux modes",
+    modes_lead: "Avec la version 1.0, JM-Orgue sort de la bêta. Le programme propose désormais deux modes, pour deux types d’utilisateurs. Les deux sont gratuits et inclus dans le même téléchargement.",
+    mode_n_who: "Pour ceux qui veulent jouer",
+    mode_n_h: "Normal",
+    mode_n_list: "<li>Choisir un orgue et jouer aussitôt</li><li>Jeux, accouplements, tremblants et combinateur</li><li>Réglages de base : sortie audio avec son de test, entrée MIDI, claviers et pédale d’expression</li><li>Une sortie distincte pour chaque clavier et le pédalier</li>",
+    mode_p_who: "Pour ceux qui veulent construire et régler",
+    mode_p_h: "Pro",
+    mode_p_list: "<li>Tout le mode Normal</li><li>Créateur d’orgue : combiner des jeux de plusieurs banques de sons</li><li>Créateur de console : concevoir sa propre console</li><li>Réglages avancés par orgue et pour tout le programme</li>",
+    modes_switch: "On change de mode dans le programme : maintenez le bouton de mode en haut à droite pendant trois secondes. Une nouvelle installation démarre en Normal ; après une mise à jour, vous démarrez en Pro.",
+    styles_more: "Voir les dix-huit styles de commande",
+    cmp_more: "Comparaison avec d’autres logiciels",
     shots_h: "Captures d'écran",
     shot_round: "Boutons ronds, thème clair", shot_dark: "Thème sombre à têtes dorées", shot_blue: "Thème bleu à cinq plans",
     demo_h: "Écoutez par vous-même",
@@ -464,6 +536,24 @@ const DICT = {
     style17: "Pedaletto, ferro con pedana in legno",
     style18: "Pedaletto, largo nichelato",
     console_screen: "Una console personalizzata nella schermata dell’organo: il tema riempie tutta l’area di gioco, con il tremolo come pulsante.",
+    nav_modes: "Normale e Pro",
+    nav_demo: "Ascolta",
+    nav_console: "Console",
+    nav_features: "Funzioni",
+    nav_faq: "Domande",
+    rel_pill: "Versione 1.0 · fuori dalla beta",
+    rel_downloads: "download",
+    modes_h: "Un programma, due modalità",
+    modes_lead: "Con la versione 1.0 JM-Orgue esce dalla beta. Il programma ha ora due modalità, per due tipi di utenti. Entrambe sono gratuite e incluse nello stesso download.",
+    mode_n_who: "Per chi vuole suonare",
+    mode_n_h: "Normale",
+    mode_n_list: "<li>Scegli un organo e suona subito</li><li>Registri, accoppiamenti, tremoli e combinatore</li><li>Impostazioni di base: uscita audio con tono di prova, ingresso MIDI, tastiere e pedale d’espressione</li><li>Un’uscita separata per ogni tastiera e per la pedaliera</li>",
+    mode_p_who: "Per chi vuole costruire e regolare",
+    mode_p_h: "Pro",
+    mode_p_list: "<li>Tutto ciò che offre Normale</li><li>Costruttore d’organo: combina registri di più set di campioni</li><li>Progettazione console: disegna la tua console</li><li>Impostazioni avanzate per organo e per tutto il programma</li>",
+    modes_switch: "Si cambia dal programma stesso: tieni premuto per tre secondi il pulsante della modalità in alto a destra. Una nuova installazione parte in Normale; chi aggiorna parte in Pro.",
+    styles_more: "Vedi tutti i diciotto stili di comando",
+    cmp_more: "Confronto con altri programmi",
     shots_h: "Schermate",
     shot_round: "Pomelli tondi, tema chiaro", shot_dark: "Tema scuro con teste dorate", shot_blue: "Tema blu con cinque divisioni",
     demo_h: "Ascoltate voi stessi",
@@ -571,6 +661,24 @@ const DICT = {
     style17: "Pisante, hierro con apoyo de madera",
     style18: "Pisante, ancho niquelado",
     console_screen: "Una consola personalizada en la pantalla del órgano: el tema llena toda la superficie de juego, con el trémolo como botón.",
+    nav_modes: "Normal y Pro",
+    nav_demo: "Escuchar",
+    nav_console: "Consola",
+    nav_features: "Funciones",
+    nav_faq: "Preguntas",
+    rel_pill: "Versión 1.0 · fuera de la beta",
+    rel_downloads: "descargas",
+    modes_h: "Un programa, dos modos",
+    modes_lead: "Con la versión 1.0, JM-Orgue sale de la beta. El programa tiene ahora dos modos, para dos tipos de usuarios. Ambos son gratuitos y vienen en la misma descarga.",
+    mode_n_who: "Para quien quiere tocar",
+    mode_n_h: "Normal",
+    mode_n_list: "<li>Elige un órgano y toca enseguida</li><li>Registros, acoplamientos, trémolos y combinador</li><li>Ajustes básicos: salida de audio con tono de prueba, entrada MIDI, teclados y pedal de expresión</li><li>Una salida propia para cada teclado y el pedalero</li>",
+    mode_p_who: "Para quien quiere construir y ajustar",
+    mode_p_h: "Pro",
+    mode_p_list: "<li>Todo lo del modo Normal</li><li>Constructor de órgano: combina registros de varios sets de muestras</li><li>Diseñador de consola: diseña tu propia consola</li><li>Ajustes avanzados por órgano y para todo el programa</li>",
+    modes_switch: "El cambio se hace en el propio programa: mantén pulsado tres segundos el botón de modo, arriba a la derecha. Una instalación nueva empieza en Normal; quien actualiza empieza en Pro.",
+    styles_more: "Ver los dieciocho estilos de mando",
+    cmp_more: "Comparación con otros programas",
     shots_h: "Capturas",
     shot_round: "Pomos redondos, tema claro", shot_dark: "Tema oscuro con cabezas doradas", shot_blue: "Tema azul con cinco divisiones",
     demo_h: "Escúchelo usted mismo",
@@ -678,6 +786,24 @@ const DICT = {
     style17: "Dźwignia nożna, żelazo z drewnianą stopką",
     style18: "Dźwignia nożna, szeroka niklowana",
     console_screen: "Własna konsola na ekranie organów: motyw wypełnia całą powierzchnię gry, z tremolem jako przyciskiem.",
+    nav_modes: "Normalny i Pro",
+    nav_demo: "Posłuchaj",
+    nav_console: "Kontuar",
+    nav_features: "Funkcje",
+    nav_faq: "Pytania",
+    rel_pill: "Wersja 1.0 · koniec bety",
+    rel_downloads: "pobrań",
+    modes_h: "Jeden program, dwa tryby",
+    modes_lead: "Wraz z wersją 1.0 JM-Orgue wychodzi z fazy beta. Program ma teraz dwa tryby, dla dwóch typów użytkowników. Oba są bezpłatne i znajdują się w tym samym pliku do pobrania.",
+    mode_n_who: "Dla tych, którzy chcą grać",
+    mode_n_h: "Normalny",
+    mode_n_list: "<li>Wybierz organy i od razu graj</li><li>Głosy, połączenia, tremola i setzer</li><li>Ustawienia podstawowe: wyjście audio z tonem testowym, wejście MIDI, klawiatury i pedał żaluzji</li><li>Osobne wyjście dla każdej klawiatury i pedału</li>",
+    mode_p_who: "Dla tych, którzy chcą budować i dostrajać",
+    mode_p_h: "Pro",
+    mode_p_list: "<li>Wszystko z trybu Normalnego</li><li>Budowniczy organów: łączenie głosów z kilku zestawów próbek</li><li>Projektant kontuaru: własny kontuar</li><li>Ustawienia zaawansowane dla organów i całego programu</li>",
+    modes_switch: "Tryb zmienia się w samym programie: przytrzymaj przez trzy sekundy przycisk trybu w prawym górnym rogu. Nowa instalacja zaczyna w trybie Normalnym; po aktualizacji zaczynasz w Pro.",
+    styles_more: "Zobacz wszystkie osiemnaście stylów",
+    cmp_more: "Porównanie z innymi programami",
     shots_h: "Zrzuty ekranu",
     shot_round: "Okrągłe gałki, jasny motyw", shot_dark: "Ciemny motyw ze złotymi główkami", shot_blue: "Niebieski motyw z pięcioma sekcjami",
     demo_h: "Posłuchaj sam",
@@ -799,6 +925,22 @@ function zetVideos(l) {
   });
 }
 
+// Downloadteller bovenaan: het getal uit downloads.json (elk uur bijgewerkt), in de notatie van de gekozen taal.
+let downloads = null;
+function toonTeller() {
+  const el = document.getElementById('dl-teller');
+  if (el && downloads != null) el.textContent = downloads.toLocaleString(document.documentElement.lang || 'nl');
+}
+fetch('downloads.json', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
+  const n = Number(d.message);
+  if (Number.isFinite(n) && n > 0) { downloads = n; toonTeller(); }
+}).catch(() => {});
+
+// Functies: op een breed scherm staan de kaarten open, op een telefoon klap je ze zelf uit.
+if (window.matchMedia && window.matchMedia('(min-width: 761px)').matches) {
+  document.querySelectorAll('details.feat').forEach((d) => { d.open = true; });
+}
+
 function zetTaal(l) {
   const dict = DICT[l] || DICT.nl;
   document.documentElement.lang = l;
@@ -807,16 +949,15 @@ function zetTaal(l) {
     const sl = el.getAttribute('data-i18n');
     if (dict[sl] !== undefined) el.innerHTML = dict[sl];
   });
-  document.querySelectorAll('.langbar button').forEach((b) => {
-    b.classList.toggle('active', b.getAttribute('data-lang') === l);
-  });
+  const keuze = document.getElementById('taal');
+  if (keuze) keuze.value = DICT[l] ? l : 'nl';
+  toonTeller();
   zetVideos(l);
   try { localStorage.setItem('jm-orgue-site-lang', l); } catch (e) {}
 }
 
-document.querySelectorAll('.langbar button').forEach((b) => {
-  b.addEventListener('click', () => zetTaal(b.getAttribute('data-lang')));
-});
+const taalKeuze = document.getElementById('taal');
+if (taalKeuze) taalKeuze.addEventListener('change', () => zetTaal(taalKeuze.value));
 zetTaal(INIT);
 
 // YouTube-demo: pas na een klik de speler laden (youtube-nocookie), zodat

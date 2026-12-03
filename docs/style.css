@@ -43,27 +43,6 @@ code { background: rgba(255,255,255,0.07); padding: 0.05em 0.35em; border-radius
 
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 3px; }
 
-/* ---- Taalbalk ---- */
-.langbar {
-  position: fixed; top: 0; right: 0; z-index: 10;
-  display: flex; gap: 2px;
-  padding: 6px 10px;
-  background: linear-gradient(180deg, rgba(30,23,16,0.95), rgba(30,23,16,0.7));
-  border-bottom-left-radius: 6px;
-  box-shadow: var(--shadow-soft);
-}
-.langbar button {
-  background: transparent;
-  color: var(--ink-dim);
-  border: 1px solid transparent;
-  padding: 4px 10px;
-  font: inherit; font-size: 0.8rem;
-  border-radius: 3px;
-  cursor: pointer;
-}
-.langbar button:hover { background: var(--accent-soft); color: var(--gold); }
-.langbar button.active { background: var(--gold); color: var(--gold-ink); font-weight: 600; }
-
 /* ---- Hero ---- */
 .hero {
   background:
@@ -303,3 +282,84 @@ video::cue { background: rgba(20, 14, 8, 0.82); color: #fff; font-family: 'Inter
 .console-scherm { max-width: 1000px; margin: 0 auto 1.5rem; background: var(--card); border: 1px solid var(--panel-border); border-radius: 8px; overflow: hidden; box-shadow: var(--shadow-soft); }
 .console-scherm img { display: block; width: 100%; height: auto; }
 .console-scherm figcaption { padding: 0.6rem 0.9rem 0.75rem; font-size: 0.9rem; color: var(--ink-dim); }
+
+/* ==== 1.0: compacte opbouw, vaste navigatiebalk, standen, mobiel ==== */
+html { scroll-padding-top: 56px; }
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.45rem 1rem;
+  background: rgba(30,23,16,0.96);
+  border-bottom: 1px solid var(--panel-border);
+}
+.topbar a { border-bottom: 0; }
+.brand { font-family: 'Georgia', 'Palatino', serif; font-weight: 700; font-size: 1.05rem; color: var(--gold); white-space: nowrap; }
+.topnav { flex: 1; min-width: 0; display: flex; gap: 0.2rem; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.topnav::-webkit-scrollbar { display: none; }
+.topnav a { flex: none; padding: 0.4rem 0.65rem; border-radius: 4px; color: var(--ink-dim); font-size: 0.86rem; white-space: nowrap; }
+.topnav a:hover { background: var(--accent-soft); color: var(--gold); }
+.topnav a:first-child { color: var(--gold); font-weight: 600; }
+#taal { flex: none; background: var(--bg-elev); color: var(--ink); border: 1px solid var(--panel-border); border-radius: 4px; padding: 0.3rem 0.4rem; font: inherit; font-size: 0.82rem; }
+
+.hero { padding: 2.2rem 1.25rem 2.2rem; }
+.hero h1 { font-size: 3rem; margin: 0.2rem 0 0.35rem; }
+.hero-shot { margin-top: 1.6rem; }
+.release-strip { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; margin: 0 0 0.9rem; }
+.pill { display: inline-flex; align-items: baseline; gap: 0.35rem; padding: 0.3rem 0.8rem; border-radius: 999px; border: 1px solid var(--accent-ring); background: var(--accent-soft); color: var(--ink); font-size: 0.86rem; }
+.pill b { color: var(--gold); font-variant-numeric: tabular-nums; font-size: 1rem; }
+.pill-gold { background: linear-gradient(135deg, #d4af37, #b8960b); color: var(--gold-ink); border-color: var(--gold-deep); font-weight: 600; }
+a.pill:hover { border-color: var(--gold); color: var(--ink); }
+a.pill-gold:hover { color: var(--gold-ink); }
+
+.section, .section-alt { padding: 2.2rem 1.25rem; }
+.section h2 { margin-bottom: 0.9rem; }
+.section > p { margin-bottom: 1.1rem; }
+
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; max-width: 860px; margin: 0 auto; }
+.mode { background: var(--card); border: 1px solid var(--panel-border); border-top: 3px solid var(--ink-mut); border-radius: 8px; padding: 1.1rem 1.25rem 1.2rem; box-shadow: var(--shadow-soft); }
+.mode-pro { border-top-color: var(--gold); }
+.mode-tag { display: block; font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-mut); margin-bottom: 0.25rem; }
+.mode h3 { font-size: 1.5rem; margin: 0 0 0.5rem; }
+.mode-pro h3 { color: var(--gold); }
+.mode ul { margin: 0; padding-left: 1.1rem; color: var(--ink-dim); font-size: 0.93rem; }
+.mode li { margin: 0.25rem 0; }
+.modes + .note { max-width: 760px; margin: 1.1rem auto 0; }
+
+.shots { grid-template-columns: 1fr 1fr; max-width: 920px; margin: 0 auto 1rem; padding: 0 1.25rem; }
+
+details.meer { max-width: 1000px; }
+details.meer > summary { color: var(--gold); }
+details.meer[open] > summary { margin-bottom: 1rem; }
+details.meer .footnote, details.meer .stijl-noot { margin-top: 0.9rem; }
+.video-lead { margin-bottom: 1.1rem; }
+
+.feat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.7rem; max-width: 980px; margin: 0 auto; align-items: start; }
+details.feat { margin: 0; max-width: none; border-left: 3px solid var(--gold); padding: 0.75rem 1rem; }
+details.feat summary { color: var(--gold); font-family: 'Georgia', 'Palatino', serif; font-size: 1.05rem; }
+details.feat p { font-size: 0.92rem; }
+
+@media (max-width: 760px) {
+  .topbar { padding: 0.35rem 0.6rem; gap: 0.5rem; }
+  .brand { font-size: 0.98rem; }
+  .hero { padding: 1.4rem 1rem 1.6rem; }
+  .hero h1 { font-size: 2.3rem; }
+  .hero-sub { font-size: 0.96rem; margin-bottom: 1rem; }
+  .hero-cta { margin-bottom: 0.8rem; }
+  .hero-shot { margin-top: 1.1rem; }
+  .section, .section-alt { padding: 1.6rem 1rem; }
+  h2 { font-size: 1.4rem; }
+  .modes { grid-template-columns: 1fr; gap: 0.7rem; }
+  .dl-grid { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .dl-card { padding: 0.7rem 0.8rem; gap: 0.15rem; }
+  .dl-card span { font-size: 0.74rem; overflow-wrap: anywhere; }
+  .dl-card small { font-size: 0.72rem; }
+  .features { grid-template-columns: 1fr; gap: 0.7rem; }
+  .feat-grid { grid-template-columns: 1fr; gap: 0.45rem; }
+  /* Schermafbeeldingen en bedieningsvormen: zijwaarts vegen in plaats van een lange kolom */
+  .shots, details.meer .stijl-grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 0.7rem; padding-bottom: 0.4rem; -webkit-overflow-scrolling: touch; }
+  .shots figure, details.meer .stijl-grid figure { flex: 0 0 82%; scroll-snap-align: center; }
+  .man-list { grid-template-columns: 1fr 1fr; }
+  .man-list a { padding: 0.5rem 0.6rem; font-size: 0.9rem; }
+  details { padding: 0.75rem 0.9rem; }
+  footer { padding: 1.4rem 1rem; margin-top: 1rem; }
+}
