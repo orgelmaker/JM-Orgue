@@ -6284,13 +6284,13 @@
     {#key wizardOrganId}
       <BasicSettings {organInfo} {audioDevices} {selectedAudioDevice} {audioRunning}
         testChannel={(Number(outputPairSel) || 0) * 2} applyAudioOutput={applyBasicAudioOutput}
-        {audioChannels} activeProfile={audioProfiles?.active} {divisionOutputChannels}
+        {audioChannels} activeProfile={audioProfiles?.active} headphoneDevice={audioProfiles?.headphones?.device || ''} {divisionOutputChannels}
         routesReady={routingContext === routingReadyFor && !loading} routeReadError={routingReadError} {routingNeedsReload}
         outputSwitching={audioProfileSwitching || routingWritePending} {saveDivisionOutputs} on:refreshRoutes={refreshDivisionChannelMirror}
         on:reloadOrgan={reloadCurrentOrgan}
         {midiDevices} {selectedMidiDevice} {midiConnected} {midiMapByDiv}
         {swellBindings} {learningSwellDivision} learnSwell={learnSwellPedal} closeSwell={closeBasicSwell} finish={finishBasicSetup}
-        on:selectAudioDevice on:connectMidi on:setMidiMapping />
+        on:selectAudioDevice on:setHeadphones on:connectMidi on:setMidiMapping />
     {/key}
   {:else if loading}
     <div class="loading-container fade-in">

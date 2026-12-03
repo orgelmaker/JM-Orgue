@@ -4,11 +4,11 @@
     "subtitle": "Órgano de tubos virtual"
   },
   "interface_mode": {
-    "normal": "Normal",
+    "normal": "Básico",
     "basic": "Ajustes básicos",
     "hold": "Mantén pulsado durante 3 segundos para cambiar a {mode}.",
     "upgrade": "La interfaz completa ahora se llama Pro. Mantén pulsado Pro durante 3 segundos para ver los controles de interpretación básicos.",
-    "save_prompt": "¿Guardar este diseño antes de cambiar al modo Normal?",
+    "save_prompt": "¿Guardar este diseño antes de cambiar al modo Básico?",
     "save_switch": "Guardar y cambiar",
     "stay": "Seguir en Pro",
     "recordings": "Grabaciones"
@@ -1624,7 +1624,11 @@
     "test_tone": "Reproducir tono de prueba",
     "all_inputs": "Todas las entradas MIDI",
     "optional_swell": "Pedal de expresión (opcional)",
-    "play": "Tocar"
+    "play": "Tocar",
+    "headphones": "Auriculares (opcional)",
+    "headphones_none": "Sin configurar",
+    "headphones_hint": "Elige aquí la salida de tus auriculares. Después, el botón de la barra superior cambia entre altavoces y auriculares.",
+    "headphones_missing": "Todavía no se han elegido auriculares. Elígelos primero en Ajustes básicos; después este botón cambia al instante."
   },
   "wizard": {
     "device": "Dispositivo",

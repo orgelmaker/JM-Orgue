@@ -4,11 +4,11 @@
     "subtitle": "Virtuelle Pfeifenorgel"
   },
   "interface_mode": {
-    "normal": "Normal",
+    "normal": "Basis",
     "basic": "Grundeinstellungen",
     "hold": "3 Sekunden gedrückt halten, um zu {mode} zu wechseln.",
     "upgrade": "Die vollständige Bedienoberfläche heißt jetzt Pro. Für die einfache Spielansicht die Pro-Taste 3 Sekunden gedrückt halten.",
-    "save_prompt": "Diesen Entwurf vor dem Wechsel zu Normal speichern?",
+    "save_prompt": "Diesen Entwurf vor dem Wechsel zu Basis speichern?",
     "save_switch": "Speichern und wechseln",
     "stay": "In Pro bleiben",
     "recordings": "Aufnahmen"
@@ -1624,7 +1624,11 @@
     "test_tone": "Testton abspielen",
     "all_inputs": "Alle MIDI-Eingänge",
     "optional_swell": "Schwelltritt (optional)",
-    "play": "Spielen"
+    "play": "Spielen",
+    "headphones": "Kopfhörer (optional)",
+    "headphones_none": "Nicht eingestellt",
+    "headphones_hint": "Wählen Sie hier den Ausgang Ihres Kopfhörers. Danach wechseln Sie mit der Schaltfläche in der oberen Leiste zwischen Lautsprechern und Kopfhörer.",
+    "headphones_missing": "Es ist noch kein Kopfhörer gewählt. Wählen Sie ihn zuerst in den Grundeinstellungen; danach wechselt diese Schaltfläche sofort."
   },
   "wizard": {
     "device": "Gerät",

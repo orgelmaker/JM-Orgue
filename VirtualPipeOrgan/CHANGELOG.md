@@ -8,11 +8,12 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [1.0.0] - 2026-12-03
 
-### Normaal en Pro
+### Basis en Pro
 
-- **Normaal** biedt de speelbediening en de basisinstellingen. **Pro** geeft ook toegang tot de Orgelbouwer, Consolebouwer en uitgebreide instellingen. Houd de standknop drie seconden ingedrukt om te wisselen. JM-Orgue onthoudt de keuze voor alle orgels, ook na een herstart.
-- Nieuwe gebruikers beginnen in Normaal. Bestaande gebruikers beginnen in Pro en krijgen één keer uitleg over de standknop.
+- **Basis** biedt de speelbediening en de basisinstellingen. **Pro** geeft ook toegang tot de Orgelbouwer, Consolebouwer en uitgebreide instellingen. Houd de standknop drie seconden ingedrukt om te wisselen. JM-Orgue onthoudt de keuze voor alle orgels, ook na een herstart.
+- Nieuwe gebruikers beginnen in Basis. Bestaande gebruikers beginnen in Pro en krijgen één keer uitleg over de standknop.
 - Onder **Basisinstellingen → Uitgang per klavier** kies je per manuaal en voor het pedaal één uitgang of meerdere stereoparen. Beide standen gebruiken dezelfde toewijzingen. In de basisinstellingen kun je ook een testtoon afspelen en een MIDI-ingang, klavieren en zweltrede koppelen.
+- Onder **Basisinstellingen → Hoofdtelefoon** kies je de uitgang van je hoofdtelefoon. Daarna wissel je met de knop in de balk bovenin tussen luidsprekers en hoofdtelefoon, ook in Basis.
 
 ## [0.9.70] - 2026-11-28
 

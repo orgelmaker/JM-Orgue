@@ -4,11 +4,11 @@
     "subtitle": "Organo a canne virtuale"
   },
   "interface_mode": {
-    "normal": "Normale",
+    "normal": "Base",
     "basic": "Impostazioni di base",
     "hold": "Tieni premuto per 3 secondi per passare a {mode}.",
     "upgrade": "L’interfaccia completa ora si chiama Pro. Tieni premuto Pro per 3 secondi per visualizzare i comandi di base.",
-    "save_prompt": "Salvare il progetto prima di passare a Normale?",
+    "save_prompt": "Salvare il progetto prima di passare a Base?",
     "save_switch": "Salva e cambia",
     "stay": "Resta in Pro",
     "recordings": "Registrazioni"
@@ -1624,7 +1624,11 @@
     "test_tone": "Riproduci tono di prova",
     "all_inputs": "Tutti gli ingressi MIDI",
     "optional_swell": "Pedale di espressione (facoltativo)",
-    "play": "Suona"
+    "play": "Suona",
+    "headphones": "Cuffie (facoltativo)",
+    "headphones_none": "Non impostato",
+    "headphones_hint": "Scegli qui l’uscita delle cuffie. Dopo, il pulsante nella barra in alto passa dagli altoparlanti alle cuffie e viceversa.",
+    "headphones_missing": "Non sono ancora state scelte le cuffie. Sceglile prima nelle impostazioni di base; poi questo pulsante commuta subito."
   },
   "wizard": {
     "device": "Dispositivo",

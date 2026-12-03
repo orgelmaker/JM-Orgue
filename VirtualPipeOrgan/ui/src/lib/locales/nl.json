@@ -4,11 +4,11 @@
     "subtitle": "Virtueel pijporgel"
   },
   "interface_mode": {
-    "normal": "Normaal",
+    "normal": "Basis",
     "basic": "Basisinstellingen",
     "hold": "Houd 3 seconden ingedrukt om naar {mode} te gaan.",
     "upgrade": "De volledige bediening heet nu Pro. Houd de knop Pro 3 seconden ingedrukt voor de eenvoudige speelstand.",
-    "save_prompt": "Wil je dit ontwerp opslaan voordat je naar Normaal gaat?",
+    "save_prompt": "Wil je dit ontwerp opslaan voordat je naar Basis gaat?",
     "save_switch": "Opslaan en wisselen",
     "stay": "In Pro blijven",
     "recordings": "Opnamen"
@@ -1624,7 +1624,11 @@
     "test_tone": "Testtoon afspelen",
     "all_inputs": "Alle MIDI-ingangen",
     "optional_swell": "Zweltrede (optioneel)",
-    "play": "Spelen"
+    "play": "Spelen",
+    "headphones": "Hoofdtelefoon (optioneel)",
+    "headphones_none": "Niet ingesteld",
+    "headphones_hint": "Kies hier de uitgang van je hoofdtelefoon. Daarna wissel je met de knop in de balk bovenin tussen luidsprekers en hoofdtelefoon.",
+    "headphones_missing": "Er is nog geen hoofdtelefoon gekozen. Kies die eerst in Basisinstellingen; daarna wisselt deze knop direct."
   },
   "wizard": {
     "device": "Apparaat",

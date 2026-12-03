@@ -1092,6 +1092,32 @@
     if (audioProfiles.active === kind) pushProfileChannelOverride(audioProfiles[kind]);
   }
 
+  // Basisinstellingen: hoofdtelefoon kiezen zonder de uitgebreide profielkaart. Het profiel
+  // krijgt het gekozen apparaat op de huidige host en buffer, met de standaarduitgang. Bestaat
+  // er nog geen profiel Speakers, dan wordt de uitgang die nu speelt eerst als Speakers vastgelegd,
+  // zodat de wisselknop ook weer terug kan.
+  async function setBasicHeadphones(device) {
+    if (audioProfiles.active === 'headphones' || audioProfileSwitching) return;
+    if (!device) { clearAudioProfile('headphones'); return; }
+    if (!audioProfiles.speakers) {
+      await saveAudioProfile('speakers', {
+        host: status.audioHost || selectedAudioHost || null,
+        device: status.audioDevice || selectedAudioDevice || null,
+        bufferFrames: selectedBufferFrames || null,
+      });
+    }
+    audioProfiles.headphones = {
+      host: selectedAudioHost || status.audioHost || null,
+      device,
+      bufferFrames: selectedBufferFrames || null,
+      // Lege lijst per klavier = de standaarduitgang: een hoofdtelefoon heeft doorgaans maar
+      // één stereopaar, dus de kanaalkeuze van de luidsprekers gaat niet mee.
+      channels: organInfo?.divisions?.length ? organInfo.divisions.map(d => [d.name, []]) : null,
+    };
+    audioProfiles = audioProfiles;
+    persistAudioProfiles();
+  }
+
   function clearAudioProfile(kind) {
     audioProfiles[kind] = null;
     if (audioProfiles.active === kind) {
@@ -1218,7 +1244,7 @@
         // huidige (speaker-)uitgang gaf "er gebeurt niets" — de knop leek stuk
         // ("schakeling hoofdtelefoon lukt niet") en beide profielen werden
         // identiek. Eerlijk zeggen wat er moet gebeuren in plaats van raden.
-        error = tx('audio.headphones_profile_not_set');
+        error = tx(simpleMode ? 'basic_setup.headphones_missing' : 'audio.headphones_profile_not_set');
         return;
       }
       // Speakers zonder profiel: de huidige (echt spelende) uitgang vastleggen
@@ -2245,6 +2271,7 @@
       {audioProfileSwitching}
       {organLoadEpoch}
       on:saveAudioProfile={(e) => saveAudioProfile(e.detail)}
+      on:setHeadphones={(e) => setBasicHeadphones(e.detail)}
       on:clearAudioProfile={(e) => clearAudioProfile(e.detail)}
       on:switchAudioProfile={(e) => switchAudioProfile(e.detail)}
       on:connectMidi={(e) => connectMidi(e.detail)}

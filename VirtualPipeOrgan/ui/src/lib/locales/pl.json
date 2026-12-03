@@ -4,11 +4,11 @@
     "subtitle": "Wirtualne organy piszczałkowe"
   },
   "interface_mode": {
-    "normal": "Normalny",
+    "normal": "Podstawowy",
     "basic": "Ustawienia podstawowe",
     "hold": "Przytrzymaj przez 3 sekundy, aby przełączyć na tryb {mode}.",
     "upgrade": "Pełny interfejs nazywa się teraz Pro. Przytrzymaj przycisk Pro przez 3 sekundy, aby włączyć podstawowe elementy sterowania.",
-    "save_prompt": "Zapisać projekt przed przełączeniem na tryb normalny?",
+    "save_prompt": "Zapisać projekt przed przełączeniem na tryb podstawowy?",
     "save_switch": "Zapisz i przełącz",
     "stay": "Pozostań w Pro",
     "recordings": "Nagrania"
@@ -1624,7 +1624,11 @@
     "test_tone": "Odtwórz dźwięk testowy",
     "all_inputs": "Wszystkie wejścia MIDI",
     "optional_swell": "Pedał ekspresji (opcjonalnie)",
-    "play": "Graj"
+    "play": "Graj",
+    "headphones": "Słuchawki (opcjonalnie)",
+    "headphones_none": "Nie ustawiono",
+    "headphones_hint": "Wybierz tutaj wyjście słuchawek. Potem przycisk na górnym pasku przełącza między głośnikami a słuchawkami.",
+    "headphones_missing": "Nie wybrano jeszcze słuchawek. Wybierz je najpierw w ustawieniach podstawowych; potem ten przycisk przełącza od razu."
   },
   "wizard": {
     "device": "Urządzenie",

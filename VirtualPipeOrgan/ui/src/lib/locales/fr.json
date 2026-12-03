@@ -4,11 +4,11 @@
     "subtitle": "Orgue à tuyaux virtuel"
   },
   "interface_mode": {
-    "normal": "Normal",
+    "normal": "Base",
     "basic": "Réglages de base",
     "hold": "Maintenez le bouton pendant 3 secondes pour passer en mode {mode}.",
     "upgrade": "L’interface complète s’appelle désormais Pro. Maintenez le bouton Pro pendant 3 secondes pour passer à la vue de jeu simplifiée.",
-    "save_prompt": "Enregistrer ce projet avant de passer en mode Normal ?",
+    "save_prompt": "Enregistrer ce projet avant de passer en mode Base ?",
     "save_switch": "Enregistrer et changer",
     "stay": "Rester en mode Pro",
     "recordings": "Enregistrements"
@@ -1624,7 +1624,11 @@
     "test_tone": "Jouer un son de test",
     "all_inputs": "Toutes les entrées MIDI",
     "optional_swell": "Pédale d’expression (facultative)",
-    "play": "Jouer"
+    "play": "Jouer",
+    "headphones": "Casque (facultatif)",
+    "headphones_none": "Non défini",
+    "headphones_hint": "Choisissez ici la sortie de votre casque. Ensuite, le bouton de la barre supérieure bascule entre les enceintes et le casque.",
+    "headphones_missing": "Aucun casque n’a encore été choisi. Choisissez-le d’abord dans les réglages de base ; ce bouton basculera ensuite immédiatement."
   },
   "wizard": {
     "device": "Appareil",

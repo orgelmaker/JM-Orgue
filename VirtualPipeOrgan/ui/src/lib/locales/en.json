@@ -4,11 +4,11 @@
     "subtitle": "Virtual pipe organ"
   },
   "interface_mode": {
-    "normal": "Normal",
+    "normal": "Basic",
     "basic": "Basic settings",
     "hold": "Hold for 3 seconds to switch to {mode}.",
     "upgrade": "The full interface is now called Pro. Hold the Pro button for 3 seconds for simpler playing controls.",
-    "save_prompt": "Save this design before switching to Normal?",
+    "save_prompt": "Save this design before switching to Basic?",
     "save_switch": "Save and switch",
     "stay": "Stay in Pro",
     "recordings": "Recordings"
@@ -1624,7 +1624,11 @@
     "test_tone": "Play test tone",
     "all_inputs": "All MIDI inputs",
     "optional_swell": "Swell pedal (optional)",
-    "play": "Play"
+    "play": "Play",
+    "headphones": "Headphones (optional)",
+    "headphones_none": "Not set",
+    "headphones_hint": "Choose the output of your headphones here. After that, the button in the top bar switches between speakers and headphones.",
+    "headphones_missing": "No headphones have been chosen yet. Choose them in Basic settings first; after that this button switches at once."
   },
   "wizard": {
     "device": "Device",

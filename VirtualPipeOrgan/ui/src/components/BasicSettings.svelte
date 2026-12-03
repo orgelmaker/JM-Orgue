@@ -10,6 +10,7 @@
   export let testChannel = 0;
   export let audioChannels = 0;
   export let activeProfile = null;
+  export let headphoneDevice = '';
   export let divisionOutputChannels = {};
   export let routesReady = false;
   export let routeReadError = '';
@@ -167,6 +168,15 @@
       {/if}
       <button class="btn" data-testid="basic-test-tone" disabled={busy || outputSwitching || toneActive || !audioDevices.length}
         on:click={() => useOutput('test')}>{$t('basic_setup.test_tone')}</button>
+      <label class="headphones" for="basic-headphones">{$t('basic_setup.headphones')}</label>
+      <select id="basic-headphones" data-testid="basic-headphones" value={headphoneDevice}
+        disabled={busy || outputSwitching || activeProfile === 'headphones'}
+        on:change={e => dispatch('setHeadphones', e.currentTarget.value)}>
+        <option value="">{$t('basic_setup.headphones_none')}</option>
+        {#if headphoneDevice && !audioDevices.some(device => device.name === headphoneDevice)}<option value={headphoneDevice}>{headphoneDevice}</option>{/if}
+        {#each audioDevices as device}<option value={device.name}>{device.name}</option>{/each}
+      </select>
+      <p class="hint">{$t('basic_setup.headphones_hint')}</p>
       {#if organInfo?.id && divisions.length}
         <section class="routing" aria-labelledby="basic-routing-title" data-testid="basic-output-routing">
           <h3 id="basic-routing-title">{$t('basic_setup.division_outputs')}</h3>
@@ -302,6 +312,8 @@
   label, summary { display: block; font-weight: 600; }
   select { display: block; width: 100%; max-width: 100%; margin: .5rem 0 1rem; font: inherit; }
   p, .row span { color: var(--text-secondary); }
+  .headphones { margin-top: 1.5rem; }
+  .hint { margin: -.5rem 0 0; font-size: .9rem; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; padding: .5rem 0; }
   .row strong { margin-right: auto; }
   .routing { margin-top: 1.5rem; }

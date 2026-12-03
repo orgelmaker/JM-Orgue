@@ -10,7 +10,7 @@ koppels, zwelkasten, tremulanten, galm en een generaal crescendo — zoals
 aan een echte speeltafel.
 
 **Versie 1.0: uit de bèta.** Eén programma met twee standen, beide gratis:
-**Normaal** voor wie wil spelen, **Pro** voor wie ook wil bouwen en afstellen
+**Basis** voor wie wil spelen, **Pro** voor wie ook wil bouwen en afstellen
 (Orgelbouwer, Consolebouwer en de uitgebreide instellingen).
 
 [![laatste versie](https://img.shields.io/github/v/release/orgelmaker/JM-Orgue?label=laatste%20versie&color=8b7209&style=for-the-badge&labelColor=5e4a0c)](https://github.com/orgelmaker/JM-Orgue/releases/latest)
