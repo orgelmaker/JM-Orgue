@@ -35,6 +35,8 @@
     "hide_bar": "Masquer la barre principale"
   },
   "library": {
+    "language_missing": "Votre langue manque ?",
+    "language_missing_title": "Dites-nous sur GitHub quelle langue vous manque",
     "title": "Bibliothèque d'orgues",
     "manual": "Manuel",
     "manual_title": "Ouvrir le manuel (PDF) dans votre langue",

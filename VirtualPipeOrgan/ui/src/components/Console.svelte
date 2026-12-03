@@ -506,6 +506,12 @@
       installatieInfo = await invoke('installatie_info');
     } catch (e) {}
   }
+  async function openLanguageRequest() {
+    try {
+      const { githubLanguageRequestUrl } = await import('../lib/github.js');
+      await invoke('open_external_url', { url: githubLanguageRequestUrl() });
+    } catch (e) { alert(tx('about.feedback_page_failed').replace('{error}', String(e))); }
+  }
   async function openFeedbackPage() {
     try {
       const { githubIssuesUrl } = await import('../lib/github.js');
@@ -6324,6 +6330,8 @@
                 on:click={() => setLocale(code)}
               >{code.toUpperCase()}</button>
             {/each}
+            <button type="button" class="btn btn-ghost btn-sm lang-missing" title={$t('library.language_missing_title')}
+              on:click={openLanguageRequest}>{$t('library.language_missing')}</button>
           </div>
         </div>
         <div class="organ-browser-actions">

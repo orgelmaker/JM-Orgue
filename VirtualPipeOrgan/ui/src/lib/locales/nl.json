@@ -35,6 +35,8 @@
     "hide_bar": "Hoofdbalk verbergen"
   },
   "library": {
+    "language_missing": "Mis je jouw taal?",
+    "language_missing_title": "Laat via GitHub weten welke taal je mist",
     "title": "Orgel Bibliotheek",
     "manual": "Handleiding",
     "manual_title": "De handleiding (PDF) in je eigen taal openen",

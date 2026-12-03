@@ -35,6 +35,8 @@
     "hide_bar": "Hauptleiste ausblenden"
   },
   "library": {
+    "language_missing": "Fehlt Ihre Sprache?",
+    "language_missing_title": "Teilen Sie uns auf GitHub mit, welche Sprache Ihnen fehlt",
     "title": "Orgel-Bibliothek",
     "manual": "Handbuch",
     "manual_title": "Das Handbuch (PDF) in Ihrer Sprache öffnen",

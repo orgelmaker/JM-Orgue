@@ -35,6 +35,8 @@
     "hide_bar": "Ocultar barra principal"
   },
   "library": {
+    "language_missing": "¿Falta tu idioma?",
+    "language_missing_title": "Dinos en GitHub qué idioma echas en falta",
     "title": "Biblioteca de órganos",
     "manual": "Manual",
     "manual_title": "Abrir el manual (PDF) en tu idioma",

@@ -837,6 +837,12 @@ input[type="range"]::-webkit-slider-thumb:hover {
   justify-content: center;
 }
 
+.lang-switch .btn.lang-missing {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-decoration: underline;
+}
+
 .lang-switch .btn.active {
   border-color: var(--gold-border);
   background: var(--bg-darkest);

@@ -15,6 +15,10 @@ versies volgen [Semantic Versioning](https://semver.org/).
 - Onder **Basisinstellingen → Uitgang per klavier** kies je per manuaal en voor het pedaal één uitgang of meerdere stereoparen. Beide standen gebruiken dezelfde toewijzingen. In de basisinstellingen kun je ook een testtoon afspelen en een MIDI-ingang, klavieren en zweltrede koppelen.
 - Onder **Basisinstellingen → Hoofdtelefoon** kies je de uitgang van je hoofdtelefoon. Daarna wissel je met de knop in de balk bovenin tussen luidsprekers en hoofdtelefoon, ook in Basis.
 
+### Talen
+
+- Naast de taalkeuze in de bibliotheek en onderaan de website staat **Mis je jouw taal?**. De link opent een verzoek op GitHub, zodat duidelijk wordt welke talen gewenst zijn.
+
 ## [0.9.70] - 2026-11-28
 
 ### Consolebouwer

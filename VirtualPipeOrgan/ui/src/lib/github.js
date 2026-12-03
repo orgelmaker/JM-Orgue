@@ -14,6 +14,8 @@ export const FEEDBACK_ENDPOINT = 'https://formspree.io/f/xvkpkqev';
 
 export const githubRepoUrl = () => `https://github.com/${GITHUB_REPO}`;
 export const githubIssuesUrl = () => `https://github.com/${GITHUB_REPO}/issues`;
+// Nieuw issue met een voorgevulde titel: zo is te tellen om welke talen gevraagd wordt.
+export const githubLanguageRequestUrl = () => `https://github.com/${GITHUB_REPO}/issues/new?title=Language%20request%3A%20`;
 
 // Vergelijk twee "x.y.z"-versies; >0 als a nieuwer is dan b.
 export function compareVersions(a, b) {

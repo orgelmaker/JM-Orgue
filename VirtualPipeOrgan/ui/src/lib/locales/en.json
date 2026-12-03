@@ -35,6 +35,8 @@
     "hide_bar": "Hide main bar"
   },
   "library": {
+    "language_missing": "Missing your language?",
+    "language_missing_title": "Tell us on GitHub which language you are missing",
     "title": "Organ Library",
     "manual": "Manual",
     "manual_title": "Open the manual (PDF) in your language",
