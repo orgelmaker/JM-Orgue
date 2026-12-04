@@ -106,6 +106,7 @@ jobs:
           node testscripts/console_layout_test.mjs
           node testscripts/console_snap_test.mjs
           node testscripts/console_pattern_test.mjs
+          node testscripts/custom_coupler_test.mjs
           node testscripts/organ_project_test.mjs
           node testscripts/midi_actions_test.mjs
 

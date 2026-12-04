@@ -108,6 +108,8 @@ pub struct CouplerDto {
     /// Custom Organ (CODM) doet dat volgens de gids niet.
     #[serde(skip_serializing)]
     pub cascade_toegestaan: bool,
+    /// Pizzicatokoppel: duur van de korte aanslag in ms; 0 bij elk ander koppel.
+    pub puls_ms: u16,
 }
 
 /// Schakelaargedrag uit de definitie (CODM): wat niet in een combinatie hoort,
@@ -1269,7 +1271,8 @@ fn ontbrekende_koppels(huidig: &[CouplerDto], divisions: &[DivisionDto]) -> Vec<
 /// de extra's krijgen codes bóven de hoogste bestaande.
 fn koppellijst_herbouwen(state: &AppState) {
     let basis = state.base_couplers.read().clone();
-    if basis.is_empty() { return; }
+    let eigen = state.eigen_koppels.read().clone();
+    if basis.is_empty() && eigen.is_empty() { return; }
     let gewenst = state.extra_coupler_ids.read().clone();
     let divisions = match state.loaded_organ_info.read().as_ref() {
         Some(o) => o.divisions.clone(),
@@ -1282,6 +1285,14 @@ fn koppellijst_herbouwen(state: &AppState) {
         k.midi_action_code = code;
         code = next_coupler_action(code);
         lijst.push(k);
+    }
+    // Eigen koppels: eigen id en eigen actiecode (zie `eigen_koppel.rs`). Een koppel van een werk dat
+    // dit orgel niet heeft blijft bewaard maar doet niet mee.
+    for k in &eigen {
+        let heeft = |naam: &String| divisions.iter().any(|d| &d.name == naam);
+        if heeft(&k.source_division) && heeft(&k.destination_division) {
+            lijst.push(k.als_dto());
+        }
     }
     // Koppels die zijn weggehaald mogen niet actief blijven staan.
     let ids: Vec<String> = lijst.iter().map(|c| c.id.clone()).collect();
@@ -1316,6 +1327,105 @@ pub fn set_extra_couplers(state: State<AppState>, ids: Vec<String>) -> Result<()
     let n = state.extra_coupler_ids.read().len();
     info!("Extra koppels: {} bijgeschakeld", n);
     Ok(())
+}
+
+/// De eigen koppels van het geladen orgel.
+#[tauri::command]
+pub fn get_eigen_koppels(state: State<AppState>) -> Vec<crate::eigen_koppel::EigenKoppel> {
+    state.eigen_koppels.read().clone()
+}
+
+/// Id en werken van het geladen orgel, voor het bewaren van eigen koppels.
+fn eigen_koppel_orgel(state: &AppState) -> Result<(String, Vec<String>), String> {
+    let organ = state.loaded_organ_info.read();
+    let o = organ.as_ref().ok_or("Er is geen orgel geladen")?;
+    Ok((o.id.clone(), o.divisions.iter().map(|d| d.name.clone()).collect()))
+}
+
+/// Zet een koppel uit vóór hij verandert of verdwijnt, langs het gewone pad: zo krijgen noten die
+/// via dit koppel klinken hun NoteOff nog met de oude route.
+fn eigen_koppel_uitzetten(state: &AppState, id: &str) {
+    let actief = state.get_active_couplers();
+    if actief.iter().any(|a| a == id) {
+        let _ = set_active_couplers_inner(state, actief.into_iter().filter(|a| a != id).collect());
+    }
+}
+
+/// Bij een Orgelbouwer-project hoort de lijst ook in het projectbestand, met de werken op hun blijvende
+/// project-ID.
+fn eigen_koppels_naar_project(state: &AppState, organ_id: &str, lijst: &[crate::eigen_koppel::EigenKoppel]) -> Result<(), String> {
+    if !crate::organ_project::is_project_path(Path::new(organ_id)) { return Ok(()); }
+    let divisies = state.project_midi_divisions.read().clone().unwrap_or_default();
+    let id_van = |naam: &str| divisies.iter().find(|d| d.name == naam).map(|d| d.id);
+    let project: Vec<crate::organ_project::ProjectCustomCoupler> = lijst.iter().filter_map(|k| {
+        Some(crate::organ_project::ProjectCustomCoupler {
+            number: k.nummer,
+            name: k.name.clone(),
+            source_division_id: id_van(&k.source_division)?,
+            destination_division_id: id_van(&k.destination_division)?,
+            keyshift: k.keyshift,
+            pizzicato: k.pizzicato,
+            pulse_ms: k.pulse_ms,
+        })
+    }).collect();
+    crate::organ_project::update_custom_couplers(organ_id, project)
+}
+
+/// De eigen koppels uit een projectbestand, met de werknamen van nu.
+pub(crate) fn eigen_koppels_uit_project(project: &crate::organ_project::OrganProject) -> Vec<crate::eigen_koppel::EigenKoppel> {
+    let naam_van = |id: u32| project.divisions.iter().find(|d| d.id == id).map(|d| d.name.clone());
+    project.custom_couplers.iter().filter_map(|c| {
+        Some(crate::eigen_koppel::EigenKoppel {
+            nummer: c.number,
+            name: c.name.clone(),
+            source_division: naam_van(c.source_division_id)?,
+            destination_division: naam_van(c.destination_division_id)?,
+            keyshift: c.keyshift,
+            pizzicato: c.pizzicato,
+            pulse_ms: c.pulse_ms,
+        })
+    }).collect()
+}
+
+/// Kern (ook voor de test-API): een eigen koppel toevoegen of bijwerken. Meteen in de koppellijst.
+pub fn eigen_koppel_bewaren(state: &AppState, koppel: crate::eigen_koppel::EigenKoppel) -> Result<crate::eigen_koppel::EigenKoppel, String> {
+    let (organ_id, divisies) = eigen_koppel_orgel(state)?;
+    let mut lijst = state.eigen_koppels.read().clone();
+    let opgeslagen = crate::eigen_koppel::bewaar(&mut lijst, koppel, &divisies)?;
+    eigen_koppels_naar_project(state, &organ_id, &lijst)?;
+    eigen_koppel_uitzetten(state, &opgeslagen.id());
+    *state.eigen_koppels.write() = lijst;
+    koppellijst_herbouwen(state);
+    info!("Eigen koppel bewaard: {} ({} → {}, {:+}, {})", opgeslagen.id(), opgeslagen.source_division,
+        opgeslagen.destination_division, opgeslagen.keyshift,
+        if opgeslagen.pizzicato { format!("pizzicato {} ms", opgeslagen.pulse_ms) } else { "aangehouden".into() });
+    Ok(opgeslagen)
+}
+
+/// Kern (ook voor de test-API): een eigen koppel verwijderen.
+pub fn eigen_koppel_verwijderen(state: &AppState, nummer: u32) -> Result<(), String> {
+    let (organ_id, _) = eigen_koppel_orgel(state)?;
+    let mut lijst = state.eigen_koppels.read().clone();
+    if !lijst.iter().any(|k| k.nummer == nummer) {
+        return Err("Onbekend eigen koppel".into());
+    }
+    lijst.retain(|k| k.nummer != nummer);
+    eigen_koppels_naar_project(state, &organ_id, &lijst)?;
+    eigen_koppel_uitzetten(state, &crate::eigen_koppel::koppel_id(nummer));
+    *state.eigen_koppels.write() = lijst;
+    koppellijst_herbouwen(state);
+    info!("Eigen koppel verwijderd: {}", crate::eigen_koppel::koppel_id(nummer));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn save_eigen_koppel(state: State<AppState>, koppel: crate::eigen_koppel::EigenKoppel) -> Result<crate::eigen_koppel::EigenKoppel, String> {
+    eigen_koppel_bewaren(&state, koppel)
+}
+
+#[tauri::command]
+pub fn delete_eigen_koppel(state: State<AppState>, nummer: u32) -> Result<(), String> {
+    eigen_koppel_verwijderen(&state, nummer)
 }
 
 /// Gain waarmee een geladen maar uitgeschakelde opnamepositie wordt stilgezet.
@@ -2691,6 +2801,12 @@ pub async fn learn_keyboard_note(state: State<'_, AppState>) -> Result<Option<(u
         .map_err(|e| format!("Klavierinleren mislukt: {}", e))?
 }
 
+/// Breekt het wachten op een toets af (Annuleren bij "Speel twee toetsen").
+#[tauri::command]
+pub fn cancel_keyboard_note_learn() {
+    crate::state::een_toets_leren_afbreken();
+}
+
 /// Pas een via de popup ingeleerd toetsbereik toe: zelfde transpose-logica als
 /// het klassieke twee-noten-inleren (laagste noot → first_sample_note).
 #[tauri::command]
@@ -3940,14 +4056,16 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
     // Compile and validate every source before changing the running organ's
     // state. Project files reference sources; they never write to those sources.
     let is_project = path.to_lowercase().ends_with(".jmorgan");
-    let (mut compiled_project, project_divisions) = if is_project {
-        let (compiled, divisions) = project_import(state, || {
+    let (mut compiled_project, project_divisions, project_eigen_koppels) = if is_project {
+        let (compiled, divisions, eigen) = project_import(state, || {
             let project = crate::organ_project::load_project(path)?;
             let compiled = crate::organ_project::compile_project(path, &project)?;
-            Ok((compiled, project.divisions))
+            // Eigen koppels reizen mee in het projectbestand; hier al uitlezen, vóór de orgelwissel.
+            let eigen = eigen_koppels_uit_project(&project);
+            Ok((compiled, project.divisions, eigen))
         })?;
-        (Some(compiled), divisions)
-    } else { (None, Vec::new()) };
+        (Some(compiled), divisions, eigen)
+    } else { (None, Vec::new(), Vec::new()) };
     // Registers van bronnen met "Automatisch gelijkstemmen": register -> volgnummer van de bron.
     let project_auto_bron: std::collections::HashMap<u32, usize> = compiled_project.as_ref()
         .map(|p| p.per_stop_tuning.iter()
@@ -5178,6 +5296,7 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
     // bij- en afschakelen van extra koppels (0.7.47).
     *state.base_couplers.write() = organ_info.couplers.clone().unwrap_or_default();
     state.extra_coupler_ids.write().clear();
+    state.eigen_koppels.write().clear();
 
     // Reset bij orgelwissel: stop alle klinkende noten en wis de getrokken registratie +
     // crescendo-stops + koppels, zodat geen geluid of registratie van het vórige orgel
@@ -5335,6 +5454,13 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
     restore_organ_settings(state, path);
     if is_project {
         apply_project_midi_mappings(state, path, &project_divisions);
+        // Het projectbestand is de bron voor de eigen koppels, ook zonder opgeslagen instellingen
+        // (een project dat net is verhuisd of op een andere computer wordt geopend).
+        if !project_eigen_koppels.is_empty() {
+            info!("{} eigen koppels uit het project", project_eigen_koppels.len());
+            *state.eigen_koppels.write() = project_eigen_koppels;
+            koppellijst_herbouwen(state);
+        }
     }
     // Nieuw orgel (nog geen opgeslagen stand) met "standaard aan"-schakelaars uit
     // de definitie: die zetten we aan. Een eerder gebruikte stand wint altijd.
@@ -10070,7 +10196,7 @@ fn build_couplers_from_definition(definition: &OrganDefinition) -> Vec<CouplerDt
                 coupler_type: coupler_type.into(),
                 pitch_offset: offset,
                 speciaal: cdef.unison_off || cdef.melodie_of_bas,
-                cascade_toegestaan: cdef.cascade_toegestaan,
+                cascade_toegestaan: cdef.cascade_toegestaan, puls_ms: 0,
             });
             action_code = action_code.saturating_add(1);
         }
@@ -10126,7 +10252,7 @@ fn generate_couplers(divisions: &[DivisionDto]) -> Vec<CouplerDto> {
                 coupler_type: "unison".into(),
                 pitch_offset: 0,
                 speciaal: false,
-            cascade_toegestaan: true,});
+            cascade_toegestaan: true, puls_ms: 0,});
             action_code = action_code.saturating_add(1);
         }
     }
@@ -10151,7 +10277,7 @@ fn generate_couplers(divisions: &[DivisionDto]) -> Vec<CouplerDto> {
                 coupler_type: "unison".into(),
                 pitch_offset: 0,
                 speciaal: false,
-            cascade_toegestaan: true,});
+            cascade_toegestaan: true, puls_ms: 0,});
             action_code = action_code.saturating_add(1);
         }
     }
@@ -10176,7 +10302,7 @@ fn generate_couplers(divisions: &[DivisionDto]) -> Vec<CouplerDto> {
                 coupler_type: "super".into(),
                 pitch_offset: 12,
                 speciaal: false,
-            cascade_toegestaan: true,});
+            cascade_toegestaan: true, puls_ms: 0,});
             action_code = action_code.saturating_add(1);
         }
     }
@@ -10201,7 +10327,7 @@ fn generate_couplers(divisions: &[DivisionDto]) -> Vec<CouplerDto> {
                 coupler_type: "sub".into(),
                 pitch_offset: -12,
                 speciaal: false,
-            cascade_toegestaan: true,});
+            cascade_toegestaan: true, puls_ms: 0,});
             action_code = action_code.saturating_add(1);
         }
     }
@@ -10222,7 +10348,7 @@ fn generate_couplers(divisions: &[DivisionDto]) -> Vec<CouplerDto> {
             coupler_type: "super".into(),
             pitch_offset: 12,
             speciaal: false,
-        cascade_toegestaan: true,});
+        cascade_toegestaan: true, puls_ms: 0,});
         action_code = action_code.saturating_add(1);
         // Sub 16'
         couplers.push(CouplerDto {
@@ -10236,7 +10362,7 @@ fn generate_couplers(divisions: &[DivisionDto]) -> Vec<CouplerDto> {
             coupler_type: "sub".into(),
             pitch_offset: -12,
             speciaal: false,
-        cascade_toegestaan: true,});
+        cascade_toegestaan: true, puls_ms: 0,});
         action_code = action_code.saturating_add(1);
     }
 
@@ -10254,7 +10380,7 @@ fn generate_couplers(divisions: &[DivisionDto]) -> Vec<CouplerDto> {
             coupler_type: "ta".into(),
             pitch_offset: 0,
             speciaal: false,
-        cascade_toegestaan: true,});
+        cascade_toegestaan: true, puls_ms: 0,});
         action_code = action_code.saturating_add(1);
     }
 
@@ -10279,7 +10405,7 @@ fn generate_couplers(divisions: &[DivisionDto]) -> Vec<CouplerDto> {
                 coupler_type: "melody".into(),
                 pitch_offset: 0,
                 speciaal: false,
-            cascade_toegestaan: true,});
+            cascade_toegestaan: true, puls_ms: 0,});
             action_code = action_code.saturating_add(1);
         }
     }
@@ -10301,7 +10427,7 @@ fn generate_couplers(divisions: &[DivisionDto]) -> Vec<CouplerDto> {
                 coupler_type: "bass".into(),
                 pitch_offset: 0,
                 speciaal: false,
-            cascade_toegestaan: true,});
+            cascade_toegestaan: true, puls_ms: 0,});
             action_code = action_code.saturating_add(1);
         }
     }
@@ -10788,6 +10914,7 @@ pub fn do_load_samples_from_directory_locked(state: &AppState, directory: &str) 
     // bij- en afschakelen van extra koppels (0.7.47).
     *state.base_couplers.write() = organ_info.couplers.clone().unwrap_or_default();
     state.extra_coupler_ids.write().clear();
+    state.eigen_koppels.write().clear();
 
     // Reset bij orgelwissel: stop alle klinkende noten en wis de getrokken registratie +
     // crescendo-stops + koppels, zodat geen geluid of registratie van het vórige orgel
@@ -11303,6 +11430,18 @@ fn restore_organ_settings(state: &AppState, organ_id: &str) {
         *state.extra_coupler_ids.write() = settings.extra_couplers.clone();
         koppellijst_herbouwen(state);
         info!("{} extra koppels hersteld", settings.extra_couplers.len());
+    }
+    // Eigen koppels uit de instellingen van dit orgel. Bij een Orgelbouwer-project komt de lijst uit
+    // het projectbestand (zie het laden van het project): dat verhuist mee.
+    let eigen = if crate::organ_project::is_project_path(Path::new(organ_id)) {
+        Vec::new()
+    } else {
+        settings.eigen_koppels.clone()
+    };
+    if !eigen.is_empty() {
+        info!("{} eigen koppels hersteld", eigen.len());
+        *state.eigen_koppels.write() = eigen;
+        koppellijst_herbouwen(state);
     }
 
     // Restore MIDI channel mappings
@@ -12108,6 +12247,7 @@ pub fn do_save_organ_settings(state: &AppState, presets: HashMap<String, PresetD
         toetsmechaniek_aan: Some(*state.toetsmechaniek_aan.read()),
         misc_cc_bindings: crate::state::misc_cc_bindings().read().clone(),
         extra_couplers: state.extra_coupler_ids.read().clone(),
+        eigen_koppels: state.eigen_koppels.read().clone(),
         continuous_keyboard: crate::state::DOORLOPEND_KLAVIER.load(std::sync::atomic::Ordering::Relaxed),
         remote_layout,
         console_layout: None, // copied under the writer lock below, not from a stale snapshot

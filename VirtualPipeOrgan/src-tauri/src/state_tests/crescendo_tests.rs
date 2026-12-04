@@ -22,7 +22,7 @@ fn organ() -> OrganInfoDto {
         couplers: Some(vec![CouplerDto {
             id: "real_coupler_1".into(), name: "II/I".into(), source_division: "Hoofdwerk".into(),
             destination_division: "Hoofdwerk".into(), active: false, display_in_division: "Hoofdwerk".into(),
-            midi_action_code: 0, coupler_type: "unison".into(), pitch_offset: 0, speciaal: false, cascade_toegestaan: true,
+            midi_action_code: 0, coupler_type: "unison".into(), pitch_offset: 0, speciaal: false, cascade_toegestaan: true, puls_ms: 0,
         }]),
         retune_pipes: 0, retune_total: 0, perspectives: Vec::new(), layered_stops: 0,
         release_pipes: 0,
@@ -90,7 +90,7 @@ fn organ_met_koppel() -> OrganInfoDto {
     o.couplers = Some(vec![CouplerDto {
         id: "k".into(), name: "I/P".into(), source_division: "Pedaal".into(),
         destination_division: "Hoofdwerk".into(), active: false, display_in_division: "Pedaal".into(),
-        midi_action_code: 0, coupler_type: "unison".into(), pitch_offset: 0, speciaal: false, cascade_toegestaan: true,
+        midi_action_code: 0, coupler_type: "unison".into(), pitch_offset: 0, speciaal: false, cascade_toegestaan: true, puls_ms: 0,
     }]);
     o
 }
@@ -134,7 +134,7 @@ fn tongwerk_volgt_de_nieuwe_ta_stand() {
     o.couplers.as_mut().unwrap().push(CouplerDto {
         id: "ta1".into(), name: "T.A.".into(), source_division: "Hoofdwerk".into(),
         destination_division: "Hoofdwerk".into(), active: false, display_in_division: "Hoofdwerk".into(),
-        midi_action_code: 0, coupler_type: "ta".into(), pitch_offset: 0, speciaal: false, cascade_toegestaan: true,
+        midi_action_code: 0, coupler_type: "ta".into(), pitch_offset: 0, speciaal: false, cascade_toegestaan: true, puls_ms: 0,
     });
     let (tx, rx) = bounded::<AudioCommand>(64);
     let mappings = vec![MidiChannelMapping { division: "Hoofdwerk".into(), channel: Some(1), ..Default::default() }];
@@ -158,7 +158,7 @@ fn unison_off_zet_de_directe_route_uit() {
     o.couplers.as_mut().unwrap().push(CouplerDto {
         id: "uo".into(), name: "Unison Off".into(), source_division: "Hoofdwerk".into(),
         destination_division: "Hoofdwerk".into(), active: false, display_in_division: "Hoofdwerk".into(),
-        midi_action_code: 0, coupler_type: "unison_off".into(), pitch_offset: 0, speciaal: true, cascade_toegestaan: true,
+        midi_action_code: 0, coupler_type: "unison_off".into(), pitch_offset: 0, speciaal: true, cascade_toegestaan: true, puls_ms: 0,
     });
     let cl = o.couplers.clone().unwrap();
     let zonder: Vec<String> = Vec::new();
@@ -198,7 +198,7 @@ fn ta_wissel_met_ingedrukte_toets_schakelt_tongwerk_live() {
     o.couplers.as_mut().unwrap().push(CouplerDto {
         id: "ta1".into(), name: "T.A.".into(), source_division: "Hoofdwerk".into(),
         destination_division: "Hoofdwerk".into(), active: false, display_in_division: "Hoofdwerk".into(),
-        midi_action_code: 0, coupler_type: "ta".into(), pitch_offset: 0, speciaal: false, cascade_toegestaan: true,
+        midi_action_code: 0, coupler_type: "ta".into(), pitch_offset: 0, speciaal: false, cascade_toegestaan: true, puls_ms: 0,
     });
     let (tx, rx) = bounded::<AudioCommand>(64);
     let mappings = vec![MidiChannelMapping { division: "Hoofdwerk".into(), channel: Some(1), ..Default::default() }];
@@ -224,7 +224,7 @@ fn tongwerk_onder_ta_klinkt_ook_niet_via_koppel() {
     o.couplers.as_mut().unwrap().push(CouplerDto {
         id: "ta1".into(), name: "T.A.".into(), source_division: "Hoofdwerk".into(),
         destination_division: "Hoofdwerk".into(), active: false, display_in_division: "Hoofdwerk".into(),
-        midi_action_code: 0, coupler_type: "ta".into(), pitch_offset: 0, speciaal: false, cascade_toegestaan: true,
+        midi_action_code: 0, coupler_type: "ta".into(), pitch_offset: 0, speciaal: false, cascade_toegestaan: true, puls_ms: 0,
     });
     let (tx, rx) = bounded::<AudioCommand>(64);
     let mappings = vec![

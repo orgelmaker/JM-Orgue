@@ -601,6 +601,10 @@ pub struct OrganSettings {
     /// gezet (0.7.47): de id's uit de door de app afgeleide koppellijst.
     #[serde(default)]
     pub extra_couplers: Vec<String>,
+    /// Eigen koppels van dit orgel (vrij interval, pizzicato). Bij een Orgelbouwer-project staat de
+    /// lijst ook in het projectbestand, zodat hij met het project meeverhuist.
+    #[serde(default)]
+    pub eigen_koppels: Vec<crate::eigen_koppel::EigenKoppel>,
     /// Doorlopend klavier: toetsen buiten het opgenomen bereik spelen de pijp
     /// een octaaf hoger of lager in plaats van te zwijgen (0.7.47).
     #[serde(default)]

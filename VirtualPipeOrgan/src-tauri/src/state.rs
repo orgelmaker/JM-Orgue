@@ -141,6 +141,12 @@ impl RtOverloop {
     fn bewaar(&self, b: &mut RtOverloopBinnen, cmd: AudioCommand, grens: usize) {
         use std::sync::atomic::Ordering::Relaxed;
         if b.buf.len() >= grens {
+            // Een pizzicato-aanslag heeft geen latere NoteOff: weglaten is op zichzelf hangervrij.
+            if matches!(cmd, AudioCommand::NoteOnPuls { .. }) {
+                self.noteon_weggelaten.fetch_add(1, Relaxed);
+                RT_DROP_COUNT.fetch_add(1, Relaxed);
+                return;
+            }
             if let AudioCommand::NoteOn { stop_id, pipe_num, verschuiving, .. } = cmd {
                 *b.weggelaten.entry((stop_id, pipe_num, verschuiving)).or_insert(0) += 1;
                 let n = self.noteon_weggelaten.fetch_add(1, Relaxed) + 1;
@@ -177,7 +183,8 @@ impl RtOverloop {
     /// configuratie blijven in volgorde staan.
     pub(crate) fn leeg_noten(&self) {
         let mut b = self.binnen.lock();
-        b.buf.retain(|c| !matches!(c, AudioCommand::NoteOn { .. } | AudioCommand::NoteOff { .. } | AudioCommand::ReleaseStop { .. }));
+        b.buf.retain(|c| !matches!(c, AudioCommand::NoteOn { .. } | AudioCommand::NoteOff { .. } | AudioCommand::ReleaseStop { .. }
+            | AudioCommand::NoteOnPuls { .. } | AudioCommand::PulsLos { .. }));
         b.weggelaten.clear();
         if b.buf.is_empty() { self.episode.store(false, std::sync::atomic::Ordering::Relaxed); }
     }
@@ -285,12 +292,45 @@ pub(crate) fn unison_off_actief(coupler_list: Option<&Vec<CouplerDto>>, actief: 
     }))
 }
 
+/// Het inleren van één toets afbreken (Annuleren bij "Speel twee toetsen"). De MIDI-thread wacht
+/// dan niet de volle twintig seconden. Alleen terwijl zo'n inleer loopt, zodat een late klik geen
+/// volgende leermodus afbreekt.
+static EEN_TOETS_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static EEN_TOETS_BEZIG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn een_toets_leren_afbreken() {
+    use std::sync::atomic::Ordering::Relaxed;
+    if EEN_TOETS_BEZIG.load(Relaxed) {
+        EEN_TOETS_STOP.store(true, Relaxed);
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct ExpandedCouplerRoute {
     pub source_division: String,
     pub destination_division: String,
     pub pitch_offset: i32,
     pub gate_type: String,
+    /// Pizzicatokoppel: duur van de korte aanslag in ms; 0 = aangehouden.
+    pub puls_ms: u16,
+}
+
+impl ExpandedCouplerRoute {
+    /// Route van een eigen koppel (aangehouden of pizzicato).
+    pub(crate) fn eigen(&self) -> bool {
+        crate::eigen_koppel::is_eigen_type(&self.gate_type)
+    }
+
+    /// De gekoppelde toon bij deze brontoon. Bestaande koppels knijpen af op de rand van het MIDI-bereik,
+    /// zoals altijd; een eigen koppel slaat een onbereikbare toon over (`None`), zodat er geen randpijp klinkt.
+    pub(crate) fn doelnoot(&self, bron: u8) -> Option<u8> {
+        let n = bron as i32 + self.pitch_offset;
+        if self.eigen() {
+            (0..=127).contains(&n).then_some(n as u8)
+        } else {
+            Some(n.clamp(0, 127) as u8)
+        }
+    }
 }
 use crate::library::{OrganLibrary, load_library, save_library, TemperamentSettingsSaved, ReverbSettingsSaved, EqSettingsSaved};
 
@@ -1032,6 +1072,8 @@ pub(crate) fn bron_noten_voor_route(gate: &str, held: &[(u8, u8, u8)], src_mappi
     match gate {
         "melody" => op_bron.iter().copied().max_by_key(|&(n, _)| n).into_iter().collect(),
         "bass" => op_bron.iter().copied().min_by_key(|&(n, _)| n).into_iter().collect(),
+        // Pizzicato: alleen een nieuwe aanslag geeft een accent, een al ingedrukte toets niet.
+        crate::eigen_koppel::TYPE_PIZZICATO => Vec::new(),
         _ => op_bron,
     }
 }
@@ -1810,6 +1852,8 @@ pub struct AppState {
     pub base_couplers: Arc<RwLock<Vec<crate::commands::CouplerDto>>>,
     /// Id's van de extra koppels die nu bijgeschakeld zijn.
     pub extra_coupler_ids: Arc<RwLock<Vec<String>>>,
+    /// Eigen koppels van het geladen orgel (zie `eigen_koppel.rs`).
+    pub eigen_koppels: Arc<RwLock<Vec<crate::eigen_koppel::EigenKoppel>>>,
     /// Alle opnameposities in het geheugen houden, ook de uitgeschakelde
     /// (0.7.47), zodat wisselen ogenblikkelijk is in plaats van een herlaad.
     /// Per orgel bewaard; geldt vanaf de volgende (her)load.
@@ -2273,6 +2317,7 @@ impl AppState {
             perspectives: Arc::new(RwLock::new(Vec::new())),
             base_couplers: Arc::new(RwLock::new(Vec::new())),
             extra_coupler_ids: Arc::new(RwLock::new(Vec::new())),
+            eigen_koppels: Arc::new(RwLock::new(Vec::new())),
             load_all_perspectives: Arc::new(RwLock::new(false)),
             orgel_vlaggen: Arc::new(RwLock::new(crate::orgelvlaggen::OrgelVlaggen::OUD)),
             vlag_overrides: Arc::new(RwLock::new(std::collections::HashMap::new())),
@@ -2512,9 +2557,14 @@ impl AppState {
                             &midi_mappings, &active_couplers, &swell_bindings, &division_gains, &held_notes,
                             false,
                         );
-                        let result = Self::wait_for_note_on_dual(
+                        EEN_TOETS_STOP.store(false, std::sync::atomic::Ordering::Relaxed);
+                        EEN_TOETS_BEZIG.store(true, std::sync::atomic::Ordering::Relaxed);
+                        let result = Self::wait_for_note_on_dual_tot(
                             midi_receiver.as_ref(), &ble_message_rx, std::time::Duration::from_secs(20), &forward,
+                            Some(&EEN_TOETS_STOP),
                         );
+                        EEN_TOETS_BEZIG.store(false, std::sync::atomic::Ordering::Relaxed);
+                        EEN_TOETS_STOP.store(false, std::sync::atomic::Ordering::Relaxed);
                         let _ = response_tx.send(result);
                     }
                     MidiCommand::LearnKeyboardRange(division, first_sample_note, response_tx) => {
@@ -3218,6 +3268,18 @@ impl AppState {
         timeout: std::time::Duration,
         forward: &dyn Fn(MidiMessage),
     ) -> Option<(u8, u8)> {
+        Self::wait_for_note_on_dual_tot(usb_rx, ble_rx, timeout, forward, None)
+    }
+
+    /// Als `wait_for_note_on_dual`, maar af te breken: zodra `stop` waar wordt, eindigt het wachten
+    /// zonder toets (Annuleren bij "Speel twee toetsen").
+    fn wait_for_note_on_dual_tot(
+        usb_rx: Option<&Receiver<MidiMessage>>,
+        ble_rx: &Receiver<MidiMessage>,
+        timeout: std::time::Duration,
+        forward: &dyn Fn(MidiMessage),
+        stop: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Option<(u8, u8)> {
         let start = std::time::Instant::now();
 
         // NoteOffs (en NoteOn vel=0) DOORSTUREN naar de audio: releases van
@@ -3226,6 +3288,7 @@ impl AppState {
         let is_release = |m: &MidiMessage| matches!(m, MidiMessage::NoteOff { .. } | MidiMessage::NoteOn { velocity: 0, .. });
 
         while start.elapsed() < timeout {
+            if stop.is_some_and(|s| s.load(std::sync::atomic::Ordering::Relaxed)) { return None; }
             match Self::recv_any_midi(usb_rx, ble_rx, std::time::Duration::from_millis(100)) {
                 Ok(MidiMessage::NoteOn { channel, note, velocity }) if velocity > 0 => {
                     tracing::info!("Got NoteOn: channel={}, note={}, velocity={}", channel, note, velocity);
@@ -3971,7 +4034,7 @@ impl AppState {
                             // Klinkende noot van het BRONklavier (kort octaaf +
                             // transponeren), daarna de gesommeerde koppelinterval.
                             let src_note = src_mapping.map_or(note, |m| m.speelnoot(note));
-                            let coupled_note = (src_note as i32 + route.pitch_offset).clamp(0, 127) as u8;
+                            let Some(coupled_note) = route.doelnoot(src_note) else { continue; };
                             // Play through destination division's drawn stops
                             if let Some(dest_div) = o.divisions.iter().find(|d| d.name == route.destination_division) {
                                 let dest_ta = ta_divisions.contains(&dest_div.name);
@@ -3995,12 +4058,24 @@ impl AppState {
                                         let t = coupled_note as u32;
                                         if let Some((pipe_num, verschuiving)) = pijp_voor_register(t, stop) {
                                             let vel_f = velocity as f32 / 127.0;
-                                            rt_send(&cmd_tx, AudioCommand::NoteOn {
-                                                stop_id: stop.internal_stop_id,
-                                                pipe_num,
-                                                midi_note: coupled_note,
-                                                velocity: vel_f,
-                                                verschuiving,
+                                            rt_send(&cmd_tx, if route.puls_ms > 0 {
+                                                AudioCommand::NoteOnPuls {
+                                                    stop_id: stop.internal_stop_id,
+                                                    pipe_num,
+                                                    midi_note: coupled_note,
+                                                    velocity: vel_f,
+                                                    verschuiving,
+                                                    toets: crate::pizzicato::toetssleutel(channel, note),
+                                                    puls_ms: route.puls_ms,
+                                                }
+                                            } else {
+                                                AudioCommand::NoteOn {
+                                                    stop_id: stop.internal_stop_id,
+                                                    pipe_num,
+                                                    midi_note: coupled_note,
+                                                    velocity: vel_f,
+                                                    verschuiving,
+                                                }
                                             });
                                         }
                                     }
@@ -4096,6 +4171,9 @@ impl AppState {
                             .filter(|c| c.coupler_type == "ta" && couplers.contains(&c.id))
                             .map(|c| c.source_division.clone())
                             .collect();
+                        // Pizzicato: de engine bewaakt het einde van de puls; loslaten van de toets
+                        // beëindigt hem eerder. Eén bericht per toets, geen NoteOff per pijp.
+                        let mut puls_los = false;
                         for route in Self::expand_coupler_routes(coupler_list, &couplers) {
                             let src_mapping = mappings.iter().find(|m| m.division == route.source_division);
                             let src_accepts = match src_mapping {
@@ -4103,8 +4181,15 @@ impl AppState {
                                 None => false, // geen inleer = geen respons
                             };
                             if !src_accepts { continue; }
+                            if route.puls_ms > 0 {
+                                if !puls_los {
+                                    puls_los = true;
+                                    rt_send(&cmd_tx, AudioCommand::PulsLos { toets: crate::pizzicato::toetssleutel(channel, note) });
+                                }
+                                continue;
+                            }
                             let src_note = src_mapping.map_or(note, |m| m.speelnoot(note));
-                            let coupled_note = (src_note as i32 + route.pitch_offset).clamp(0, 127) as u8;
+                            let Some(coupled_note) = route.doelnoot(src_note) else { continue; };
                             if let Some(dest_div) = o.divisions.iter().find(|d| d.name == route.destination_division) {
                                 // Solo-koppel (melodie/bas, 0.9.12): alleen de solo-noot heeft
                                 // een openstaande NoteOn. Een binnenstem loslaten stuurt dus
@@ -4920,6 +5005,7 @@ impl AppState {
                 destination_division: c.destination_division.clone(),
                 pitch_offset: c.pitch_offset,
                 gate_type: c.coupler_type.clone(),
+                puls_ms: c.puls_ms,
             }, c.source_division == c.destination_division))
             .collect();
 
@@ -4929,6 +5015,11 @@ impl AppState {
             for (r, last_hop_self) in frontier {
                 let key = (r.source_division.clone(), r.destination_division.clone(), r.pitch_offset, r.gate_type.clone());
                 if !seen.insert(key) {
+                    continue;
+                }
+                // Een eigen koppel is een eindpunt: het koppelt niet verder door.
+                if r.eigen() {
+                    routes.push(r);
                     continue;
                 }
                 // Doorkoppelen: koppels waarvan de bron gelijk is aan het doel
@@ -4954,6 +5045,7 @@ impl AppState {
                             destination_division: c.destination_division.clone(),
                             pitch_offset: r.pitch_offset + c.pitch_offset,
                             gate_type: r.gate_type.clone(),
+                            puls_ms: r.puls_ms,
                         }, c_self));
                     }
                 }
@@ -5089,7 +5181,7 @@ impl AppState {
                 let src_mapping = mappings.iter().find(|m| m.division == route.source_division);
                 for (note, vel) in bron_noten_voor_route(&route.gate_type, held, src_mapping) {
                     let src_note = src_mapping.map_or(note, |m| m.speelnoot(note));
-                    let coupled = (src_note as i32 + route.pitch_offset).clamp(0, 127) as u8;
+                    let Some(coupled) = route.doelnoot(src_note) else { continue; };
                     send_note_on(coupled, vel);
                 }
             }
@@ -5136,7 +5228,7 @@ impl AppState {
             let Some(dest_div) = o.divisions.iter().find(|d| d.name == route.destination_division) else { continue; };
             for (note, _v) in bron_noten_voor_route(&route.gate_type, held, src_mapping) {
                 let src_note = src_mapping.map_or(note, |m| m.speelnoot(note));
-                let t = (src_note as i32 + route.pitch_offset).clamp(0, 127) as u32;
+                let Some(t) = route.doelnoot(src_note).map(u32::from) else { continue; };
                 for stop in &dest_div.stops {
                     if let Some((pipe_num, verschuiving)) = pijp_voor_register(t, stop) {
                         rt_send(tx, AudioCommand::NoteOff {
@@ -5161,7 +5253,7 @@ impl AppState {
             });
             for &(note, vel) in &src_notes {
                 let src_note = src_mapping.map_or(note, |m| m.speelnoot(note));
-                let t = (src_note as i32 + route.pitch_offset).clamp(0, 127) as u32;
+                let Some(t) = route.doelnoot(src_note).map(u32::from) else { continue; };
                 for stop in dest_div.stops.iter().filter(|s| s.drawn) {
                     if ta_active && stop.is_reed { continue; }
                     if let Some((pipe_num, verschuiving)) = pijp_voor_register(t, stop) {

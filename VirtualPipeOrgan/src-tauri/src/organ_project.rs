@@ -74,6 +74,11 @@ pub struct OrganProject {
     pub stops: Vec<ProjectStop>,
     #[serde(default)]
     pub couplers: Vec<ProjectCoupler>,
+    /// Eigen koppels (vrij interval, pizzicato). Staan los van `couplers`: een project zonder
+    /// expliciete koppellijst houdt zo zijn standaardkoppels. Leeg wordt niet weggeschreven, zodat
+    /// een project zonder eigen koppels leesbaar blijft voor oudere versies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_couplers: Vec<ProjectCustomCoupler>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,6 +147,27 @@ pub struct ProjectCoupler {
     pub destination_division_id: u32,
     #[serde(default)]
     pub keyshift: i32,
+}
+
+fn default_pulse_ms() -> u16 {
+    crate::pizzicato::PULS_MS_STANDAARD
+}
+
+/// Eigen koppel in het projectbestand. De werken staan er met hun blijvende project-ID in, zodat een
+/// werk hernoemen het koppel niet breekt.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectCustomCoupler {
+    pub number: u32,
+    pub name: String,
+    pub source_division_id: u32,
+    pub destination_division_id: u32,
+    #[serde(default)]
+    pub keyshift: i32,
+    #[serde(default)]
+    pub pizzicato: bool,
+    #[serde(default = "default_pulse_ms")]
+    pub pulse_ms: u16,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -284,6 +310,19 @@ pub fn validate_project(project: &OrganProject) -> Result<(), String> {
         return Err("Ongeldige project-UUID".into());
     }
     validate_name(&project.name, "Project")?;
+    // Eigen koppels: waarden controleren. Een verwijzing naar een verdwenen werk is geen fout; zo'n
+    // koppel doet niet mee en verdwijnt bij het opslaan uit de Orgelbouwer.
+    let mut eigen_nummers = HashSet::new();
+    for c in &project.custom_couplers {
+        validate_name(&c.name, "Eigen koppel")?;
+        if c.number == 0
+            || !eigen_nummers.insert(c.number)
+            || !(-127..=127).contains(&c.keyshift)
+            || !(crate::pizzicato::PULS_MS_MIN..=crate::pizzicato::PULS_MS_MAX).contains(&c.pulse_ms)
+        {
+            return Err(format!("Eigen koppel '{}' heeft ongeldige waarden", c.name));
+        }
+    }
     if !project.target_a4_hz.is_finite() || !(300.0..=550.0).contains(&project.target_a4_hz) {
         return Err("Doeltoonhoogte moet tussen 300 en 550 Hz liggen".into());
     }
@@ -1497,7 +1536,15 @@ pub fn save_project(path: &str, mut project: OrganProject) -> Result<OrganProjec
             );
         }
         validate_update(&old, &project)?;
+        // De Orgelbouwer bewerkt eigen koppels niet: wat op schijf staat blijft, behalve koppels
+        // van een werk dat is verdwenen.
+        project.custom_couplers = old.custom_couplers.clone();
     }
+    let bestaat = |id: u32| project.divisions.iter().any(|d| d.id == id);
+    let geldig: Vec<ProjectCustomCoupler> = project.custom_couplers.iter()
+        .filter(|c| bestaat(c.source_division_id) && bestaat(c.destination_division_id))
+        .cloned().collect();
+    project.custom_couplers = geldig;
     fs::create_dir_all(&parent).map_err(|e| format!("Projectmap niet schrijfbaar: {e}"))?;
     let mut stored = project.clone();
     // Bronpaden zijn gecanonicaliseerd (lange naam, zonder \\?\). De projectmap kan als
@@ -1531,6 +1578,13 @@ pub fn save_project(path: &str, mut project: OrganProject) -> Result<OrganProjec
     if data.len() as u64 > MAX_PROJECT_BYTES {
         return Err("Project is groter dan 16 MiB".into());
     }
+    vervang_projectbestand(path, &parent, &data)?;
+    Ok(project)
+}
+
+/// Schrijft het projectbestand veilig: eerst volledig naar een tijdelijk bestand, dan een reservekopie
+/// van het oude en pas daarna vervangen.
+fn vervang_projectbestand(path: &str, parent: &Path, data: &[u8]) -> Result<(), String> {
     let file_name = Path::new(path)
         .file_name()
         .ok_or("Projectpad mist bestandsnaam")?
@@ -1542,7 +1596,7 @@ pub fn save_project(path: &str, mut project: OrganProject) -> Result<OrganProjec
             .write(true)
             .open(&temporary)
             .map_err(|e| format!("Tijdelijk projectbestand niet schrijfbaar: {e}"))?;
-        file.write_all(&data)
+        file.write_all(data)
             .and_then(|_| file.sync_all())
             .map_err(|e| format!("Project niet volledig geschreven: {e}"))?;
         drop(file);
@@ -1552,12 +1606,29 @@ pub fn save_project(path: &str, mut project: OrganProject) -> Result<OrganProjec
         }
         fs::rename(&temporary, path)
             .map_err(|e| format!("Projectbestand niet te vervangen: {e}"))?;
-        Ok(project)
+        Ok(())
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temporary);
     }
     result
+}
+
+/// Zet alleen de eigen koppels van een bestaand project. De rest van het bestand blijft zoals het is
+/// (ook de relatieve bronpaden); de bronnen worden niet opnieuw ingelezen.
+pub fn update_custom_couplers(path: &str, couplers: Vec<ProjectCustomCoupler>) -> Result<(), String> {
+    let parent = project_parent(path)?;
+    let bytes = fs::read(path).map_err(|e| format!("Project niet leesbaar: {e}"))?;
+    let mut project: OrganProject =
+        serde_json::from_slice(&bytes).map_err(|e| format!("Ongeldig Orgelbouwer-project: {e}"))?;
+    project.custom_couplers = couplers;
+    validate_project(&project)?;
+    let data =
+        serde_json::to_vec_pretty(&project).map_err(|e| format!("Project niet op te slaan: {e}"))?;
+    if data.len() as u64 > MAX_PROJECT_BYTES {
+        return Err("Project is groter dan 16 MiB".into());
+    }
+    vervang_projectbestand(path, &parent, &data)
 }
 
 fn validate_update(old: &OrganProject, project: &OrganProject) -> Result<(), String> {
@@ -1726,6 +1797,7 @@ mod tests {
                     },
                 ],
                 couplers: vec![],
+                custom_couplers: vec![],
             }
         }
     }
@@ -2249,6 +2321,42 @@ mod tests {
         let mut fout = project;
         fout.sources[0].gain_db = 40.0;
         assert!(save_project(&fixture.path(), fout).is_err());
+    }
+
+    #[test]
+    fn eigen_koppels_reizen_mee_in_het_project_en_overleven_de_orgelbouwer() {
+        let fixture = Fixture::new();
+        let project = fixture.project();
+        save_project(&fixture.path(), project.clone()).unwrap();
+        let ruw = || -> serde_json::Value { serde_json::from_slice(&fs::read(fixture.path()).unwrap()).unwrap() };
+        assert!(ruw().get("custom_couplers").is_none(), "zonder eigen koppels blijft het bestand leesbaar voor oudere versies");
+        let bronpad = ruw()["sources"][0]["path"].clone();
+        let standaard = compile_project(&fixture.path(), &load_project(&fixture.path()).unwrap()).unwrap().definition.couplers.len();
+
+        let koppel = ProjectCustomCoupler {
+            number: 7, name: "Fluit kort".into(), source_division_id: 1, destination_division_id: 1,
+            keyshift: 7, pizzicato: true, pulse_ms: 100,
+        };
+        update_custom_couplers(&fixture.path(), vec![koppel.clone()]).unwrap();
+        let geladen = load_project(&fixture.path()).unwrap();
+        assert_eq!(geladen.custom_couplers, vec![koppel.clone()]);
+        assert_eq!(ruw()["sources"][0]["path"], bronpad, "de rest van het bestand blijft zoals het was");
+        assert_eq!(compile_project(&fixture.path(), &geladen).unwrap().definition.couplers.len(), standaard,
+            "de standaardkoppels van het project blijven naast een eigen koppel bestaan");
+
+        // De Orgelbouwer slaat op met een kopie die de eigen koppels niet kent: ze blijven.
+        save_project(&fixture.path(), project.clone()).unwrap();
+        assert_eq!(load_project(&fixture.path()).unwrap().custom_couplers, vec![koppel.clone()]);
+
+        // Ongeldige waarden en dubbele nummers worden geweigerd; het bestand blijft ongemoeid.
+        assert!(update_custom_couplers(&fixture.path(), vec![ProjectCustomCoupler { keyshift: 200, ..koppel.clone() }]).is_err());
+        assert!(update_custom_couplers(&fixture.path(), vec![koppel.clone(), koppel.clone()]).is_err());
+        assert_eq!(load_project(&fixture.path()).unwrap().custom_couplers, vec![koppel.clone()]);
+
+        // Een koppel van een verdwenen werk doet niet mee en verdwijnt bij opslaan uit de Orgelbouwer.
+        update_custom_couplers(&fixture.path(), vec![ProjectCustomCoupler { destination_division_id: 99, ..koppel }]).unwrap();
+        save_project(&fixture.path(), project).unwrap();
+        assert!(load_project(&fixture.path()).unwrap().custom_couplers.is_empty());
     }
 
     #[test]

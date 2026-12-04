@@ -5,6 +5,7 @@
   import { open, confirm } from '@tauri-apps/plugin-dialog';
   import ConsoleBuilder from './ConsoleBuilder.svelte';
   import BasicSettings from './BasicSettings.svelte';
+  import CustomCouplers from './CustomCouplers.svelte';
   import OrganBuilder from './OrganBuilder.svelte';
   import ConsoleSurface from './ConsoleSurface.svelte';
   import { normalizeConsoleLayout, missingConsoleTargets } from '../lib/consoleLayout.js';
@@ -2791,6 +2792,19 @@
       }
       dispatch('refreshMidiMappings');
     } catch (e) { console.error('Extra koppel zetten mislukt:', e); }
+  }
+
+  // Eigen koppel bewaard of verwijderd: een nieuw koppel staat meteen op de koppelbalk, en de
+  // orgelinstellingen worden bewaard (refreshMidiMappings → autosave in App).
+  function eigenKoppelGewijzigd(e) {
+    const { id, added } = e.detail;
+    if (added && visibleCouplers[id] !== true) {
+      visibleCouplers[id] = true;
+      visibleCouplers = visibleCouplers;
+      localStorage.setItem(organUiKey('jm-orgue-visible-couplers'), JSON.stringify(visibleCouplers));
+      publishRemoteLayout();
+    }
+    dispatch('refreshMidiMappings');
   }
 
   // Doorlopend klavier: toetsen buiten het opgenomen bereik spelen de pijp een
@@ -8948,6 +8962,9 @@
                   {/each}
                 </div>
               {/if}
+
+              <!-- Eigen koppels: vrij interval en pizzicato. -->
+              <CustomCouplers {organInfo} on:changed={eigenKoppelGewijzigd} />
             </div>
 
             <!-- ============ MIDI-koppelingen: overzicht + handmatig bewerken ============ -->

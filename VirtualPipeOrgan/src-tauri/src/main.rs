@@ -11,6 +11,8 @@ mod acoustics;
 mod audio;
 mod commando_log;
 mod commands;
+mod eigen_koppel;
+mod pizzicato;
 mod console_layout;
 mod organ_project;
 mod project_wind_controls;
@@ -566,6 +568,9 @@ fn main() {
             commands::get_load_all_perspectives,
             commands::get_extra_coupler_options,
             commands::set_extra_couplers,
+            commands::get_eigen_koppels,
+            commands::save_eigen_koppel,
+            commands::delete_eigen_koppel,
             commands::set_continuous_keyboard,
             commands::get_continuous_keyboard,
             commands::set_stereo_samples,
@@ -661,6 +666,7 @@ fn main() {
             commands::learn_midi_channel,
             commands::learn_keyboard_range,
             commands::learn_keyboard_note,
+            commands::cancel_keyboard_note_learn,
             commands::apply_learned_keyboard_range,
             commands::learn_pedal_position,
             commands::apply_learned_swell,

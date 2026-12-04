@@ -578,6 +578,20 @@ fn route_test_only(
             crate::commands::set_active_couplers_inner(state, ids).map_err(|e| (409u16, e))?;
             Ok(json!({ "ok": true, "active_couplers": state.get_active_couplers() }))
         }
+        // Eigen koppels (vrij interval, pizzicato): lijst, bewaren (body = het koppel; nummer 0 = nieuw)
+        // en verwijderen (body {"nummer": n}).
+        (tiny_http::Method::Get, "/eigen_koppels") => Ok(json!({ "koppels": state.eigen_koppels.read().clone() })),
+        (tiny_http::Method::Post, "/eigen_koppels/bewaar") => {
+            let koppel: crate::eigen_koppel::EigenKoppel = serde_json::from_str(body).map_err(|e| (400u16, format!("Ongeldige JSON: {}", e)))?;
+            let k = crate::commands::eigen_koppel_bewaren(state, koppel).map_err(|e| (409u16, e))?;
+            Ok(json!({ "ok": true, "id": k.id(), "koppel": k }))
+        }
+        (tiny_http::Method::Post, "/eigen_koppels/verwijder") => {
+            let v: Value = serde_json::from_str(body).map_err(|e| (400u16, format!("Ongeldige JSON: {}", e)))?;
+            let nummer = v.get("nummer").and_then(|x| x.as_u64()).ok_or((400u16, "Veld 'nummer' ontbreekt".to_string()))? as u32;
+            crate::commands::eigen_koppel_verwijderen(state, nummer).map_err(|e| (409u16, e))?;
+            Ok(json!({ "ok": true }))
+        }
         (tiny_http::Method::Get, "/logs") => Ok(handle_logs(log_path, query)),
         (tiny_http::Method::Get, "/division_volumes") => Ok(handle_division_volumes(state)),
         (tiny_http::Method::Get, "/library") => Ok(handle_library(state)),
@@ -2745,7 +2759,7 @@ mod tests {
             midi_action_code: 60,
             coupler_type: kind.to_string(),
             pitch_offset: 0,
-            speciaal: false, cascade_toegestaan: true,};
+            speciaal: false, cascade_toegestaan: true, puls_ms: 0,};
         OrganInfoDto {
             id: r"C:\Orgels\Test\organ.organ".to_string(),
             name: "Testorgel".to_string(),

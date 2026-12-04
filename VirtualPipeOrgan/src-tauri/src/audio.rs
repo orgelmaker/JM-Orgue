@@ -1461,6 +1461,11 @@ pub enum AudioCommand {
     RegisterPercussiveStops(std::collections::HashSet<u32>),
     /// Note off: (stop_id, pipe_num)
     NoteOff { stop_id: u32, pipe_num: u32, verschuiving: i8 },
+    /// Pizzicatokoppel: een aanslag die na `puls_ms` vanzelf wordt losgelaten, of eerder zodra de toets
+    /// `toets` (zie `pizzicato::toetssleutel`) omhoog komt. De audio-thread bewaakt het einde zelf.
+    NoteOnPuls { stop_id: u32, pipe_num: u32, midi_note: u8, velocity: f32, verschuiving: i8, toets: u16, puls_ms: u16 },
+    /// De toets is losgelaten: zijn lopende pizzicatopulsen eindigen nu.
+    PulsLos { toets: u16 },
     /// Laat ALLE klinkende pijpen van één register los (register weggetrokken
     /// tijdens het spelen). Eén commando i.p.v. een NoteOff per pijp: een
     /// preset-wissel die 20 registers wegtrekt zou anders >1000 berichten
@@ -4227,6 +4232,9 @@ fn run_audio_thread(
     let mut bus_ouder: [usize; 32] = std::array::from_fn(|i| i);
     let mut enclosure_bus_base: usize = 0;
     let mut n_enclosure_buses: usize = 0;
+    // Lopende pizzicatopulsen: vaste tabel, één keer aangemaakt (zie `pizzicato.rs`).
+    let mut pulsen = crate::pizzicato::PulsTabel::nieuw();
+    let mut puls_vorige_frames = 0u32;
     let mut inflight_loads: std::collections::HashSet<(u32, u32)> = std::collections::HashSet::with_capacity(PENDING_LOADS_CAP);
     // Laadverzoeken wachten eerst hier (0.8.92) en gaan in deadline-volgorde
     // naar de werkers: de stem waarvan de startbuffer het eerst opraakt gaat
@@ -4415,6 +4423,7 @@ fn run_audio_thread(
             let paniek_purge = PANIEK.swap(false, Ordering::Relaxed);
             if paniek_purge {
                 for voice in voices_clone.write().iter_mut() { voice.release(); }
+                pulsen.wis();
             }
 
             // Aantal frames van DEZE callback = het werkbudget. De vaste kappen
@@ -4527,6 +4536,9 @@ fn run_audio_thread(
             // Zodra het budget op is stoppen we met tappen — NIET alleen voor
             // NoteOn: de FIFO-volgorde moet intact blijven, anders komt een
             // NoteOff vóór zijn NoteOn te liggen (hanger).
+            // Pizzicato: de vorige callback heeft `puls_vorige_frames` frames laten klinken.
+            pulsen.tik(puls_vorige_frames);
+            puls_vorige_frames = frames_now as u32;
             let mut cmds_done = 0u32;
             let mut spawns_done = 0usize;
             // Staarttelling (one-shot-stemmen) één keer per callback (0.7.74)
@@ -4537,7 +4549,10 @@ fn run_audio_thread(
             // noot tussen de commando's van één wissel kan vallen.
             let mut bundel_rest: Option<std::vec::IntoIter<AudioCommand>> = None;
             loop {
-                let cmd = match bundel_rest.as_mut().and_then(|b| b.next()) {
+                // Afgelopen pizzicatopulsen gaan vóór alles: ze lopen als gewone NoteOff door het bestaande pad.
+                let cmd = if let Some(p) = pulsen.neem_vervallen() {
+                    AudioCommand::NoteOff { stop_id: p.stop_id, pipe_num: p.pipe_num, verschuiving: p.verschuiving }
+                } else { match bundel_rest.as_mut().and_then(|b| b.next()) {
                     Some(c) => c,
                     None => {
                         // Lege rest van een bundel: alleen de buffer van de Vec komt vrij (één vrijgave, geen
@@ -4549,14 +4564,27 @@ fn run_audio_thread(
                         let Ok(cmd) = command_rx_clone.try_recv() else { break };
                         cmd
                     }
-                };
+                } };
                 cmds_done += 1;
+                // Pizzicato-aanslag: verder een gewone NoteOn. Zonder vrij vak geen aanslag, want een puls
+                // die niet bewaakt wordt zou blijven hangen.
+                let mut puls_nu: Option<(u16, u16)> = None;
+                let cmd = match cmd {
+                    AudioCommand::NoteOnPuls { stop_id, pipe_num, midi_note, velocity, verschuiving, toets, puls_ms } => {
+                        if !pulsen.heeft_plaats() { continue; }
+                        puls_nu = Some((toets, puls_ms));
+                        AudioCommand::NoteOn { stop_id, pipe_num, midi_note, velocity, verschuiving }
+                    }
+                    c => c,
+                };
                 if paniek_purge && matches!(cmd, AudioCommand::NoteOn { .. } | AudioCommand::NoteOff { .. } | AudioCommand::ReleaseStop { .. }) {
                     continue;
                 }
                 crate::rt_toezicht::plek(2);
                 match cmd {
                     AudioCommand::Bundel(v) => {
+                        // Orgelwissel: een puls van het vorige orgel mag het nieuwe niet raken.
+                        pulsen.wis();
                         // De verzamelaar maakt nooit een geneste bundel, dus `bundel_rest` is hier leeg.
                         if let Some(oud) = bundel_rest.replace(v.into_iter()) {
                             gc.send_boxed(oud);
@@ -4736,6 +4764,13 @@ fn run_audio_thread(
                         // Elke laag is een mogelijke stemstart: tel de hele
                         // fan-out mee in het werkbudget van deze callback.
                         spawns_done += layout.len();
+                        // Pizzicato: alleen een aanslag die echt meetelt krijgt een einde; anders zou de late
+                        // vrijgave het aandeel van een andere toets op dezelfde pijp wegnemen.
+                        if spawned_any {
+                            if let Some((toets, ms)) = puls_nu {
+                                pulsen.voeg_toe(stop_id, pipe_num, verschuiving, toets, crate::pizzicato::puls_frames(ms, sample_rate as u32));
+                            }
+                        }
                         if !spawned_any {
                             // Max één warn per pijp: dit pad is bereikbaar in
                             // normaal spel (onopgeloste REF-pijpen) en logde
@@ -5079,6 +5114,7 @@ fn run_audio_thread(
                     }
                     AudioCommand::ReleaseStop { stop_id } => {
                         crate::rt_toezicht::plek(12);
+                        pulsen.wis_stop(stop_id);
                         // Alle klinkende pijpen van dit register loslaten, met
                         // dezelfde release-sample-logica als NoteOff (opgenomen
                         // kerkakoestiek per pijp, maximaal één per pijp).
@@ -5246,7 +5282,11 @@ fn run_audio_thread(
                         for voice in voices_clone.write().iter_mut() {
                             voice.release();
                         }
+                        pulsen.wis();
                     }
+                    AudioCommand::PulsLos { toets } => { pulsen.los(toets); }
+                    // Hierboven al omgezet in een NoteOn.
+                    AudioCommand::NoteOnPuls { .. } => {}
                     AudioCommand::SetMasterGain(db) => {
                         *master_gain_clone.write() = 10.0_f32.powf(db / 20.0);
                     }

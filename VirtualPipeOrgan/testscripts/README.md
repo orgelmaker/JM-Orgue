@@ -64,6 +64,12 @@ De meerbronnenproef gebruikt `testen/orgelbouwer-meerbronnen-2026-11-26`.
 
 Projecten gebruiken nog schema 1 en kunnen één tot 64 bronnen bevatten.
 
+## Eigen koppels op de achtergrond testen
+
+`py testscripts/eigen_koppel_background_test.py --exe target/release/vpo-app.exe --output ../testen/eigen-koppel` start een app zonder venster met een eigen profiel en maakt zelf het CODM-proeforgel (twee orgeldefinities in één map, elk klavier met een eigen harmonische) en een Orgelbouwer-project. De proef meet in de opname wat er klinkt en hoe lang: de toonafstanden 0, +7, −7 en +25 en beide randen, pizzicato met 50, 100 en 250 ms, eerder loslaten, een akkoord waarvan de tonen na elkaar inzetten, een gedeelde pijp, een herhaalde aanslag, inschakelen bij een ingedrukte toets, uitschakelen, paniek en een orgelwissel tijdens een puls. Daarna volgen de opslag per orgeldefinitie na een herstart, de blijvende id en actiecode na hernoemen en verwijderen, en het meeverhuizen van een eigen koppel in een projectbestand. Vereist `ffmpeg` en `numpy`. De bevindingen staan in `uitkomst.json`.
+
+`node testscripts/custom_coupler_test.mjs` controleert de omschrijving van toonafstanden in alle zeven talen.
+
 ## Normaal en Pro op de achtergrond testen
 
 Voer vanuit `VirtualPipeOrgan` de volgende twee proeven uit met een gebouwde Windows-app. Elke proef maakt een eigen profiel en schrijft zijn bevindingen naar `result.json` in een nieuwe map onder `--output`.
