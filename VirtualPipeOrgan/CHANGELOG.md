@@ -6,6 +6,8 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+## [1.1.0] - 2026-12-04
+
 ### Eigen koppels
 - **Eigen koppel.** Onder Orgel-instellingen → Routing maak je zelf een koppel: je kiest op welk klavier je speelt, welk werk meeklinkt, op welke toonafstand en met welke speelwijze. De toonafstand is vrij, van −127 tot +127 halve tonen. Met **Speel twee toetsen** speel je de afstand in: de C gevolgd door de hogere G geeft een kwint omhoog (+7). Een toon die het doelwerk niet heeft, wordt overgeslagen.
 - **Pizzicato.** Bij deze speelwijze geeft elke nieuwe aanslag één korte toon met de natuurlijke uitklank van de pijp, terwijl je eigen registers doorklinken. De pulsduur is instelbaar van 50 tot 250 ms en begint op 100 ms. Eerder loslaten kort de toon in. Een toets die je rechtstreeks op hetzelfde werk vasthoudt, blijft klinken.
