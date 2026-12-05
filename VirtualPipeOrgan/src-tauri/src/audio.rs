@@ -1313,6 +1313,34 @@ pub fn wind_stemmen() -> Vec<u32> {
 /// de status 0 terwijl hier het echte getal staat — het bufferadvies in de UI
 /// kijkt hiernaar (0.7.43).
 static RENDER_FRAMES_NOW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Nagalm inkorten: de uitklank van een losgelaten pijp (de loslaat-opname met de galm van de ruimte)
+/// dooft binnen dit aantal milliseconden uit. 0 = uit: de opname speelt zoals hij is. Per orgel.
+static UITKLANK_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub const UITKLANK_MS_MIN: u32 = 200;
+pub const UITKLANK_MS_MAX: u32 = 8000;
+
+/// Zet de uitklanklengte (0 = uit). Geeft de toegepaste waarde terug.
+pub fn zet_uitklank_ms(ms: u32) -> u32 {
+    let waarde = if ms == 0 { 0 } else { ms.clamp(UITKLANK_MS_MIN, UITKLANK_MS_MAX) };
+    UITKLANK_MS.store(waarde, std::sync::atomic::Ordering::Relaxed);
+    waarde
+}
+
+pub fn uitklank_ms() -> u32 {
+    UITKLANK_MS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// De afbouwtijd van een uitklankstem. `kort` is de afbouw die een korte noot al krijgt; `grens_ms` is de
+/// ingestelde uitklanklengte (0 = uit). De kortste van de twee geldt; zonder grens blijft alles zoals het was.
+#[inline]
+fn begrens_uitklank(kort: Option<f32>, grens_ms: u32) -> Option<f32> {
+    if grens_ms == 0 {
+        return kort;
+    }
+    let grens = grens_ms as f32;
+    Some(kort.map_or(grens, |k| k.min(grens)))
+}
 pub fn render_frames_now() -> u32 {
     RENDER_FRAMES_NOW.load(Ordering::Relaxed)
 }
@@ -4436,6 +4464,8 @@ fn run_audio_thread(
             // past blijft FIFO in de queue voor de volgende callback (bij 32
             // frames dus hooguit enkele ms later — onhoorbaar).
             let frames_now = data.len() / channels.max(1);
+            // Nagalm inkorten: één keer per callback lezen (0 = uit).
+            let uitklank_grens_ms = UITKLANK_MS.load(Ordering::Relaxed);
             RENDER_FRAMES_NOW.store(frames_now as u32, Ordering::Relaxed);
             // Stemstarts (NoteOn-fan-out, release-spawns van NoteOff én van
             // ReleaseStop): het dure werk, elk met voice-scans onder de
@@ -5060,6 +5090,8 @@ fn run_audio_thread(
                                     rv.persp_slot = voice.persp_slot;
                                     rv.verschuiving = voice.verschuiving;
                                     rv.erf_wind(&*voice, true);
+                                    // Nagalm inkorten: de uitklank dooft binnen de ingestelde tijd uit.
+                                    let stacc_decay = begrens_uitklank(stacc_decay, uitklank_grens_ms);
                                     if let Some(decay_ms) = stacc_decay {
                                         // Korte noot: staart actief afbouwen — de galm
                                         // in de opname is nog niet volledig opgebouwd.
@@ -5214,6 +5246,8 @@ fn run_audio_thread(
                                     rv.persp_slot = voice.persp_slot;
                                     rv.verschuiving = voice.verschuiving;
                                     rv.erf_wind(&*voice, true);
+                                    // Nagalm inkorten: de uitklank dooft binnen de ingestelde tijd uit.
+                                    let stacc_decay = begrens_uitklank(stacc_decay, uitklank_grens_ms);
                                     if let Some(decay_ms) = stacc_decay {
                                         // Infade + afbouw gecombineerd — zie NoteOff.
                                         crossfade_in_with_decay(

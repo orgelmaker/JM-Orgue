@@ -343,3 +343,49 @@ fn stemroof_bij_volle_kap_fadet_het_slachtoffer_en_voegt_de_nieuwe_toe() {
     assert_eq!(fadend, vec![10 + (cap as u32 - 1)], "alleen de oudste klinkende pijp fadet weg");
     assert!(voices.iter().any(|v| v.pipe_num == 9_999 && !v.releasing), "de nieuwe stem mag niet zelf weg");
 }
+
+/// Nagalm inkorten: zonder grens verandert er niets; met een grens geldt de kortste afbouw.
+#[test]
+fn uitklankgrens_laat_zonder_instelling_alles_ongemoeid() {
+    assert_eq!(begrens_uitklank(None, 0), None);
+    assert_eq!(begrens_uitklank(Some(350.0), 0), Some(350.0));
+    assert_eq!(begrens_uitklank(None, 1500), Some(1500.0));
+    assert_eq!(begrens_uitklank(Some(350.0), 1500), Some(350.0), "een korte noot houdt zijn eigen, kortere afbouw");
+    assert_eq!(begrens_uitklank(Some(4000.0), 1500), Some(1500.0));
+    assert_eq!(zet_uitklank_ms(50), UITKLANK_MS_MIN);
+    assert_eq!(zet_uitklank_ms(99_000), UITKLANK_MS_MAX);
+    assert_eq!(zet_uitklank_ms(0), 0);
+    assert_eq!(uitklank_ms(), 0);
+}
+
+/// Een uitklank van tien seconden dooft met een grens van 1,5 s binnen die tijd uit, geleidelijk
+/// (halverwege klinkt hij nog), en zonder grens speelt hij door.
+#[test]
+fn uitklank_dooft_binnen_de_ingestelde_tijd_geleidelijk_uit() {
+    let sr = 48_000u32;
+    let fade = release_fade_ms(60);
+    let nieuw = || {
+        let mut v = PlayingVoice::new_from_sample(vlakke_sample(480_000), 1, 100 | RELEASE_PIPE_FLAG, 60, 1.0);
+        v.one_shot = true;
+        v
+    };
+    let mut begrensd = nieuw();
+    match begrens_uitklank(None, 1500) {
+        Some(ms) => crossfade_in_with_decay(&mut begrensd, 1.0, fade, ms, sr),
+        None => crossfade_in(&mut begrensd, 1.0, fade, sr),
+    }
+    let mut vrij = nieuw();
+    crossfade_in(&mut vrij, 1.0, fade, sr);
+
+    let halverwege = (0.75 * sr as f32) as usize;
+    let mut niveau_half = 0.0f32;
+    for i in 0..(1.6 * sr as f32) as usize {
+        if begrensd.is_finished() { break; }
+        let (a, _) = begrensd.next_sample(false);
+        if i == halverwege { niveau_half = a.abs(); }
+        vrij.next_sample(false);
+    }
+    assert!(begrensd.is_finished(), "na 1,6 s klinkt de begrensde uitklank nog (envelope {:.4})", begrensd.envelope);
+    assert!((0.3..0.7).contains(&niveau_half), "geen geleidelijke afbouw: halverwege {:.3}", niveau_half);
+    assert!(!vrij.is_finished() && vrij.envelope > 0.99, "zonder grens moet de opname doorspelen");
+}

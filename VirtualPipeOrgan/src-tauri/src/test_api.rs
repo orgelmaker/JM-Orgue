@@ -592,6 +592,13 @@ fn route_test_only(
             crate::commands::eigen_koppel_verwijderen(state, nummer).map_err(|e| (409u16, e))?;
             Ok(json!({ "ok": true }))
         }
+        // Nagalm inkorten: uitklanklengte in ms (0 = uit). Body {"ms": n}.
+        (tiny_http::Method::Get, "/uitklank") => Ok(json!({ "ms": crate::audio::uitklank_ms() })),
+        (tiny_http::Method::Post, "/uitklank") => {
+            let v: Value = serde_json::from_str(body).map_err(|e| (400u16, format!("Ongeldige JSON: {}", e)))?;
+            let ms = v.get("ms").and_then(|x| x.as_u64()).ok_or((400u16, "Veld 'ms' ontbreekt".to_string()))? as u32;
+            Ok(json!({ "ms": crate::audio::zet_uitklank_ms(ms) }))
+        }
         (tiny_http::Method::Get, "/logs") => Ok(handle_logs(log_path, query)),
         (tiny_http::Method::Get, "/division_volumes") => Ok(handle_division_volumes(state)),
         (tiny_http::Method::Get, "/library") => Ok(handle_library(state)),

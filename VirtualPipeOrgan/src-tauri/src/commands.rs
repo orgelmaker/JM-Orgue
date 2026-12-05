@@ -2097,6 +2097,20 @@ pub fn get_pitch_offset_cents(state: State<AppState>) -> f32 {
     *state.pitch_offset_cents.read()
 }
 
+/// Nagalm inkorten: de uitklank van een losgelaten pijp dooft binnen `ms` milliseconden uit (200 tot
+/// 8000). 0 = uit. Geldt meteen voor elke toets die daarna wordt losgelaten; per orgel bewaard.
+#[tauri::command]
+pub fn set_uitklank_ms(ms: u32) -> u32 {
+    let waarde = crate::audio::zet_uitklank_ms(ms);
+    info!("Nagalm inkorten: {}", if waarde == 0 { "uit".to_string() } else { format!("{waarde} ms") });
+    waarde
+}
+
+#[tauri::command]
+pub fn get_uitklank_ms() -> u32 {
+    crate::audio::uitklank_ms()
+}
+
 /// Automatisch bijstemmen (0.8.85). Standaard aan: elke pijp wordt via de
 /// retune-tabel op zijn gelijkzwevende target gebracht, los van de
 /// temperament-vlag. Nodig voor samplesets zonder expliciete pitch-info in de
@@ -11250,6 +11264,8 @@ fn herstel_orgelwaarden(state: &AppState, settings: &OrganSettings) {
 
     // Globale toonhoogte-correctie (0.8.84): opgeslagen cents terug naar de
     // state én naar de audio-engine. 0 = geen correctie.
+    // Nagalm inkorten: per orgel; een orgel zonder instelling speelt zijn opnamen voluit.
+    crate::audio::zet_uitklank_ms(settings.uitklank_ms.unwrap_or(0));
     let po = settings.pitch_offset_cents.unwrap_or(0.0).clamp(-200.0, 200.0);
     *state.pitch_offset_cents.write() = po;
     state.send_audio_command(AudioCommand::SetPitchOffsetCents(po));
@@ -12242,6 +12258,7 @@ pub fn do_save_organ_settings(state: &AppState, presets: HashMap<String, PresetD
         toys_active: std::collections::HashMap::new(), // 0.8.80: niet opslaan; effectregisters starten altijd uit.
         background_channels: state.background_channels.read().iter().cloned().collect(), // 0.8.82
         pitch_offset_cents: Some(*state.pitch_offset_cents.read()), // 0.8.84
+        uitklank_ms: Some(crate::audio::uitklank_ms()).filter(|&ms| ms > 0),
         auto_retune: Some(*state.auto_retune.read()), // 0.8.85
         setup_wizard_done: Some(*state.setup_wizard_done.read()), // 0.8.90
         toetsmechaniek_aan: Some(*state.toetsmechaniek_aan.read()),

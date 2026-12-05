@@ -613,6 +613,8 @@ fn main() {
             commands::get_background_channels,
             commands::set_pitch_offset_cents,
             commands::get_pitch_offset_cents,
+            commands::set_uitklank_ms,
+            commands::get_uitklank_ms,
             commands::set_auto_retune,
             commands::take_setup_wizard_pending,
             commands::set_setup_wizard_done,

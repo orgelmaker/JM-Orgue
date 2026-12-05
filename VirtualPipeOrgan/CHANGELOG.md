@@ -6,6 +6,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+### Klank
+- **Nagalm inkorten.** Onder Orgel-instellingen → Klank, bij Nagalm, bepaal je hoe lang een losgelaten toon nog naklinkt: van 0,2 tot 8 seconden. De galm die in de opnamen zelf zit, dooft dan binnen die tijd geleidelijk uit. Handig bij sets met een lange kerkgalm. De schuif werkt meteen en wordt per orgel bewaard. Standaard staat hij uit: elk orgel speelt zijn opnamen voluit, zoals voorheen.
+
 ## [1.1.0] - 2026-12-04
 
 ### Eigen koppels

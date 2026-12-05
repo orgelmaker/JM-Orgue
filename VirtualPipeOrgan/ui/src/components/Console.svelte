@@ -2944,6 +2944,22 @@
     autoRetune = aan;
     invoke('set_auto_retune', { on: aan }).catch(console.error);
   }
+  // Nagalm inkorten: de uitklank van een losgelaten pijp dooft binnen deze tijd uit. 0 = uit. Per orgel.
+  let uitklankMs = 0;
+  async function haalUitklank() {
+    try { uitklankMs = await invoke('get_uitklank_ms') ?? 0; } catch (e) {}
+  }
+  $: if (organInfo?.id) haalUitklank();
+  let uitklankTimer = null;
+  function zetUitklank(tienden) {
+    const ms = Math.round(Number(tienden) * 100);
+    uitklankMs = ms > 0 && ms < 200 ? 200 : ms;
+    clearTimeout(uitklankTimer);
+    uitklankTimer = setTimeout(async () => {
+      try { uitklankMs = await invoke('set_uitklank_ms', { ms: uitklankMs }); } catch (e) { console.error(e); }
+      dispatch('refreshMidiMappings');     // bewaart de orgelinstellingen (autosave in App)
+    }, 150);
+  }
   let pitchOffsetTimer = null;
   function zetPitchOffset(v) {
     pitchOffsetCents = Number(v);
@@ -7725,6 +7741,26 @@
                   </p>
                 {/if}
               {/if}
+
+              <!-- Nagalm inkorten: uitklanklengte van de loslaat-opnamen. Uit = de opname speelt voluit. -->
+              <div class="swell-config-row" style="margin-top:0.75rem;" title={$t('settings.uitklank_title')}>
+                <span class="swell-config-label">{$t('settings.uitklank')}</span>
+                <input
+                  type="range" min="0" max="80" step="1" data-testid="uitklank"
+                  value={Math.round(uitklankMs / 100)}
+                  on:input={(e) => zetUitklank(e.target.value)}
+                  style="flex:1;"
+                />
+                <span class="swell-config-value" style="min-width:4.5rem; text-align:right;">
+                  {uitklankMs > 0 ? (uitklankMs / 1000).toLocaleString($locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s' : $t('settings.uitklank_off')}
+                </span>
+                <button class="btn btn-ghost btn-xs" style="margin-left:0.4rem;"
+                        on:click={() => zetUitklank(0)}
+                        title={$t('settings.uitklank_off_title')}>
+                  {$t('settings.uitklank_off')}
+                </button>
+              </div>
+              <p class="settings-hint" style="margin: 0.2rem 0 0;">{$t('settings.uitklank_hint')}</p>
             </div>
 
             <!-- Parametric EQ -->
@@ -8908,6 +8944,7 @@
                   {$t('settings.pitch_offset_reset')}
                 </button>
               </div>
+
 
               <!-- Koppels -->
               {#if displayOrgan.couplers && displayOrgan.couplers.length > 0}
