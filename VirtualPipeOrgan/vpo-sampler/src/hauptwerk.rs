@@ -1858,10 +1858,19 @@ fn build_definition_volledig(
     // als "gelukt" door en kreeg de gebruiker een leeg scherm zonder uitleg;
     // dat gebeurde bij elke gecomprimeerde orgeldefinitie.
     if stop_defs.is_empty() {
-        return Err(OdfError::ParseError {
-            line: 0,
-            message: "deze Hauptwerk-orgeldefinitie leverde geen enkel register op: het bestand is leesbaar, maar de indeling wordt niet herkend".into(),
-        });
+        // Twee verschillende oorzaken. Beschrijft de definitie wel registers, dan is de indeling in orde en
+        // ontbreken de samples: de pakketmap is leeg, onvolledig uitgepakt of nog bezig met kopiëren.
+        let beschreven = lees("Stop").len();
+        let message = if beschreven > 0 {
+            let map = pkg_dirs.values().next().and_then(|p| p.parent()).map(|p| p.display().to_string());
+            format!(
+                "de definitie beschrijft {beschreven} registers, maar bij geen ervan zijn de samples gevonden. Controleer of de samplepakketten volledig zijn uitgepakt{}",
+                map.map(|m| format!(" in {m}")).unwrap_or_default()
+            )
+        } else {
+            "deze Hauptwerk-orgeldefinitie leverde geen enkel register op: het bestand is leesbaar, maar de indeling wordt niet herkend".into()
+        };
+        return Err(OdfError::ParseError { line: 0, message });
     }
 
     // Klavier-afkortingen (0.8.4): Keyboard.ShortName → divisienaam, voor de

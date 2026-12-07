@@ -9,6 +9,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Orgelbouwer
 - **Sets met een tremulant-golfvorm als bron.** Een Hauptwerk-set die zijn tremulant met een opgenomen golfvorm aanstuurt, werd als bron in zijn geheel geweigerd. Zo'n set is nu gewoon te gebruiken. De golfvorm zelf wordt niet overgenomen: het samengestelde orgel gebruikt zijn eigen tremulant per werk, en dat staat bij de aandachtspunten van de bron.
 
+### Import
+- **Duidelijke melding bij ontbrekende samples.** Een Hauptwerk-set waarvan de samplepakketten leeg of onvolledig zijn, gaf de melding dat de indeling niet werd herkend. De melding zegt nu hoeveel registers de definitie beschrijft, dat de samples niet zijn gevonden en in welke map ze horen te staan.
+
 ## [1.1.2] - 2026-12-07
 
 ### Orgelbouwer
