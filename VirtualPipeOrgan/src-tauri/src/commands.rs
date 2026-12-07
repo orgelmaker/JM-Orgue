@@ -3120,7 +3120,15 @@ fn project_import<T>(state: &AppState, work: impl FnOnce() -> Result<T, String>)
 
 pub fn inspect_organ_project_source_inner(state: &AppState, path: &str, package_root: Option<&str>) -> Result<crate::organ_project::SourceCatalog, String> {
     let _gate = state.load_switch_gate.lock();
-    project_import(state, || crate::organ_project::inspect_source(path, package_root))
+    let saved = crate::import_pakketroot::opgeslagen(&state.app_data_dir, path);
+    let saved = saved.as_ref().map(|p| p.to_string_lossy());
+    let root = package_root.or(saved.as_deref());
+    project_import(state, || crate::organ_project::inspect_source(path, root)).map_err(|reason| {
+        let length = std::fs::metadata(path).map(|meta| meta.len().to_string())
+            .unwrap_or_else(|_| "onbekend".into());
+        format!("{reason}\nJM-Orgue {} · bron: {path} · bytes: {length} · pakketmap: {}",
+            env!("CARGO_PKG_VERSION"), root.unwrap_or("automatisch zoeken"))
+    })
 }
 
 #[tauri::command]
@@ -3136,8 +3144,20 @@ pub async fn read_organ_project(path: String) -> Result<crate::organ_project::Or
         .await.map_err(|e| format!("Project openen mislukt: {e}"))?
 }
 
-pub fn save_organ_project_inner(state: &AppState, path: &str, project: crate::organ_project::OrganProject) -> Result<crate::organ_project::OrganProject, String> {
+fn apply_saved_package_roots(state: &AppState, project: &mut crate::organ_project::OrganProject, project_path: &str) {
+    let parent = Path::new(project_path).parent().unwrap_or(Path::new("."));
+    for source in &mut project.sources {
+        if source.package_root.is_none() {
+            let path = parent.join(&source.path);
+            source.package_root = crate::import_pakketroot::opgeslagen(&state.app_data_dir, &path.to_string_lossy())
+                .map(|p| p.to_string_lossy().into_owned());
+        }
+    }
+}
+
+pub fn save_organ_project_inner(state: &AppState, path: &str, mut project: crate::organ_project::OrganProject) -> Result<crate::organ_project::OrganProject, String> {
     let _gate = state.load_switch_gate.lock();
+    apply_saved_package_roots(state, &mut project, path);
     project_import(state, || crate::organ_project::save_project(path, project))
 }
 
@@ -4072,7 +4092,8 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
     let is_project = path.to_lowercase().ends_with(".jmorgan");
     let (mut compiled_project, project_divisions, project_eigen_koppels) = if is_project {
         let (compiled, divisions, eigen) = project_import(state, || {
-            let project = crate::organ_project::load_project(path)?;
+            let mut project = crate::organ_project::load_project(path)?;
+            apply_saved_package_roots(state, &mut project, path);
             let compiled = crate::organ_project::compile_project(path, &project)?;
             // Eigen koppels reizen mee in het projectbestand; hier al uitlezen, vóór de orgelwissel.
             let eigen = eigen_koppels_uit_project(&project);

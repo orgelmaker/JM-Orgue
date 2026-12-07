@@ -17,7 +17,6 @@ use vpo_sampler::{
 
 pub const SCHEMA_VERSION: u32 = 1;
 const MAX_PROJECT_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_DEFINITION_BYTES: u64 = 64 * 1024 * 1024;
 /// Covers the largest physical organ consoles with headroom. Project actions
 /// use their own wide identity range rather than the legacy 150..=255 window.
 pub const MAX_STOPS: usize = 2048;
@@ -439,9 +438,7 @@ pub fn validate_project(project: &OrganProject) -> Result<(), String> {
 fn fingerprint(path: &Path) -> Result<String, String> {
     let meta =
         fs::metadata(path).map_err(|e| format!("Bron niet leesbaar: {} ({e})", path.display()))?;
-    if meta.len() > MAX_DEFINITION_BYTES {
-        return Err("Brondefinitie is groter dan 64 MiB".into());
-    }
+    if !meta.is_file() { return Err("Kies een regulier definitiebestand".into()); }
     let mut file = fs::File::open(path).map_err(|e| format!("Bron niet leesbaar: {e}"))?;
     let mut hash = 0xcbf29ce484222325u64;
     let mut buf = [0u8; 16 * 1024];
@@ -466,7 +463,7 @@ fn parse_source(path: &Path, package_root: Option<&Path>) -> Result<ParsedSource
         return Err("Een project kan geen ander project als sampleset gebruiken".into());
     }
     let mut fp = fingerprint(&path)?;
-    let (mut definition, report) = if vpo_sampler::is_hauptwerk_path(&path) {
+    let (mut definition, report) = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("xml")) || vpo_sampler::is_hauptwerk_path(&path) {
         let (result, report) = vpo_sampler::load_hauptwerk_met_verslag(&path, package_root);
         (
             result.map_err(|e| format!("Brondefinitie niet leesbaar: {e}"))?,
@@ -490,14 +487,22 @@ fn parse_source(path: &Path, package_root: Option<&Path>) -> Result<ParsedSource
         (definition, report)
     } else {
         return Err(
-            "Kies een .organ, .Organ_Hauptwerk_xml of .CustomOrgan_Hauptwerk_xml als bron".into(),
+            "Kies een .organ, .Organ_Hauptwerk_xml of Hauptwerk-XML als bron".into(),
         );
     };
+    let mut warnings = Vec::new();
     if report.onvolledig || report.niet_speelbaar || report.beschermd > 0 {
-        return Err("Deze bron is onvolledig of bevat onleesbare samples. Herstel eerst de bronimport en ontbrekende klankpakketten".into());
+        let missing = report.ontbrekende_klankpakketten();
+        let details = format!("{} van {} registers geladen, {} onleesbare samples, {} ontbrekende klankpakketten",
+            report.geladen.stops, report.verwacht.stops, report.beschermd, missing.len());
+        if report.niet_speelbaar { return Err(format!("Geen speelbare registers. {details}.")); }
+        if !missing.is_empty() || (report.onvolledig && report.beschermd == 0) {
+            return Err(format!("Bronimport onvolledig. {details}. Controleer de klankpakketten."));
+        }
+        warnings.push(details);
     }
     if definition.organ.geen_originele_toonhoogte {
-        return Err("Deze sampleset vereist berekende stemming zonder oorspronkelijke orgeltoonhoogte. Dat brontype wordt in deze eerste Orgelbouwer nog niet ondersteund".into());
+        warnings.push("Deze bron gebruikt berekende stemming. Kies Automatisch gelijkstemmen voor haar registers.".into());
     }
     if !report.tremulant_golfvormen.is_empty() {
         return Err("Deze bron bevat opgenomen tremulant-golfvormbesturing. Dit extra importmodel wordt nog niet ondersteund; gewone tremulantopnamen en aparte windnetwerken wel".into());
@@ -505,7 +510,6 @@ fn parse_source(path: &Path, package_root: Option<&Path>) -> Result<ParsedSource
     definition.verzamel_go_registermechaniek();
     definition.verzamel_go_toetsmechaniek();
     let mut acoustics = None;
-    let mut warnings = Vec::new();
     if let Some(reference) = crate::acoustics::AcousticsRef::from_odf(&path) {
         let stop_layers = definition
             .stops
@@ -651,7 +655,7 @@ pub fn inspect_source(path: &str, package_root: Option<&str>) -> Result<SourceCa
         stops,
         valve_controls: parsed.report.windwerk.as_ref().map(|wind| wind.controls.clone()).unwrap_or_default(),
         warnings,
-        supports_original_pitch: true,
+        supports_original_pitch: !definition.organ.geen_originele_toonhoogte,
     })
 }
 
@@ -1070,6 +1074,9 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
             .find(|s| s.id == selected.source_id)
             .ok_or("Ontbrekende projectbron")?;
         let value = parsed.get(&source.id).ok_or("Ontbrekende bronanalyse")?;
+        if value.definition.organ.geen_originele_toonhoogte && source.tuning_policy != TuningPolicy::Auto {
+            return Err(format!("Kies Automatisch gelijkstemmen voor bron '{}': oorspronkelijke pijptoonhoogtes ontbreken", value.definition.organ.church_name));
+        }
         let source_stop = value
             .definition
             .stops
