@@ -64,6 +64,10 @@ De meerbronnenproef gebruikt `testen/orgelbouwer-meerbronnen-2026-11-26`.
 
 Projecten gebruiken nog schema 1 en kunnen één tot 64 bronnen bevatten.
 
+## Hauptwerk-XML in de Orgelbouwer testen
+
+`py testscripts/organ_project_xml_import_test.py <absoluut pad naar vpo-app.exe>` start eigen apps zonder venster met een tijdelijk profiel. De proef gebruikt een klassieke Hauptwerk-definitie met de extensie `.XML` van meer dan 64 MiB (een kleine dispositie met extra witruimte) en een Custom Organ met de extensie `.xml`, elk met een eigen pakketmap. Hij controleert de opgeslagen pakketmap per bron, het herstel bij een ouder project zonder pakketmap, een bron met een beveiligd bestand en de melding bij ongeldige XML, en speelt na een herstart uit beide bronnen een register.
+
 ## Nagalm inkorten op de achtergrond testen
 
 `py testscripts/uitklank_background_test.py --exe target/release/vpo-app.exe --output ../testen/uitklank` maakt een proeforgel waarvan de loslaat-opname vijf seconden nagalm bevat, start een app zonder venster met een eigen profiel en meet in de opname hoe lang een losgelaten toon nog klinkt: uit, en met 2, 1, 0,5 en 0,2 seconde. Daarna volgen de begrenzing van het bereik en de opslag per orgel na een herstart. Vereist `ffmpeg` en `numpy`.

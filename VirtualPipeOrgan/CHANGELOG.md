@@ -6,6 +6,15 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+## [1.1.2] - 2026-12-07
+
+### Orgelbouwer
+- **Hauptwerk-XML als bron.** De Orgelbouwer neemt ook gewone `.xml`-bestanden van Hauptwerk aan en herkent zelf of het een klassieke definitie of een Custom Organ is. De grens van 64 MiB voor een brondefinitie is vervallen; bij zeer grote sets blijft het beschikbare geheugen de grens.
+- **Pakketmap per bron.** Een eerder gekozen pakketmap van een orgeldefinitie wordt per bron teruggevonden en met het project bewaard, ook bij oudere projecten zonder opgeslagen pakketmap. Een pakketmap die je in het project zelf kiest, gaat voor.
+- **Custom Organ als bron.** Zo'n bron heeft geen oorspronkelijke pijptoonhoogtes en werkt met Automatisch gelijkstemmen; de andere stemkeuzes zijn voor die bron uitgeschakeld.
+- **Bron met beveiligde samples.** Meldt een bron beveiligde samples die niet te lezen zijn, dan wordt niet meer de hele bron geweigerd: de leesbare registers blijven bruikbaar en de melding staat bij de aandachtspunten. Ontbrekende klankpakketten en een bron zonder speelbare registers blijven een fout.
+- **Log opslaan.** Bij een foutmelding in de Orgelbouwer bewaar je met **Log opslaan…** een tekstbestand met de oorzaak, de versie, het bestand, de bestandsgrootte en de pakketmap. Het bestand bevat paden van je eigen computer.
+
 ## [1.1.1] - 2026-12-05
 
 ### Klank

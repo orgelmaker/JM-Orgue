@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Manuale di JM-Orgue · 1.1.1</title>
+<title>Manuale di JM-Orgue · 1.1.2</title>
 <link rel="stylesheet" href="handleiding.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Manuale per la versione 1.1.1 &middot; dicembre 2026</div>
+  <div class="onder">Manuale per la versione 1.1.2 &middot; dicembre 2026</div>
 </header>
 
 <p>JM-Orgue è un organo a canne virtuale per Windows, macOS e Linux. Riproduce direttamente i set di campioni Hauptwerk e GrandOrgue, compresi i grandi set surround e le definizioni Hauptwerk Custom Organ, e si suona con una tastiera MIDI, una consolle o il mouse. Ciò che suoni può essere annotato subito, in notazione tradizionale o in klavar, e stampato come PDF. Questo manuale guida attraverso il programma; le schermate provengono dalla versione 0.9.16 e da versioni successive. Il testo tratta anche la nuova Progettazione console.</p>
@@ -193,6 +193,7 @@
 <!-- ============================================================ -->
 <p><b>Volume per set di campioni.</b> Ogni sorgente ha il campo <b>Volume (dB)</b>, da −40 a +20. Vale per tutti i registri di quel set, così puoi bilanciare i set tra loro. L’accordatura automatica controlla inoltre le registrazioni stesse: se un set non contiene dati di altezza, o se non corrispondono a ciò che suona, JM-Orgue misura lo scarto per sorgente e ne tiene conto. Nel registro è indicato che cosa è stato misurato per ogni sorgente.</p>
 
+<p>Come sorgente puoi scegliere anche un normale file <code>.xml</code> di Hauptwerk; JM-Orgue riconosce da s&eacute; se &egrave; una definizione classica o un Custom Organ, anche se il file supera i 64 MiB. Se per quell&rsquo;organo avevi gi&agrave; scelto una cartella dei pacchetti, viene ritrovata per ogni sorgente e salvata con il progetto. Un Custom Organ non ha le altezze originali delle canne: scegli per esso <b>Automatisch gelijkstemmen</b> (accordatura automatica). Se una sorgente segnala campioni protetti illeggibili, i registri leggibili restano utilizzabili e l&rsquo;avviso compare tra i punti di attenzione. Se la lettura non riesce, scegli <b>Log opslaan&hellip;</b> (salva registro) accanto al messaggio di errore: ottieni un file di testo con la causa, il file e la cartella dei pacchetti. Contiene percorsi del tuo computer; controllalo prima di condividerlo.</p>
 <h2 id="werkbalk">4. La barra degli strumenti</h2>
 <p>Sopra i registri c'è la barra degli strumenti. A sinistra i manuali (Pedale, Hauptwerk, &hellip;) sono pulsanti: con essi mostri o nascondi il manuale. A destra ci sono le funzioni seguenti.</p>
 <table>

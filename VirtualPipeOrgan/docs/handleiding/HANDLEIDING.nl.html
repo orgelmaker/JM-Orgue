@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JM-Orgue handleiding · 1.1.1</title>
+<title>JM-Orgue handleiding · 1.1.2</title>
 <link rel="stylesheet" href="handleiding.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Handleiding voor versie 1.1.1 &middot; december 2026</div>
+  <div class="onder">Handleiding voor versie 1.1.2 &middot; december 2026</div>
 </header>
 
 <p>JM-Orgue is een virtueel pijporgel voor Windows, macOS en Linux. Het programma speelt Hauptwerk- en GrandOrgue-samplesets rechtstreeks af, ook grote surround-sets en Hauptwerk Custom Organ-definities, en je bespeelt het met een MIDI-klavier, een orgelconsole of de muis. Wat je speelt kan het meteen noteren, in gewoon notenschrift of in klavar, en afdrukken als PDF. Deze handleiding loopt het programma door; de schermafbeeldingen komen uit versie 0.9.16 en latere versies. De tekst omvat ook de nieuwe Consolebouwer.</p>
@@ -195,6 +195,7 @@
 <!-- ============================================================ -->
 <p><b>Volume per sampleset.</b> Bij elke bron staat het veld <b>Volume (dB)</b>, van −40 tot +20. Het geldt voor alle registers uit die sampleset, zodat je sets onderling in balans brengt. <b>Automatisch gelijkstemmen</b> controleert bovendien de opnamen zelf: draagt een sampleset geen toonhoogtegegevens, of kloppen die niet met wat er klinkt, dan meet JM-Orgue per bron de afwijking en rekent die mee. In het logboek staat per bron wat er gemeten is.</p>
 
+<p>Als bron kun je ook een gewoon <code>.xml</code>-bestand van Hauptwerk kiezen; JM-Orgue herkent zelf of het een klassieke definitie of een Custom Organ is, ook als het bestand groter is dan 64 MiB. Heb je voor zo&rsquo;n orgel eerder een pakketmap gekozen, dan wordt die per bron teruggevonden en met het project bewaard. Een Custom Organ heeft geen oorspronkelijke pijptoonhoogtes: kies daarvoor <b>Automatisch gelijkstemmen</b>. Meldt een bron beveiligde samples die niet te lezen zijn, dan blijven de leesbare registers bruikbaar en staat de melding bij de aandachtspunten. Lukt het inlezen niet, kies dan <b>Log opslaan&hellip;</b> bij de foutmelding: je krijgt een tekstbestand met de oorzaak, het bestand en de pakketmap. Daarin staan paden van je eigen computer; kijk het na voordat je het deelt.</p>
 <h2 id="werkbalk">4. De werkbalk</h2>
 <p>Boven de registers staat de werkbalk. Links staan de werken (Pedaal, Hauptwerk, &hellip;) als knoppen: daarmee zet je een werk in of uit beeld. Rechts staan de functies hieronder.</p>
 <table>

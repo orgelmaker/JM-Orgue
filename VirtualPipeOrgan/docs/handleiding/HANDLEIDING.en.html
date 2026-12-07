@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JM-Orgue user guide · 1.1.1</title>
+<title>JM-Orgue user guide · 1.1.2</title>
 <link rel="stylesheet" href="handleiding.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">User guide for version 1.1.1 &middot; December 2026</div>
+  <div class="onder">User guide for version 1.1.2 &middot; December 2026</div>
 </header>
 
 <p>JM-Orgue is a virtual pipe organ for Windows, macOS and Linux. It plays Hauptwerk and GrandOrgue sample sets directly, including large surround sets and Hauptwerk Custom Organ definitions, and you play it with a MIDI keyboard, an organ console or the mouse. It can write down what you play as you go, in staff notation or in klavar, and print it as a PDF. This guide walks through the program; the screenshots come from version 0.9.16 and later versions. The text also covers the new Console designer.</p>
@@ -193,6 +193,7 @@
 <!-- ============================================================ -->
 <p><b>Volume per sample set.</b> Every source has a <b>Volume (dB)</b> field, from −40 to +20. It applies to all stops from that sample set, so you can balance sets against each other. Automatic equal tuning also checks the recordings themselves: if a sample set carries no pitch data, or the data does not match what sounds, JM-Orgue measures the deviation per source and takes it into account. The log shows what was measured for each source.</p>
 
+<p>You can also choose an ordinary Hauptwerk <code>.xml</code> file as a source; JM-Orgue works out by itself whether it is a classic definition or a Custom Organ, even if the file is larger than 64 MiB. If you chose a package folder for such an organ before, it is found again per source and saved with the project. A Custom Organ has no original pipe pitches: choose <b>Automatisch gelijkstemmen</b> (tune automatically) for it. If a source reports protected samples that cannot be read, the readable stops remain usable and the notice is listed with the points of attention. If reading fails, choose <b>Log opslaan&hellip;</b> (save log) next to the error message: you get a text file with the cause, the file and the package folder. It contains paths from your own computer; check it before you share it.</p>
 <h2 id="werkbalk">4. The toolbar</h2>
 <p>Above the stops is the toolbar. On the left are the divisions (Pedal, Hauptwerk, &hellip;) as buttons: with them you show or hide a division. On the right are the functions below.</p>
 <table>

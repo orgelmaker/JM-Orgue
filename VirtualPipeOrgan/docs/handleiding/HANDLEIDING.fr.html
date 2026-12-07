@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Manuel JM-Orgue · 1.1.1</title>
+<title>Manuel JM-Orgue · 1.1.2</title>
 <link rel="stylesheet" href="handleiding.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Manuel de la version 1.1.1 &middot; décembre 2026</div>
+  <div class="onder">Manuel de la version 1.1.2 &middot; décembre 2026</div>
 </header>
 
 <p>JM-Orgue est un orgue &agrave; tuyaux virtuel pour Windows, macOS et Linux. Le programme joue directement les jeux d&rsquo;&eacute;chantillons Hauptwerk et GrandOrgue, y compris les grands jeux surround et les d&eacute;finitions Hauptwerk Custom Organ, et se joue avec un clavier MIDI, une console d&rsquo;orgue ou la souris. Il peut noter aussit&ocirc;t ce que vous jouez, en notation classique ou en klavar, et l&rsquo;imprimer en PDF. Ce manuel parcourt le programme&nbsp;; les captures d&rsquo;&eacute;cran proviennent de la version 0.9.16 et de versions ult&eacute;rieures. Le texte couvre aussi le nouveau Créateur de console.</p>
@@ -193,6 +193,7 @@
 <!-- ============================================================ -->
 <p><b>Volume par banque de sons.</b> Chaque source possède un champ <b>Volume (dB)</b>, de −40 à +20. Il s’applique à tous les jeux de cette banque, pour équilibrer les banques entre elles. L’accord automatique vérifie en outre les enregistrements eux-mêmes : si une banque ne contient pas de données de hauteur, ou si elles ne correspondent pas à ce que l’on entend, JM-Orgue mesure l’écart par source et en tient compte. Le journal indique ce qui a été mesuré pour chaque source.</p>
 
+<p>Vous pouvez aussi choisir comme source un fichier <code>.xml</code> ordinaire de Hauptwerk ; JM-Orgue reconna&icirc;t lui-m&ecirc;me s&rsquo;il s&rsquo;agit d&rsquo;une d&eacute;finition classique ou d&rsquo;un Custom Organ, m&ecirc;me si le fichier d&eacute;passe 64 Mio. Si vous avez d&eacute;j&agrave; choisi un dossier de paquets pour cet orgue, il est retrouv&eacute; pour chaque source et enregistr&eacute; avec le projet. Un Custom Organ n&rsquo;a pas de hauteurs de tuyaux d&rsquo;origine : choisissez pour lui <b>Automatisch gelijkstemmen</b> (accord automatique). Si une source signale des &eacute;chantillons prot&eacute;g&eacute;s illisibles, les jeux lisibles restent utilisables et la remarque figure parmi les points d&rsquo;attention. Si la lecture &eacute;choue, choisissez <b>Log opslaan&hellip;</b> (enregistrer le journal) pr&egrave;s du message d&rsquo;erreur : vous obtenez un fichier texte avec la cause, le fichier et le dossier de paquets. Il contient des chemins de votre ordinateur ; v&eacute;rifiez-le avant de le partager.</p>
 <h2 id="werkbalk">4. La barre d&rsquo;outils</h2>
 <p>Au-dessus des jeux se trouve la barre d&rsquo;outils. &Agrave; gauche, les claviers (P&eacute;dale, Hauptwerk, &hellip;) sont des boutons&nbsp;: ils permettent d&rsquo;afficher ou de masquer un clavier. &Agrave; droite se trouvent les fonctions ci-dessous.</p>
 <table>

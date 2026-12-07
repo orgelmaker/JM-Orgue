@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JM-Orgue Handbuch · 1.1.1</title>
+<title>JM-Orgue Handbuch · 1.1.2</title>
 <link rel="stylesheet" href="handleiding.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Handbuch f&uuml;r Version 1.1.1 &middot; Dezember 2026</div>
+  <div class="onder">Handbuch f&uuml;r Version 1.1.2 &middot; Dezember 2026</div>
 </header>
 
 <p>JM-Orgue ist eine virtuelle Pfeifenorgel f&uuml;r Windows, macOS und Linux. Das Programm spielt Hauptwerk- und GrandOrgue-Sample-Sets direkt ab, auch gro&szlig;e Surround-Sets und Hauptwerk-Custom-Organ-Definitionen, und wird mit einer MIDI-Tastatur, einem Orgelspieltisch oder der Maus gespielt. Was Sie spielen, kann es sofort notieren, in gew&ouml;hnlicher Notenschrift oder in Klavar, und als PDF drucken. Dieses Handbuch f&uuml;hrt durch das Programm; die Bildschirmfotos stammen aus Version 0.9.16 und sp&auml;teren Versionen. Der Text behandelt auch den neuen Spieltisch-Designer.</p>
@@ -193,6 +193,7 @@
 <!-- ============================================================ -->
 <p><b>Lautstärke pro Sampleset.</b> Bei jeder Quelle gibt es das Feld <b>Volume (dB)</b>, von −40 bis +20. Es gilt für alle Register aus diesem Sampleset, sodass Sie Sets untereinander ausbalancieren können. Das automatische Angleichen der Stimmung prüft außerdem die Aufnahmen selbst: Enthält ein Sampleset keine Tonhöhendaten oder stimmen sie nicht mit dem Klang überein, misst JM-Orgue die Abweichung pro Quelle und berücksichtigt sie. Im Protokoll steht pro Quelle, was gemessen wurde.</p>
 
+<p>Als Quelle k&ouml;nnen Sie auch eine gew&ouml;hnliche <code>.xml</code>-Datei von Hauptwerk w&auml;hlen; JM-Orgue erkennt selbst, ob es eine klassische Definition oder eine Custom Organ ist, auch wenn die Datei gr&ouml;&szlig;er als 64 MiB ist. Haben Sie f&uuml;r eine solche Orgel fr&uuml;her einen Paketordner gew&auml;hlt, wird er pro Quelle wiedergefunden und mit dem Projekt gespeichert. Eine Custom Organ hat keine urspr&uuml;nglichen Pfeifentonh&ouml;hen: W&auml;hlen Sie daf&uuml;r <b>Automatisch gelijkstemmen</b> (automatisch stimmen). Meldet eine Quelle gesch&uuml;tzte Samples, die nicht lesbar sind, bleiben die lesbaren Register nutzbar und der Hinweis steht bei den Anmerkungen. Schl&auml;gt das Einlesen fehl, w&auml;hlen Sie <b>Log opslaan&hellip;</b> (Protokoll speichern) bei der Fehlermeldung: Sie erhalten eine Textdatei mit Ursache, Datei und Paketordner. Sie enth&auml;lt Pfade Ihres eigenen Computers; pr&uuml;fen Sie sie, bevor Sie sie weitergeben.</p>
 <h2 id="werkbalk">4. Die Werkzeugleiste</h2>
 <p>&Uuml;ber den Registern steht die Werkzeugleiste. Links stehen die Manuale (Pedal, Hauptwerk, &hellip;) als Schaltfl&auml;chen: Damit blenden Sie ein Manual ein oder aus. Rechts stehen die folgenden Funktionen.</p>
 <table>

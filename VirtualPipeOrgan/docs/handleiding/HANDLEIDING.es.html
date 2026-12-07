@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Manual de JM-Orgue · 1.1.1</title>
+<title>Manual de JM-Orgue · 1.1.2</title>
 <link rel="stylesheet" href="handleiding.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Manual para la versión 1.1.1 &middot; diciembre de 2026</div>
+  <div class="onder">Manual para la versión 1.1.2 &middot; diciembre de 2026</div>
 </header>
 
 <p>JM-Orgue es un órgano de tubos virtual para Windows, macOS y Linux. Reproduce directamente los sets de muestras de Hauptwerk y GrandOrgue, incluidos los grandes sets surround y las definiciones Hauptwerk Custom Organ, y se toca con un teclado MIDI, una consola o el ratón. Lo que tocas puede anotarlo al instante, en notación de pentagrama o en klavar, e imprimirlo como PDF. Este manual recorre el programa; las capturas de pantalla proceden de la versión 0.9.16 y posteriores. El texto abarca también el nuevo Diseñador de consola.</p>
@@ -193,6 +193,7 @@
 <!-- ============================================================ -->
 <p><b>Volumen por set de muestras.</b> Cada fuente tiene el campo <b>Volume (dB)</b>, de −40 a +20. Se aplica a todos los registros de ese set, para equilibrar los sets entre sí. La afinación automática comprueba además las propias grabaciones: si un set no lleva datos de altura, o no coinciden con lo que suena, JM-Orgue mide la desviación por fuente y la tiene en cuenta. En el registro figura lo que se ha medido para cada fuente.</p>
 
+<p>Como fuente tambi&eacute;n puedes elegir un archivo <code>.xml</code> normal de Hauptwerk; JM-Orgue reconoce por s&iacute; mismo si es una definici&oacute;n cl&aacute;sica o un Custom Organ, aunque el archivo supere los 64 MiB. Si ya elegiste una carpeta de paquetes para ese &oacute;rgano, se recupera para cada fuente y se guarda con el proyecto. Un Custom Organ no tiene las alturas originales de los tubos: elige para &eacute;l <b>Automatisch gelijkstemmen</b> (afinaci&oacute;n autom&aacute;tica). Si una fuente indica muestras protegidas ilegibles, los registros legibles siguen siendo utilizables y el aviso aparece entre los puntos de atenci&oacute;n. Si la lectura falla, elige <b>Log opslaan&hellip;</b> (guardar registro) junto al mensaje de error: obtienes un archivo de texto con la causa, el archivo y la carpeta de paquetes. Contiene rutas de tu ordenador; rev&iacute;salo antes de compartirlo.</p>
 <h2 id="werkbalk">4. La barra de herramientas</h2>
 <p>Sobre los registros está la barra de herramientas. A la izquierda, los teclados (Pedal, Hauptwerk, &hellip;) son botones: con ellos muestras u ocultas el teclado. A la derecha están las funciones siguientes.</p>
 <table>
