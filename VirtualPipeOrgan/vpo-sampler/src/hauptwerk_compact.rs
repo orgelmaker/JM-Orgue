@@ -943,7 +943,7 @@ fn windwerk_letters(
         (s("n"), "Bellows_MassOfMovingBoardActedOnByGravityKg"),
         (s("r"), "Bellows_PositiveDampingCoefficient"),
     ];
-    let verb_paren = vec![
+    let mut verb_paren = vec![
         (s("a"), "FirstWindCompartmentID"),
         (s("b"), "SecondWindCompartmentID"),
         (s("c"), "Name"),
@@ -951,6 +951,22 @@ fn windwerk_letters(
         (s("h"), "MassFlowRateKilogramsPerSecAtReferencePressureDiff"),
         (s("i"), "ReferencePressureDifferenceInches"),
     ];
+    // Wie de klep bedient: e = schakelaar en f = open bij ingeschakeld (alleen bij klepcode 2), g = doorlopende
+    // regelaar (alleen bij klepcode 3). Zonder deze letters leek bij een gecomprimeerde set elke bediende klep
+    // onvolledig en werd het windnetwerk van de bron in de Orgelbouwer afgewezen. Alleen overnemen als de vorm in
+    // het hele bestand klopt; anders blijft het zoals het was.
+    let klepvorm_klopt = verbindingen.iter().all(|o| {
+        let code = o.get("d").map(|v| v.trim());
+        let verwijzing = |l: &str| o.get(l).and_then(|v| v.trim().parse::<u32>().ok()).is_some_and(|i| i > 0);
+        (!o.contains_key("e") || (code == Some("2") && verwijzing("e")))
+            && (!o.contains_key("f") || (code == Some("2") && o.get("f").is_some_and(|v| matches!(v.trim(), "Y" | "N"))))
+            && (!o.contains_key("g") || (code == Some("3") && verwijzing("g")))
+    });
+    if klepvorm_klopt {
+        verb_paren.push((s("e"), "ValveControllingSwitchID"));
+        verb_paren.push((s("f"), "ValveOpenIfControllingSwitchEngaged"));
+        verb_paren.push((s("g"), "ValveControllingContinuousControlID"));
+    }
     // Pijpen: de lade-letter moet bij elke pijp die hem heeft naar een lade wijzen, het verbruik een klein positief
     // getal zijn (kg/s), de referentiedruk positief.
     let met_lade = pijpen.iter().filter(|p| p.contains_key("r")).count();
@@ -2302,6 +2318,26 @@ mod windwerk_tests {
         assert_eq!(p["r"], "WindSupply_SourceWindCompartmentID");
         assert_eq!(p["t"], "WindSupply_MassFlowRateKilogramsPerSecAtReferencePressureDiff");
         assert!(!p.contains_key("s"), "de uitgaande lade wordt niet gelezen");
+    }
+
+    #[test]
+    fn klepbediening_wordt_alleen_bij_een_kloppende_vorm_overgenomen() {
+        let mut verb = verbindingen();
+        verb.push(o(&[("a", "5"), ("b", "6"), ("c", "Blower running"), ("d", "2"), ("e", "1050"), ("f", "Y"), ("h", "1.5e+2"), ("i", "10")]));
+        verb.push(o(&[("a", "5"), ("b", "6"), ("c", "regelklep"), ("d", "3"), ("g", "301"), ("h", "4.8"), ("i", "1.4")]));
+        let [_, v, _] = windwerk_letters(&laden(), &verb, &pijpen()).expect("windwerk");
+        let v = namen(&v);
+        assert_eq!(v["e"], "ValveControllingSwitchID");
+        assert_eq!(v["f"], "ValveOpenIfControllingSwitchEngaged");
+        assert_eq!(v["g"], "ValveControllingContinuousControlID");
+
+        // Een schakelaarletter bij een klep die geen schakelklep is: de vorm klopt niet, dus niet gokken.
+        let mut fout = verbindingen();
+        fout.push(o(&[("a", "5"), ("b", "6"), ("c", "x"), ("d", "3"), ("e", "1050"), ("h", "1"), ("i", "1")]));
+        let [_, v, _] = windwerk_letters(&laden(), &fout, &pijpen()).expect("het windwerk zelf blijft");
+        let v = namen(&v);
+        assert!(!v.contains_key("e") && !v.contains_key("f") && !v.contains_key("g"));
+        assert_eq!(v["d"], "ValveControlTypeCode");
     }
 
     #[test]

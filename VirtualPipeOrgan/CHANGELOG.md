@@ -8,6 +8,8 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ### Orgelbouwer
 - **Sets met een tremulant-golfvorm als bron.** Een Hauptwerk-set die zijn tremulant met een opgenomen golfvorm aanstuurt, werd als bron in zijn geheel geweigerd. Zo'n set is nu gewoon te gebruiken. De golfvorm zelf wordt niet overgenomen: het samengestelde orgel gebruikt zijn eigen tremulant per werk, en dat staat bij de aandachtspunten van de bron.
+- **Windkleppen van gecomprimeerde sets.** Bij een gecomprimeerde Hauptwerk-definitie werd niet gelezen welke schakelaar of regelaar een windklep bedient, waardoor elke bediende klep als onvolledig werd gemeld. Die gegevens worden nu gelezen.
+- **Leesbare aandachtspunten.** Windmeldingen van een bron staan per oorzaak op één regel, met het aantal kleppen en een paar namen als voorbeeld. Een set met veel kleppen gaf eerder tientallen bijna gelijke regels.
 
 ### Import
 - **Duidelijke melding bij ontbrekende samples.** Een Hauptwerk-set waarvan de samplepakketten leeg of onvolledig zijn, gaf de melding dat de indeling niet werd herkend. De melding zegt nu hoeveel registers de definitie beschrijft, dat de samples niet zijn gevonden en in welke map ze horen te staan.

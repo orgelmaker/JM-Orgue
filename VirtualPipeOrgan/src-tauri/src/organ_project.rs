@@ -630,19 +630,29 @@ pub fn inspect_source(path: &str, package_root: Option<&str>) -> Result<SourceCa
                 warnings.push("Automatische bronregeling gebruikt het JM-model: 127 − x bij inversie, dan (x + offset) × factor, machtsfunctie en begrenzing op 0..127; Willis als exponentiële tijdconstante en inertia als gedempte veer. Fysieke terugkoppeling en schakellussen gebruiken de vorige rekentik. Dit claimt geen identieke Hauptwerk-simulatie.".into());
             }
         }
+        // Eén regel per oorzaak. Een set met tientallen kleppen gaf anders tientallen bijna gelijke regels,
+        // waartussen de andere aandachtspunten niet meer te vinden waren.
+        let mut wind_oorzaken: Vec<(String, Vec<String>)> = Vec::new();
+        let mut meld = |oorzaak: String, naam: String| match wind_oorzaken.iter_mut().find(|(o, _)| *o == oorzaak) {
+            Some((_, namen)) => namen.push(naam),
+            None => wind_oorzaken.push((oorzaak, vec![naam])),
+        };
         for issue in &wind.automation.issues {
-            warnings.push(format!("Bronwindbesturing: {issue}. Het eigen windnetwerk van deze bron wordt dan niet gebruikt; de registers spelen met het gewone windmodel."));
+            meld(issue.clone(), String::new());
         }
         for control in &wind.controls {
             for issue in &control.issues {
-                warnings.push(format!("Klepbediening {}: {issue}. Het eigen windnetwerk van deze bron wordt dan niet gebruikt; de registers spelen met het gewone windmodel.", control.name));
+                // "Continuous 2003: verwacht …": het nummer hoort bij de klep, de rest is de oorzaak.
+                let oorzaak = issue.split_once(": ").map_or(issue.as_str(), |(_, rest)| rest);
+                meld(oorzaak.to_string(), control.name.clone());
             }
         }
         for link in &wind.verbindingen {
             if let Some(vpo_sampler::windwerk::ValveControlRef::Unsupported { reason, .. }) = &link.valve_control {
-                warnings.push(format!("Windverbinding {}: {reason}. Het eigen windnetwerk van deze bron wordt dan niet gebruikt; de registers spelen met het gewone windmodel.", link.naam));
+                meld(reason.clone(), link.naam.clone());
             }
         }
+        warnings.extend(wind_samenvatting(&wind_oorzaken));
     }
     if !definition.couplers.is_empty() || parsed.report.set_crescendo.is_some() {
         warnings.push("Bronkoppels en broncrescendo worden niet overgenomen; dit project gebruikt een eigen divisie-indeling en registratie.".into());
@@ -660,6 +670,34 @@ pub fn inspect_source(path: &str, package_root: Option<&str>) -> Result<SourceCa
         warnings,
         supports_original_pitch: !definition.organ.geen_originele_toonhoogte,
     })
+}
+
+/// Vat de windproblemen van een bron samen: één regel per oorzaak met het aantal kleppen en een paar
+/// namen als voorbeeld, en één slotregel over het gevolg.
+fn wind_samenvatting(oorzaken: &[(String, Vec<String>)]) -> Vec<String> {
+    if oorzaken.is_empty() {
+        return Vec::new();
+    }
+    let mut regels: Vec<String> = oorzaken.iter().map(|(oorzaak, namen)| {
+        let mut uniek: Vec<&str> = Vec::new();
+        for naam in namen.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+            if !uniek.contains(&naam) { uniek.push(naam); }
+        }
+        let aantal = namen.len();
+        let voorbeeld = if uniek.is_empty() {
+            String::new()
+        } else {
+            let meer = if uniek.len() > 3 { " en andere" } else { "" };
+            format!(" (bijvoorbeeld {}{meer})", uniek.iter().take(3).copied().collect::<Vec<_>>().join(", "))
+        };
+        if aantal > 1 {
+            format!("Bronwind, {aantal} keer: {oorzaak}{voorbeeld}.")
+        } else {
+            format!("Bronwind: {oorzaak}{voorbeeld}.")
+        }
+    }).collect();
+    regels.push("Het eigen windnetwerk van deze bron wordt daarom niet gebruikt; de registers spelen met het gewone windmodel.".into());
+    regels
 }
 
 /// Resolve stored paths before handing a project to UI; no source is loaded here.
@@ -1852,6 +1890,21 @@ mod tests {
         assert_eq!(project_stop_controls(&project, SOURCE_A, &wind)[&7], vec![101]);
         project.stops.push(ProjectStop { id: 222, source_id: SOURCE_A.into(), source_stop_id: 1, division_id: 1, name: None });
         assert_eq!(project_stop_controls(&project, SOURCE_A, &wind)[&7], vec![101, 222]);
+    }
+
+    #[test]
+    fn windproblemen_worden_per_oorzaak_samengevat() {
+        assert!(wind_samenvatting(&[]).is_empty());
+        let oorzaken = vec![
+            ("verwacht één broncontroller, gevonden 0".to_string(),
+             vec!["Bellows01".to_string(), "Bellows02".into(), "Bellows01".into(), "Bellows03".into(), "Bellows04".into()]),
+            ("Het bronwindnetwerk gebruikt meer dan 4.096 controllers".to_string(), vec![String::new()]),
+        ];
+        let regels = wind_samenvatting(&oorzaken);
+        assert_eq!(regels.len(), 3, "één regel per oorzaak en één slotregel: {regels:?}");
+        assert_eq!(regels[0], "Bronwind, 5 keer: verwacht één broncontroller, gevonden 0 (bijvoorbeeld Bellows01, Bellows02, Bellows03 en andere).");
+        assert_eq!(regels[1], "Bronwind: Het bronwindnetwerk gebruikt meer dan 4.096 controllers.");
+        assert!(regels[2].contains("gewone windmodel"));
     }
 
     #[test]
