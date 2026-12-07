@@ -50,6 +50,7 @@ pub(crate) const OBJECTTYPEN: &[&str] = &[
     "Enclosure",
     "EnclosurePipe",
     "KeyAction",
+    "ContinuousControl",
 ];
 
 /// Staat `Control_FileIsCompacted…` op `Y`? Dan zijn alle objectlijsten ná
@@ -1169,6 +1170,42 @@ impl GecomprimeerdeOdf {
                 (Some("a".into()), "RankID"),
                 (kies_tekst(rk, &["a"], &["b"]), "Name"),
             ],
+        );
+
+        // ── ContinuousControl: a = ID, b = naam, en (optioneel) de beginstand als getal 0..127 ──
+        let cc = lijst("ContinuousControl");
+        let cc_naam = kies_tekst(cc, &["a"], &["b"]);
+        let mut cc_uit: Vec<&str> = vec!["a"];
+        if let Some(l) = &cc_naam { cc_uit.push(l.as_str()); }
+        // DefaultValue: komt bij een deel van de objecten voor; elke aanwezige waarde is een getal 0..127.
+        let cc_default = letters(cc).into_iter()
+            .filter(|l| !cc_uit.contains(&l.as_str()))
+            .find(|l| {
+                let mut gezien = false;
+                for o in cc {
+                    if let Some(v) = o.get(l) {
+                        let v = v.trim();
+                        if v.is_empty() { continue; }
+                        match v.parse::<f32>() {
+                            Ok(f) if (0.0..=127.0).contains(&f) => { gezien = true; }
+                            _ => return false,
+                        }
+                    }
+                }
+                gezien
+            });
+        zet(
+            "ContinuousControl",
+            vec![
+                (Some("a".into()), "ControlID"),
+                (cc_naam, "Name"),
+                (cc_default, "DefaultValue"),
+            ],
+        );
+        // Hauptwerk-conventie: een ContinuousControl zonder DefaultValue begint op 0.
+        standaarden.insert(
+            "ContinuousControl".to_string(),
+            vec![("DefaultValue", "0".to_string())],
         );
 
         // ── Pijp: a = ID, de rang, de MIDI-noot en de voetmaat van de rang ──
