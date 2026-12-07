@@ -505,7 +505,10 @@ fn parse_source(path: &Path, package_root: Option<&Path>) -> Result<ParsedSource
         warnings.push("Deze bron gebruikt berekende stemming. Kies Automatisch gelijkstemmen voor haar registers.".into());
     }
     if !report.tremulant_golfvormen.is_empty() {
-        return Err("Deze bron bevat opgenomen tremulant-golfvormbesturing. Dit extra importmodel wordt nog niet ondersteund; gewone tremulantopnamen en aparte windnetwerken wel".into());
+        // De golfvorm stuurt in de set zelf de tremulant per pijp aan. Een samengesteld orgel heeft zijn eigen
+        // tremulanten per werk; de registers zijn zonder die besturing gewoon speelbaar. Dit was een weigering
+        // van de hele bron, waardoor veel Hauptwerk-sets niet als bron te gebruiken waren.
+        warnings.push("De tremulant-golfvorm van deze bron wordt niet overgenomen. De tremulant van het samengestelde orgel werkt met zijn eigen instelling; tremulantopnamen van de bron blijven bruikbaar.".into());
     }
     definition.verzamel_go_registermechaniek();
     definition.verzamel_go_toetsmechaniek();
