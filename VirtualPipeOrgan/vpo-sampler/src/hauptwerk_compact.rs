@@ -1202,11 +1202,11 @@ impl GecomprimeerdeOdf {
                 (cc_default, "DefaultValue"),
             ],
         );
-        // Hauptwerk-conventie: een ContinuousControl zonder DefaultValue begint op 0.
-        standaarden.insert(
-            "ContinuousControl".to_string(),
-            vec![("DefaultValue", "0".to_string())],
-        );
+        // Géén opgedrukte standaard voor DefaultValue: Hauptwerk kent geen vaste waarde voor
+        // een ontbrekend veld — een zwelkastpedaal start open (127) en een windklep-regelaar
+        // op de door de engine berekende stand. Een opgedrukte 0 hier (1.1.3) zette zwelkasten
+        // dicht en windkleppen op nul, waardoor de toon bij Utrecht als pizzicato klonk: attack
+        // gebeurde maar de klep stond dicht zodat de sustain geen lucht kreeg.
 
         // ── Pijp: a = ID, de rang, de MIDI-noot en de voetmaat van de rang ──
         let pp = lijst("Pipe_SoundEngine01");
