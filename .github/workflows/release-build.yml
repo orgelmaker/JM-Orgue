@@ -74,7 +74,15 @@ jobs:
         run: |
           Invoke-WebRequest -Uri "https://www.steinberg.net/asiosdk" -OutFile asiosdk.zip
           Expand-Archive asiosdk.zip -DestinationPath asiosdk
-          $sdkDir = (Get-ChildItem asiosdk -Directory | Select-Object -First 1).FullName
+          # De map die direct `common/` én `host/pc/asiolist.h` bevat is de echte SDK-root.
+          # Steinberg stopt er soms een extra niveau boven, waardoor een eenvoudige
+          # `Get-ChildItem -First 1` naar de verkeerde map wijst en asio-sys niet
+          # kan compileren.
+          $sdkDir = (Get-ChildItem asiosdk -Recurse -Directory -Filter 'common' |
+            Where-Object { Test-Path (Join-Path $_.Parent.FullName 'host/pc/asiolist.h') } |
+            Select-Object -First 1).Parent.FullName
+          if (-not $sdkDir) { throw "ASIO SDK: common/ en host/pc/asiolist.h niet gevonden in de zip" }
+          Write-Host "CPAL_ASIO_DIR = $sdkDir"
           "CPAL_ASIO_DIR=$sdkDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # bindgen (ASIO-bindings) heeft libclang nodig; de runner heeft LLVM aan boord.
