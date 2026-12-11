@@ -82,14 +82,17 @@ jobs:
             Where-Object { Test-Path (Join-Path $_.Parent.FullName 'host/pc/asiolist.h') } |
             Select-Object -First 1).Parent.FullName
           if (-not $sdkDir) { throw "ASIO SDK: common/ en host/pc/asiolist.h niet gevonden in de zip" }
-          # Steinberg schrijft in host/asiodrivers.h sinds kort #include "host/pc/asiolist.h",
-          # maar asio-sys geeft alleen -I host, -I common en -I host/pc door — dat pad valt daar
-          # buiten, waardoor de build kapot ging met "Cannot open include file: 'host/pc/asiolist.h'".
-          # Patch de include naar het basisbestand; -I host/pc vindt dat wél.
-          $hdr = Join-Path $sdkDir 'host/asiodrivers.h'
-          if (Test-Path $hdr) {
-            (Get-Content $hdr -Raw) -replace '#include\s+"host/pc/asiolist\.h"', '#include "asiolist.h"' |
-              Set-Content $hdr -Encoding utf8
+          # Steinberg schrijft include-regels sinds kort met de SDK-mappen ervoor
+          # (#include "host/pc/asiolist.h", "common/iasiodrv.h", enzovoort).
+          # asio-sys geeft alleen -I host, -I common en -I host/pc door — dat pad valt
+          # daar buiten, waardoor de bouw faalt op elk zo'n include. Alle includes
+          # met host/, common/, host/pc/ of host/mac/ ervoor zijn in de SDK-map
+          # terug te brengen tot alleen het bestandsnaam-deel; die wordt vanzelf
+          # gevonden via de -I paden die asio-sys al zet.
+          Get-ChildItem $sdkDir -Recurse -Include *.h,*.hpp,*.c,*.cpp -File | ForEach-Object {
+            $t = Get-Content $_.FullName -Raw
+            $n = $t -replace '(#include\s+")(host/pc/|host/mac/|host/|common/)([^"/]+")', '$1$3'
+            if ($n -ne $t) { Set-Content $_.FullName -Value $n -Encoding utf8 }
           }
           Write-Host "CPAL_ASIO_DIR = $sdkDir"
           "CPAL_ASIO_DIR=$sdkDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
