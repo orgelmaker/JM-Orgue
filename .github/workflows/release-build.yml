@@ -82,6 +82,15 @@ jobs:
             Where-Object { Test-Path (Join-Path $_.Parent.FullName 'host/pc/asiolist.h') } |
             Select-Object -First 1).Parent.FullName
           if (-not $sdkDir) { throw "ASIO SDK: common/ en host/pc/asiolist.h niet gevonden in de zip" }
+          # Steinberg schrijft in host/asiodrivers.h sinds kort #include "host/pc/asiolist.h",
+          # maar asio-sys geeft alleen -I host, -I common en -I host/pc door — dat pad valt daar
+          # buiten, waardoor de build kapot ging met "Cannot open include file: 'host/pc/asiolist.h'".
+          # Patch de include naar het basisbestand; -I host/pc vindt dat wél.
+          $hdr = Join-Path $sdkDir 'host/asiodrivers.h'
+          if (Test-Path $hdr) {
+            (Get-Content $hdr -Raw) -replace '#include\s+"host/pc/asiolist\.h"', '#include "asiolist.h"' |
+              Set-Content $hdr -Encoding utf8
+          }
           Write-Host "CPAL_ASIO_DIR = $sdkDir"
           "CPAL_ASIO_DIR=$sdkDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
