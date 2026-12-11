@@ -6,6 +6,8 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+## [1.1.4] - 2026-12-11
+
 ### Orgelbouwer
 - **Pizzicato-klank op een Hauptwerk-set hersteld.** De vorige versie drukte op elke doorlopende regelaar van een gecomprimeerde set die geen beginstand noemde de waarde 0 af. Daardoor stonden zwelkastpedalen dicht en stonden de regelaars van continu bediende windkleppen op nul: de toon kreeg wel een aanslag, maar de klep liet geen lucht door — en dat klonk als pizzicato. De opgedrukte 0 is vervallen; de aangegeven beginstand uit de set wordt wél gelezen en de overige regelaars volgen de engine, zoals in 1.1.2 en eerder.
 
