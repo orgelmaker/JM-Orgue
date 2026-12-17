@@ -4,6 +4,7 @@
 // data-i18n="sleutel".
 const DICT = {
   nl: {
+    cta_donate: "Steun JM-Orgue en JM-Rec", donation_note: "Een vrijwillige bijdrage helpt de verdere ontwikkeling van beide programma’s.",
     tagline: "Een virtueel pijporgel voor thuis.",
     sub: "Sluit een orgelklavier aan, kies een sampleset en speel. JM-Orgue leest opnamen van echte orgels en geeft ze terug met registers, koppels, zwelkasten, tremulant, galm en een generaal crescendo.",
     cta_download: "Downloaden", cta_manual: "Handleiding",
@@ -129,6 +130,7 @@ const DICT = {
     foot_tag: "Vrij te gebruiken en door te geven.",
   },
   en: {
+    cta_donate: "Support JM-Orgue and JM-Rec", donation_note: "A voluntary donation helps support the continued development of both programs.",
     tagline: "A virtual pipe organ for home.",
     sub: "Plug in an organ keyboard, pick a sample set and play. JM-Orgue reads recordings of real organs and plays them back with stops, couplers, swell boxes, tremulant, reverb and a general crescendo.",
     cta_download: "Download", cta_manual: "User guide",
@@ -254,6 +256,7 @@ const DICT = {
     foot_tag: "Free to use and share.",
   },
   de: {
+    cta_donate: "JM-Orgue und JM-Rec unterstützen", donation_note: "Eine freiwillige Spende unterstützt die Weiterentwicklung beider Programme.",
     tagline: "Eine virtuelle Pfeifenorgel für zuhause.",
     sub: "Schließen Sie eine Orgeltastatur an, wählen Sie ein Sample-Set und spielen Sie. JM-Orgue liest Aufnahmen echter Orgeln und gibt sie mit Registern, Koppeln, Schwellkästen, Tremulant, Nachhall und einem Generalcrescendo wieder.",
     cta_download: "Herunterladen", cta_manual: "Handbuch",
@@ -379,6 +382,7 @@ const DICT = {
     foot_tag: "Frei zu nutzen und weiterzugeben.",
   },
   fr: {
+    cta_donate: "Soutenir JM-Orgue et JM-Rec", donation_note: "Un don volontaire contribue au développement des deux logiciels.",
     tagline: "Un orgue à tuyaux virtuel pour la maison.",
     sub: "Branchez un clavier d'orgue, choisissez un jeu d'échantillons et jouez. JM-Orgue lit les enregistrements d'orgues réels et les restitue avec jeux, accouplements, boîtes expressives, trémolo, réverbération et crescendo général.",
     cta_download: "Télécharger", cta_manual: "Manuel",
@@ -504,6 +508,7 @@ const DICT = {
     foot_tag: "Libre d'utilisation et de partage.",
   },
   it: {
+    cta_donate: "Sostieni JM-Orgue e JM-Rec", donation_note: "Una donazione volontaria sostiene lo sviluppo di entrambi i programmi.",
     tagline: "Un organo a canne virtuale per casa.",
     sub: "Collega una tastiera, scegli un set di campioni e suona. JM-Orgue riproduce registrazioni di veri organi con registri, accoppiamenti, casse espressive, tremolo, riverbero e un crescendo generale.",
     cta_download: "Scarica", cta_manual: "Manuale",
@@ -629,6 +634,7 @@ const DICT = {
     foot_tag: "Libero da usare e condividere.",
   },
   es: {
+    cta_donate: "Apoya JM-Orgue y JM-Rec", donation_note: "Una donación voluntaria ayuda a continuar el desarrollo de ambos programas.",
     tagline: "Un órgano de tubos virtual para casa.",
     sub: "Conecta un teclado de órgano, elige un set de muestras y toca. JM-Orgue reproduce grabaciones de órganos reales con registros, acoplamientos, cajas expresivas, trémolo, reverberación y crescendo general.",
     cta_download: "Descargar", cta_manual: "Manual",
@@ -754,6 +760,7 @@ const DICT = {
     foot_tag: "Libre de usar y compartir.",
   },
   pl: {
+    cta_donate: "Wesprzyj JM-Orgue i JM-Rec", donation_note: "Dobrowolna darowizna wspiera dalszy rozwój obu programów.",
     tagline: "Wirtualne organy piszczałkowe do domu.",
     sub: "Podłącz klawiaturę organową, wybierz zestaw sampli i graj. JM-Orgue odtwarza nagrania prawdziwych organów z rejestrami, kopułami, żaluzjami, tremulantem, pogłosem i generalnym crescendo.",
     cta_download: "Pobierz", cta_manual: "Instrukcja",
