@@ -16,7 +16,7 @@ use crate::library::{schrijf_atomair, schrijf_atomair_bytes};
 use crate::state::AudioPrefs;
 
 const BESTAND: &str = "audio_config.json";
-/// Kopie van de laatste goed gelezen voorkeuren (bij elke start ververst).
+/// Kopie van de laatste goede voorkeuren: ververst bij elke start en na elke wijziging.
 const RESERVE: &str = "audio_config.json.bak";
 /// Kopie van een onleesbaar bestand.
 const KAPOT: &str = "audio_config.json.kapot";
@@ -85,10 +85,13 @@ fn lees_en_herstel(map: &Path) -> (AudioPrefs, bool) {
 }
 
 fn schrijf(map: &Path, prefs: &AudioPrefs) {
-    let uitkomst = serde_json::to_string_pretty(prefs)
-        .map_err(|e| e.to_string())
-        .and_then(|json| schrijf_atomair(&map.join(BESTAND), &json).map_err(|e| e.to_string()));
-    if let Err(e) = uitkomst {
+    let probeer = || -> std::io::Result<()> {
+        let json = serde_json::to_string_pretty(prefs)?;
+        schrijf_atomair(&map.join(BESTAND), &json)?;
+        // Pas na het hoofdbestand: gaat dat later stuk, dan is de laatste wijziging niet weg.
+        schrijf_atomair(&map.join(RESERVE), &json)
+    };
+    if let Err(e) = probeer() {
         warn!("Audiovoorkeuren opslaan mislukt: {}", e);
     }
 }
@@ -192,6 +195,17 @@ mod tests {
     }
 
     #[test]
+    fn herstel_bevat_ook_de_laatste_wijziging() {
+        let d = map();
+        ververs_reserve(d.path()); // start zonder bestand
+        wijzig_audio_prefs(d.path(), |p| p.remote_token = Some("abc".into()));
+        wijzig_audio_prefs(d.path(), |p| p.polyphony = Some(700));
+        std::fs::write(d.path().join(BESTAND), "{").unwrap();
+        let p = load_audio_prefs(d.path());
+        assert_eq!((p.remote_token.as_deref(), p.polyphony), (Some("abc"), Some(700)));
+    }
+
+    #[test]
     fn een_kapot_bestand_overschrijft_de_reservekopie_niet() {
         let d = map();
         wijzig_audio_prefs(d.path(), |p| p.polyphony = Some(700));
@@ -234,6 +248,6 @@ mod tests {
             }
         });
         assert_eq!(load_audio_prefs(d.path()).midi_device_channels.len(), 80);
-        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1, "geen tijdelijke bestanden over");
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 2, "alleen het bestand en de reservekopie, geen tijdelijke bestanden over");
     }
 }
