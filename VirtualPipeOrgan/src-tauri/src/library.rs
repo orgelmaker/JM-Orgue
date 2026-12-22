@@ -721,7 +721,7 @@ pub fn schrijf_atomair(pad: &Path, inhoud: &str) -> std::io::Result<()> {
     schrijf_atomair_bytes(pad, inhoud.as_bytes())
 }
 
-fn schrijf_atomair_bytes(pad: &Path, inhoud: &[u8]) -> std::io::Result<()> {
+pub(crate) fn schrijf_atomair_bytes(pad: &Path, inhoud: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
     static SCHRIJVER: parking_lot::Mutex<()> = parking_lot::Mutex::new(());

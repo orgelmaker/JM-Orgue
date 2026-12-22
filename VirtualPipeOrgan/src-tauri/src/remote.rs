@@ -11,7 +11,7 @@
 //! 'Nieuw token' trekt alle eerder gescande QR-codes in. Het token wordt nooit
 //! gelogd.
 
-use crate::state::{load_audio_prefs, save_audio_prefs, AppState, AudioPrefs};
+use crate::state::{load_audio_prefs, wijzig_audio_prefs, AppState, AudioPrefs};
 use crate::test_api::{ApiScope, ApiServer};
 use std::net::{ToSocketAddrs, UdpSocket};
 use std::path::Path;
@@ -92,15 +92,20 @@ pub fn qr_svg(data: &str) -> Option<String> {
 
 /// Token uit de prefs, of een nieuw token aanmaken en direct opslaan.
 fn ensure_token(prefs: &mut AudioPrefs, app_data_dir: &Path) -> String {
-    match prefs.remote_token.as_deref() {
-        Some(t) if !t.is_empty() => t.to_string(),
-        _ => {
+    if let Some(t) = prefs.remote_token.as_deref().filter(|t| !t.is_empty()) {
+        return t.to_string();
+    }
+    // Binnen het slot nog eens kijken: een andere aanroep kan er net een gemaakt hebben.
+    let (nieuw, token) = wijzig_audio_prefs(app_data_dir, |p| match p.remote_token.clone().filter(|t| !t.is_empty()) {
+        Some(t) => t,
+        None => {
             let t = generate_token();
-            prefs.remote_token = Some(t.clone());
-            save_audio_prefs(app_data_dir, prefs);
+            p.remote_token = Some(t.clone());
             t
         }
-    }
+    });
+    *prefs = nieuw;
+    token
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -191,29 +196,28 @@ pub fn set_enabled_inner(state: &AppState, enabled: bool, port: Option<u16>) -> 
         // Poortwissel: altijd eerst stoppen (start() is anders een no-op).
         stop(state);
         if let Err(e) = start(state, port, token) {
-            prefs.remote_enabled = Some(false);
-            prefs.remote_port = Some(port);
-            save_audio_prefs(&state.app_data_dir, &prefs);
+            wijzig_audio_prefs(&state.app_data_dir, |p| {
+                p.remote_enabled = Some(false);
+                p.remote_port = Some(port);
+            });
             return Err(e);
         }
-        prefs.remote_enabled = Some(true);
     } else {
         stop(state);
-        prefs.remote_enabled = Some(false);
         *state.remote_last_error.write() = None;
     }
-    prefs.remote_port = Some(port);
-    save_audio_prefs(&state.app_data_dir, &prefs);
+    wijzig_audio_prefs(&state.app_data_dir, |p| {
+        p.remote_enabled = Some(enabled);
+        p.remote_port = Some(port);
+    });
     Ok(status_inner(state))
 }
 
 /// Nieuw token: trekt alle bestaande adressen/QR-codes in; herstart de server
 /// als hij draait.
 pub fn new_token_inner(state: &AppState) -> Result<RemoteStatusDto, String> {
-    let mut prefs = load_audio_prefs(&state.app_data_dir);
     let token = generate_token();
-    prefs.remote_token = Some(token.clone());
-    save_audio_prefs(&state.app_data_dir, &prefs);
+    let (prefs, ()) = wijzig_audio_prefs(&state.app_data_dir, |p| p.remote_token = Some(token.clone()));
     let running = state.remote_api.lock().is_some();
     if running {
         let port = prefs.remote_port.unwrap_or(DEFAULT_PORT);

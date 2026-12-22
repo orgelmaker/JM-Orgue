@@ -455,31 +455,7 @@ pub struct AudioPrefs {
     pub midi_device_channels: std::collections::HashMap<String, u8>,
 }
 
-/// Load audio preferences from `<app_data_dir>/audio_config.json` (defaults if absent).
-pub fn load_audio_prefs(app_data_dir: &std::path::Path) -> AudioPrefs {
-    let path = app_data_dir.join("audio_config.json");
-    if let Ok(json) = std::fs::read_to_string(&path) {
-        if let Ok(prefs) = serde_json::from_str::<AudioPrefs>(&json) {
-            return prefs;
-        }
-    }
-    AudioPrefs::default()
-}
-
-/// Save audio preferences to `<app_data_dir>/audio_config.json`.
-pub fn save_audio_prefs(app_data_dir: &std::path::Path, prefs: &AudioPrefs) {
-    let path = app_data_dir.join("audio_config.json");
-    if let Ok(json) = serde_json::to_string_pretty(prefs) {
-        // Atomair (0.7.77): eerst een tijdelijk bestand, dan hernoemen. Een
-        // onderbroken write (crash, stroomuitval, scanner-lock) laat zo nooit
-        // een afgekapt bestand achter, want load_audio_prefs valt bij
-        // onleesbare JSON stil terug op de standaardwaarden.
-        let tmp = app_data_dir.join("audio_config.json.tmp");
-        if let Err(e) = std::fs::write(&tmp, json).and_then(|_| std::fs::rename(&tmp, &path)) {
-            tracing::warn!("Failed to save audio_config.json: {}", e);
-        }
-    }
-}
+pub use crate::audio_prefs_opslag::{load_audio_prefs, wijzig_audio_prefs};
 
 /// MIDI channel mapping for a division
 #[derive(Debug, Clone, Default)]
@@ -2012,6 +1988,7 @@ impl AppState {
         // Load organ library from disk
         let organ_library = Arc::new(RwLock::new(load_library(&app_data_dir)));
         // Load persisted audio output preferences and create the audio player
+        crate::audio_prefs_opslag::ververs_reserve(&app_data_dir);
         let audio_prefs = load_audio_prefs(&app_data_dir);
         // Automatisch MIDI-archief: instellingen laden, gedeelde atomics aanmaken.
         let archive_prefs = crate::midi_archive::load_prefs(&app_data_dir);
@@ -2029,9 +2006,7 @@ impl AppState {
                 tracing::info!(
                     "Eerste start op deze pc: {} fysieke kernen gevonden, {} ingesteld voor het mengen",
                     crate::mengpool::fysieke_kernen(), aanbevolen);
-                let mut p = audio_prefs.clone();
-                p.mix_cores = Some(aanbevolen as u32);
-                save_audio_prefs(&app_data_dir, &p);
+                wijzig_audio_prefs(&app_data_dir, |p| p.mix_cores = Some(aanbevolen as u32));
                 aanbevolen
             }
         };
@@ -4454,6 +4429,16 @@ impl AppState {
         }
     }
 
+    /// Legt de gekozen audio-uitgang vast; de andere voorkeuren blijven staan.
+    fn bewaar_audio_uitgang(&self, cfg: &AudioOutputConfig) {
+        wijzig_audio_prefs(&self.app_data_dir, |p| {
+            p.host = cfg.host_name.clone();
+            p.device = cfg.device_name.clone();
+            p.buffer_frames = cfg.buffer_frames;
+            p.sample_rate = cfg.sample_rate;
+        });
+    }
+
     /// Herstart op verzoek van de gebruiker (balk "JM-Orgue herstarten") om de
     /// ASIO-driver terug te krijgen. Legt de gewenste ASIO-configuratie als
     /// voorkeur vast (de uitgestelde ASIO-wissel na de start past hem toe),
@@ -4462,13 +4447,7 @@ impl AppState {
     /// 2026-07-18: een stervend proces mag het audio-endpoint niet vasthouden).
     pub fn herstart_voor_asio(&self) -> Result<(), String> {
         if let Some(a) = self.asio_restart_advice.read().clone() {
-            save_audio_prefs(&self.app_data_dir, &AudioPrefs {
-                host: a.cfg.host_name.clone(),
-                device: a.cfg.device_name.clone(),
-                buffer_frames: a.cfg.buffer_frames,
-                sample_rate: a.cfg.sample_rate,
-                ..load_audio_prefs(&self.app_data_dir)
-            });
+            self.bewaar_audio_uitgang(&a.cfg);
         }
         // Volledige registratie (inclusief wat de trede trok): de trap gaat niet
         // mee over een processtart, dus die registers komen als handregistratie
@@ -4679,13 +4658,7 @@ impl AppState {
                         *self.asio_restart_advice.write() = None;
                     }
                     if persist {
-                        save_audio_prefs(&self.app_data_dir, &AudioPrefs {
-                            host: cfg.host_name.clone(),
-                            device: cfg.device_name.clone(),
-                            buffer_frames: cfg.buffer_frames,
-                            sample_rate: cfg.sample_rate,
-                            ..load_audio_prefs(&self.app_data_dir)
-                        });
+                        self.bewaar_audio_uitgang(&cfg);
                     }
                     Ok(outcome(true, true, None, self))
                 }
@@ -4699,13 +4672,7 @@ impl AppState {
                         if let Ok(p) = build_player_with_retries(&cfg, &[300, 900]) {
                             *self.audio_player.write() = Some(p);
                             if persist {
-                                save_audio_prefs(&self.app_data_dir, &AudioPrefs {
-                                    host: cfg.host_name.clone(),
-                                    device: cfg.device_name.clone(),
-                                    buffer_frames: cfg.buffer_frames,
-                                    sample_rate: cfg.sample_rate,
-                                    ..load_audio_prefs(&self.app_data_dir)
-                                });
+                                self.bewaar_audio_uitgang(&cfg);
                             }
                             return Ok(outcome(true, true, None, self));
                         }
@@ -4790,13 +4757,7 @@ impl AppState {
                         old.shutdown_and_wait(std::time::Duration::from_millis(800));
                     }
                     if persist {
-                        save_audio_prefs(&self.app_data_dir, &AudioPrefs {
-                            host: cfg.host_name.clone(),
-                            device: cfg.device_name.clone(),
-                            buffer_frames: cfg.buffer_frames,
-                            sample_rate: cfg.sample_rate,
-                            ..load_audio_prefs(&self.app_data_dir)
-                        });
+                        self.bewaar_audio_uitgang(&cfg);
                     }
                     Ok(outcome(true, true, None, self))
                 }
@@ -4813,13 +4774,7 @@ impl AppState {
                                 old.shutdown_and_wait(std::time::Duration::from_millis(800));
                             }
                             if persist {
-                                save_audio_prefs(&self.app_data_dir, &AudioPrefs {
-                                    host: cfg.host_name.clone(),
-                                    device: cfg.device_name.clone(),
-                                    buffer_frames: cfg.buffer_frames,
-                                    sample_rate: cfg.sample_rate,
-                                    ..load_audio_prefs(&self.app_data_dir)
-                                });
+                                self.bewaar_audio_uitgang(&cfg);
                             }
                             return Ok(outcome(true, true, None, self));
                         }
@@ -5450,11 +5405,7 @@ impl AppState {
             map.into_iter().map(|(d, c)| (d, c & 0x0F)).collect();
         *self.midi_device_channels.write() = schoon.clone();
         let _ = self.midi_tx.send(MidiCommand::SetDeviceChannels(schoon));
-        let prefs = load_audio_prefs(&self.app_data_dir);
-        save_audio_prefs(&self.app_data_dir, &AudioPrefs {
-            midi_device_channels: self.midi_device_channels.read().clone(),
-            ..prefs
-        });
+        wijzig_audio_prefs(&self.app_data_dir, |p| p.midi_device_channels = self.midi_device_channels.read().clone());
     }
 
     /// De huidige per-apparaat kanaaltoewijzing (voor de UI en opslag).
