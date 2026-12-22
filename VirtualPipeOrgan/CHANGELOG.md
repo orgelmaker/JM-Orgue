@@ -6,6 +6,8 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+## [1.1.6] - 2026-12-22
+
 ### Orgelbouwer
 - **Eigen windwerk van gecomprimeerde Hauptwerk-sets.** Een bron uit een gecomprimeerde set speelt nu met de balgen, laden, kleppen en regelaars van de set zelf. De balgen vullen en legen om de beurt, en de druk komt uit op de waarde die de set voor zijn pijpen noemt. Het orgel begint met gevulde balgen. Bestaande projecten met zo'n bron kunnen daardoor iets anders klinken.
 - **Controle vooraf.** Bij het laden draait het windnetwerk eerst proef, in rust en bij vol spel. Komt een windlade niet op druk of valt ze weg, dan speelt die bron met het gewone windmodel, zoals voorheen. De reden staat in het importverslag. Een leesbare set wordt alleen in rust gecontroleerd en klinkt verder precies als eerst.
