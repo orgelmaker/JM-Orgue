@@ -6,10 +6,23 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+### Orgelbouwer
+- **Vangnet voor automatische windkleppen.** In een gecomprimeerde Hauptwerk-set is niet te lezen hoe een windklep automatisch bediend wordt. Heeft een bron zulke kleppen, dan speelt hij in de Orgelbouwer voortaan altijd met het gewone windmodel, ook als de set een beginstand noemt. Zo kan een klep die ten onrechte dicht blijft de toon niet meer laten wegvallen. De melding staat bij de aandachtspunten van de bron. Rechtstreeks geladen orgels veranderen niet.
+
+### Bediening
+- **Pistons en registerknoppen via MIDI reageren sneller.** Ze worden direct en op volgorde verwerkt. Ook bij een snelle reeks komt elke druk aan, en SET bewaart de werkelijke registratie.
+
+### Betrouwbaarheid
+- **Audiovoorkeuren gaan niet meer verloren.** Het programma bewaart bij elke wijziging een reservekopie en herstelt een beschadigd bestand daaruit bij het starten.
+
+### Snelheid
+- **Lichtere mengkern.** Stemmen met ontstemming of wind kosten minder rekentijd. De klank is bit voor bit gelijk.
+- **Bladmuziek laadt pas bij openen.** Het hoofdscherm hoeft het notatiedeel niet meer vooraf te laden.
+
 ## [1.1.4] - 2026-12-11
 
 ### Orgelbouwer
-- **Pizzicato-klank op een Hauptwerk-set hersteld.** De vorige versie drukte op elke doorlopende regelaar van een gecomprimeerde set die geen beginstand noemde de waarde 0 af. Daardoor stonden zwelkastpedalen dicht en stonden de regelaars van continu bediende windkleppen op nul: de toon kreeg wel een aanslag, maar de klep liet geen lucht door — en dat klonk als pizzicato. De opgedrukte 0 is vervallen; de aangegeven beginstand uit de set wordt wél gelezen en de overige regelaars volgen de engine, zoals in 1.1.2 en eerder.
+- **Pizzicato-klank op een Hauptwerk-set hersteld.** In 1.1.3 kreeg een regelaar van een gecomprimeerde set die geen beginstand noemde de waarde 0. Windkleppen die door zo'n regelaar bediend worden bleven daardoor dicht: de windvoorraad liep leeg en de toon viel na de aanslag weg. Die 0 is vervallen. Ontbreekt de beginstand, dan gebruikt de Orgelbouwer het eigen windnetwerk van de bron niet en spelen de registers met het gewone windmodel.
 
 ## [1.1.3] - 2026-12-07
 
