@@ -16,6 +16,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Klank
 - **Galm in stereo.** Een impulsrespons met twee kanalen geeft een eigen galm voor links en rechts; de ruimte klinkt daardoor breder. Per orgel in te stellen bij Gedrag van de set; voor een orgel met opgeslagen instellingen staat het uit. Een mono impulsrespons klinkt als voorheen.
 
+### Bediening
+- **MIDI-registers werken overal.** Registers, koppels en pistons die je via MIDI bedient, reageren ook als het Orgel-tabblad niet open is, bijvoorbeeld tijdens de instelwizard. Presets en SET werken alleen met de setzerbalk in beeld.
+
 ## [1.1.6] - 2026-12-22
 
 ### Orgelbouwer

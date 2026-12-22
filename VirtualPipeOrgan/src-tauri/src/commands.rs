@@ -5607,6 +5607,34 @@ pub fn piston_druk_inner(state: &AppState, index: usize, ingedrukt: bool) -> Res
     }
 }
 
+/// Wat een MIDI-actiecode (100 en hoger) bedient: een register, koppel of piston van het geladen orgel. Dezelfde regel
+/// als `midiActionTargets` in de interface: een code die bij twee onderdelen hoort, bedient niets.
+fn midi_actie_doel(o: &OrganInfoDto, code: u32) -> Option<(&'static str, String, usize)> {
+    if code < 100 {
+        return None;
+    }
+    let mut doelen = o.divisions.iter().flat_map(|d| &d.stops).filter(|s| s.midi_action_code == code).map(|s| ("stop", s.id.clone(), 0))
+        .chain(o.couplers.iter().flatten().filter(|c| c.midi_action_code == code).map(|c| ("koppel", c.id.clone(), 0)))
+        .chain(o.schakelaars.iter().flat_map(|s| &s.pistons).filter(|p| p.midi_action_code == code).map(|p| ("piston", String::new(), p.index)));
+    let doel = doelen.next()?;
+    doelen.next().is_none().then_some(doel)
+}
+
+/// Een MIDI-actie die binnenkomt terwijl de setzerbalk niet zichtbaar is. Registers, koppels en pistons worden
+/// uitgevoerd, net als door de balk; andere acties (presets, SET, tremulanten) vervallen.
+pub fn midi_actie_zonder_setzer(state: &AppState, code: u32) -> Result<(), String> {
+    let doel = state.loaded_organ_info.read().as_ref().and_then(|o| midi_actie_doel(o, code));
+    match doel {
+        Some(("stop", id, _)) => toggle_stop_inner(state, &id, true).map(|_| ()),
+        Some(("koppel", id, _)) => toggle_coupler_inner(state, &id).map(|_| ()),
+        Some((_, _, index)) => piston_druk_inner(state, index, true).map(|_| ()),
+        None => {
+            info!("MIDI-actie {} vervalt: hoort bij de setzerbalk en die is niet zichtbaar", code);
+            Ok(())
+        }
+    }
+}
+
 #[tauri::command]
 pub fn piston_druk(state: State<AppState>, index: usize, ingedrukt: bool) -> Result<bool, String> {
     piston_druk_inner(&state, index, ingedrukt)

@@ -526,6 +526,26 @@ fn main() {
                 });
             }
 
+            // MIDI-acties zonder setzerbalk: staat het Orgel-tabblad niet open (instelwizard, ander tabblad), dan
+            // leest niemand de wachtrij. Registers, koppels en pistons voert de backend dan zelf uit; presets en SET
+            // horen bij de setzerbalk en vervallen zoals voorheen. Ruime grens: een geminimaliseerd venster pollt maar
+            // eens per seconde, en mag zijn acties dan niet kwijtraken.
+            {
+                let st = state.clone();
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                    let zichtbaar = st.preset_poll_seen.read().is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(1500));
+                    if zichtbaar {
+                        continue;
+                    }
+                    while let Some(code) = st.poll_preset_trigger() {
+                        if let Err(e) = commands::midi_actie_zonder_setzer(&st, code) {
+                            tracing::warn!("MIDI-actie {} zonder setzerbalk: {}", code, e);
+                        }
+                    }
+                });
+            }
+
             app.manage(state);
             for (config, data_directory) in &test_windows {
                 tauri::WebviewWindowBuilder::from_config(app, config)?
