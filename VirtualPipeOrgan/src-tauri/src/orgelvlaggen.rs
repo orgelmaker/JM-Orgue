@@ -115,6 +115,8 @@ orgelvlaggen! {
     windwerk_van_set: nieuw = true, log = "windwerk van de set";
     /// De tremulant volgt de opgenomen golfvorm van de set (C5, stap 2): vorm en snelheid per divisie, diepte per pijp.
     tremulant_golf_van_set: nieuw = true, log = "tremulant-golfvorm van de set";
+    /// Een stereo impulsrespons voor de galm: links met links, rechts met rechts, in plaats van één galm op de som.
+    galm_stereo: nieuw = true, log = "galm in stereo";
 }
 
 impl OrgelVlaggen {
@@ -216,7 +218,7 @@ mod tests {
     #[test]
     fn een_forcering_van_buiten_wint_van_alles() {
         let s = instellingen(Some(true), Some(true), Some(true));
-        let f = OrgelVlaggen { niveaus_van_set: false, overgangen_van_set: true, koppels_volgen_set: false, staart_afkap: true, zwelkast_van_set: true, koppels_klavier: false, windwerk_van_set: true, tremulant_golf_van_set: false };
+        let f = OrgelVlaggen { niveaus_van_set: false, overgangen_van_set: true, koppels_volgen_set: false, staart_afkap: true, zwelkast_van_set: true, koppels_klavier: false, windwerk_van_set: true, tremulant_golf_van_set: false, galm_stereo: true };
         assert_eq!(OrgelVlaggen::bepaal(Some(&s), Some(f)), f);
         assert_eq!(OrgelVlaggen::bepaal(None, Some(f)), f);
     }
@@ -236,32 +238,32 @@ mod tests {
     #[test]
     fn geforceerde_vlaggen_worden_nooit_bewaard() {
         let huidig = OrgelVlaggen::NIEUW;
-        // De acht vlaggen zoals ze in de instellingen terechtkomen, in de volgorde van de lijst.
-        fn te_bewaren(geforceerd: bool, huidig: OrgelVlaggen, opgeslagen: Option<&OrganSettings>) -> [Option<bool>; 8] {
+        // De negen vlaggen zoals ze in de instellingen terechtkomen, in de volgorde van de lijst.
+        fn te_bewaren(geforceerd: bool, huidig: OrgelVlaggen, opgeslagen: Option<&OrganSettings>) -> [Option<bool>; 9] {
             // Begin met onzin in het doel: bewaar_in moet elke vlag zelf zetten.
             let mut doel = OrganSettings::default();
             OrgelVlaggen::OUD.schrijf_in(&mut doel);
             OrgelVlaggen::bewaar_in(&mut doel, geforceerd, huidig, opgeslagen);
-            [doel.niveaus_van_set, doel.overgangen_van_set, doel.koppels_volgen_set, doel.staart_afkap, doel.zwelkast_van_set, doel.koppels_klavier, doel.windwerk_van_set, doel.tremulant_golf_van_set]
+            [doel.niveaus_van_set, doel.overgangen_van_set, doel.koppels_volgen_set, doel.staart_afkap, doel.zwelkast_van_set, doel.koppels_klavier, doel.windwerk_van_set, doel.tremulant_golf_van_set, doel.galm_stereo]
         }
         // Normaal: de huidige stand, expliciet.
-        assert_eq!(te_bewaren(false, huidig, None), [Some(true), Some(true), Some(true), Some(true), Some(false), Some(true), Some(true), Some(true)]);
+        assert_eq!(te_bewaren(false, huidig, None), [Some(true), Some(true), Some(true), Some(true), Some(false), Some(true), Some(true), Some(true), Some(true)]);
         // Geforceerd, orgel zonder opgeslagen instellingen: niets vastleggen.
-        assert_eq!(te_bewaren(true, huidig, None), [None; 8]);
+        assert_eq!(te_bewaren(true, huidig, None), [None; 9]);
         // Geforceerd, met opgeslagen instellingen: die blijven zoals ze waren.
         let s = instellingen4(Some(false), None, Some(false), Some(false));
-        assert_eq!(te_bewaren(true, huidig, Some(&s)), [Some(false), None, Some(false), Some(false), None, None, None, None]);
+        assert_eq!(te_bewaren(true, huidig, Some(&s)), [Some(false), None, Some(false), Some(false), None, None, None, None, None]);
         // Zonder forcering wint de huidige stand over wat er stond (de gebruiker koos).
-        assert_eq!(te_bewaren(false, huidig, Some(&s)), [Some(true), Some(true), Some(true), Some(true), Some(false), Some(true), Some(true), Some(true)]);
+        assert_eq!(te_bewaren(false, huidig, Some(&s)), [Some(true), Some(true), Some(true), Some(true), Some(false), Some(true), Some(true), Some(true), Some(true)]);
     }
 
     /// De lijst is de enige bron: namen, standaarden en het zetten op naam horen bij elkaar.
     #[test]
     fn de_lijst_is_de_enige_bron() {
-        assert_eq!(OrgelVlaggen::NAMEN.len(), 8);
+        assert_eq!(OrgelVlaggen::NAMEN.len(), 9);
         // De namen zijn de veldnamen in het instellingenbestand; die mogen niet verschuiven.
         assert_eq!(OrgelVlaggen::NAMEN, ["niveaus_van_set", "overgangen_van_set", "koppels_volgen_set", "staart_afkap",
-            "zwelkast_van_set", "koppels_klavier", "windwerk_van_set", "tremulant_golf_van_set"]);
+            "zwelkast_van_set", "koppels_klavier", "windwerk_van_set", "tremulant_golf_van_set", "galm_stereo"]);
         let json_oud = serde_json::to_value(OrgelVlaggen::OUD).unwrap();
         for naam in OrgelVlaggen::NAMEN {
             // Elke naam is op naam te zetten en staat onder die naam in de JSON voor de interface.
@@ -277,7 +279,7 @@ mod tests {
         assert_eq!(OrgelVlaggen::uit(|_| true).met("zwelkast_van_set", false).unwrap(), OrgelVlaggen::NIEUW);
         assert_eq!(OrgelVlaggen::uit(|_| false), OrgelVlaggen::OUD);
         assert_eq!(OrgelVlaggen::NIEUW.logregel(),
-            "niveaus aan, overgangen aan, koppels volgen de set aan, stille staart afkappen aan, zwelkast van de set uit, klavierkoppels van de set aan, windwerk van de set aan, tremulant-golfvorm van de set aan");
+            "niveaus aan, overgangen aan, koppels volgen de set aan, stille staart afkappen aan, zwelkast van de set uit, klavierkoppels van de set aan, windwerk van de set aan, tremulant-golfvorm van de set aan, galm in stereo aan");
     }
 
     #[test]
@@ -356,6 +358,12 @@ mod tests {
         let aan = OrganSettings { tremulant_golf_van_set: Some(true), ..instellingen4(None, None, None, None) };
         assert!(OrgelVlaggen::bepaal(Some(&aan), None).tremulant_golf_van_set);
         assert!(OrgelVlaggen::OUD.met("tremulant_golf_van_set", true).unwrap().tremulant_golf_van_set);
+    }
+
+    #[test]
+    fn galm_stereo_bestaand_uit_nieuw_aan() {
+        assert!(!OrgelVlaggen::bepaal(Some(&instellingen4(Some(true), Some(true), Some(true), Some(true))), None).galm_stereo);
+        assert!(OrgelVlaggen::bepaal(None, None).galm_stereo);
     }
 
     #[test]

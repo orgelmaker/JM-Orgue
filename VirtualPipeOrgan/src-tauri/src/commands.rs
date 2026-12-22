@@ -590,7 +590,7 @@ pub fn get_zwelkast_voorstel(state: State<AppState>) -> Vec<crate::zwelkast_set:
 }
 
 /// Zet één vlag (`niveaus_van_set`, `overgangen_van_set`, `koppels_volgen_set`,
-/// `staart_afkap`, `zwelkast_van_set`, `koppels_klavier`, `windwerk_van_set` of `tremulant_golf_van_set`)
+/// `staart_afkap`, `zwelkast_van_set`, `koppels_klavier`, `windwerk_van_set`, `tremulant_golf_van_set` of `galm_stereo`)
 /// voor het geladen orgel. De importers lezen ze bij het laden, dus de wijziging
 /// werkt na een herlaad. Wordt meteen in de opgeslagen instellingen van het orgel
 /// gezet als die al bestaan; een orgel zonder opgeslagen instellingen bewaart ze
@@ -5703,7 +5703,8 @@ pub fn apply_dsp_after_backend_reload(state: &AppState) {
                 if path.exists() {
                     let target_rate = state.audio_player.read().as_ref()
                         .map(|p| *p.sample_rate.read()).filter(|&x| x > 0).unwrap_or(44100);
-                    match vpo_audio::ConvolutionReverb::from_wav(&path, vpo_audio::ConvolutionReverb::aanbevolen_partitie(), target_rate) {
+                    let stereo = state.orgel_vlaggen.read().galm_stereo;
+                    match vpo_audio::ConvolutionReverb::galm_uit_wav(&path, vpo_audio::ConvolutionReverb::aanbevolen_partitie(), target_rate, stereo) {
                         Ok(rev) => {
                             state.send_audio_command(AudioCommand::LoadImpulseResponse(Box::new(rev)));
                             info!("Set-galm: impulsrespons geladen van {:?} ({} Hz)", path, target_rate);
@@ -9287,7 +9288,8 @@ pub fn load_impulse_response(state: State<AppState>, path: String) -> Result<(),
         .map(|p| *p.sample_rate.read())
         .filter(|&r| r > 0)
         .unwrap_or(44100);
-    let rev = vpo_audio::ConvolutionReverb::from_wav(&ir_path, vpo_audio::ConvolutionReverb::aanbevolen_partitie(), target_rate)
+    let stereo = state.orgel_vlaggen.read().galm_stereo;
+    let rev = vpo_audio::ConvolutionReverb::galm_uit_wav(&ir_path, vpo_audio::ConvolutionReverb::aanbevolen_partitie(), target_rate, stereo)
         .map_err(|e| format!("IR laden mislukt: {}", e))?;
     state.send_audio_command(AudioCommand::LoadImpulseResponse(Box::new(rev)));
     info!("Loaded impulse response: {} ({} Hz)", path, target_rate);
@@ -12259,6 +12261,7 @@ pub fn do_save_organ_settings(state: &AppState, presets: HashMap<String, PresetD
         koppels_klavier: None,
         windwerk_van_set: None,
         tremulant_golf_van_set: None,
+        galm_stereo: None,
         niet_geladen_registers: state.niet_geladen_registers.read().clone(),
         listening_position: Some(*state.listening_position.read()),
         background_gain: Some(*state.background_gain.read()),

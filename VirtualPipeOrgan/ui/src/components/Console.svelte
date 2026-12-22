@@ -8019,6 +8019,10 @@
                 <input type="checkbox" checked={orgelVlaggen.tremulant_golf_van_set} on:change={(e) => zetOrgelVlag('tremulant_golf_van_set', e.target.checked)} />
                 <span class="swell-toggle-label">{$t('settings.tremulant_golf_van_set')}</span>
               </label>
+              <label class="swell-toggle" style="margin-bottom:0.4rem;" title={$t('settings.galm_stereo_hint')}>
+                <input type="checkbox" checked={orgelVlaggen.galm_stereo} on:change={async (e) => { await zetOrgelVlag('galm_stereo', e.target.checked); await applyReverbToBackend(); }} />
+                <span class="swell-toggle-label">{$t('settings.galm_stereo')}</span>
+              </label>
               <label class="swell-toggle" style="margin-bottom:0.4rem;" title={$t('settings.staart_afkap_hint')}>
                 <input type="checkbox" checked={orgelVlaggen.staart_afkap} on:change={(e) => zetOrgelVlag('staart_afkap', e.target.checked)} />
                 <span class="swell-toggle-label">{$t('settings.staart_afkap')}</span>

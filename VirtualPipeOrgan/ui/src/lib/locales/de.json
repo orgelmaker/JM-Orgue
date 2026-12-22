@@ -313,6 +313,8 @@
     "windwerk_van_set_hint": "Ein: Bei einem Hauptwerk-Set, das sein Windsystem beschreibt, folgt das Windmodell dem Set: jeder Balg ist eine Windgruppe, der Luftverbrauch pro Pfeife kommt aus dem Set, und die Mittelstellung von Balggröße und maximalem Abfall ist der Wert dieses Balgs (die Regler skalieren ihn). Aus: das übliche Windmodell, wie bisher. Wirkt nach dem Neuladen.",
     "tremulant_golf_van_set": "Tremulant folgt der Wellenform des Sets",
     "tremulant_golf_van_set_hint": "Ein: Bei einem Hauptwerk-Set mit aufgenommenen Tremulant-Wellenformen folgt der Tremulant dieser Wellenform: Form der Modulation und Geschwindigkeit aus dem Set, und pro Pfeife die Tiefe, die das Set angibt. Geschwindigkeit und Tiefe der Tremulant-Regler gelten dann nicht. Aus: die übliche Sinusform, wie bisher. Wirkt nach dem erneuten Laden.",
+    "galm_stereo": "Hall in Stereo",
+    "galm_stereo_hint": "Ein: Eine Impulsantwort mit zwei Kanälen ergibt einen eigenen Hall für links und rechts, sodass der Raum breit klingt. Aus: ein Hall auf der Summe beider Kanäle, wie bisher. Eine Mono-Impulsantwort klingt immer gleich.",
     "staart_afkap": "Stille Ausklänge abschneiden",
     "staart_afkap_hint": "An: das stille Ende einer Release-Aufnahme (leiser als die Schwelle unten, standardmäßig −90 dB) wird weggelassen. Das gibt Stimmen und Speicher frei und ist bei der Standardeinstellung nicht zu hören. Aus: die Aufnahme spielt bis zum Ende. Wirkt nach dem erneuten Laden der Orgel.",
     "staart_drempel": "Schwelle (dB)",

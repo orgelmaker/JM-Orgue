@@ -313,6 +313,8 @@
     "windwerk_van_set_hint": "Attivo: per un set Hauptwerk che descrive il suo sistema del vento, il modello del vento segue il set: ogni mantice è un gruppo di vento, il consumo d'aria per canna viene dal set, e la posizione centrale di dimensione del mantice e calo massimo è il valore di quel mantice (i controlli lo scalano). Disattivo: il modello del vento consueto, come prima. Ha effetto dopo il ricaricamento.",
     "tremulant_golf_van_set": "Il tremolo segue la forma d'onda del set",
     "tremulant_golf_van_set_hint": "Attivo: per un set Hauptwerk con forme d'onda del tremolo registrate, il tremolo segue quella forma d'onda: la forma della modulazione e la velocità del set, e per ogni canna la profondità indicata dal set. Velocità e profondità impostate per il tremolo non valgono allora. Disattivo: la sinusoide consueta, come prima. Ha effetto dopo il ricaricamento.",
+    "galm_stereo": "Riverbero stereo",
+    "galm_stereo_hint": "Attivo: una risposta all'impulso a due canali dà un riverbero proprio a sinistra e a destra, così l'ambiente suona ampio. Disattivo: un solo riverbero sulla somma dei due canali, come prima. Una risposta all'impulso mono suona sempre allo stesso modo.",
     "staart_afkap": "Taglia le code silenziose",
     "staart_afkap_hint": "Attivo: la parte finale silenziosa di una registrazione di rilascio (più debole della soglia qui sotto, di default −90 dB) viene omessa. Libera voci e memoria ed è inudibile con l'impostazione predefinita. Disattivo: la registrazione suona fino alla fine. Ha effetto dopo aver ricaricato l'organo.",
     "staart_drempel": "Soglia (dB)",

@@ -313,6 +313,8 @@
     "windwerk_van_set_hint": "On: for a Hauptwerk set that describes its wind system, the wind model follows the set: each bellows is a wind group, the air consumption per pipe comes from the set, and the middle position of bellows size and maximum drop is that bellows' value (the controls scale it). Off: the usual wind model, as before. Takes effect after reloading.",
     "tremulant_golf_van_set": "Tremulant follows the set's waveform",
     "tremulant_golf_van_set_hint": "On: for a Hauptwerk set with recorded tremulant waveforms, the tremulant follows that waveform: the shape of the modulation and the speed from the set, and per pipe the depth the set specifies. The tremulant's speed and depth controls do not apply then. Off: the usual sine, as before. Takes effect after reloading.",
+    "galm_stereo": "Stereo reverb",
+    "galm_stereo_hint": "On: an impulse response with two channels gives its own reverb for left and right, so the room sounds wide. Off: one reverb on the sum of both channels, as before. A mono impulse response always sounds the same.",
     "staart_afkap": "Cut off silent tails",
     "staart_afkap_hint": "On: the silent end of a release recording (quieter than the threshold below, −90 dB by default) is left out. This frees voices and memory and is inaudible at the default. Off: the recording plays to its end. Takes effect after reloading the organ.",
     "staart_drempel": "Threshold (dB)",

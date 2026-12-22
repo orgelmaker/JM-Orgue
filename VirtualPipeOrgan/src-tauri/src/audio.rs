@@ -15,7 +15,7 @@ use crossbeam_channel::{Sender, Receiver, bounded};
 use tracing::{info, error, warn};
 
 use vpo_sampler::{SampleRef, SampleData, load_audio, resample, PreloadBuffer};
-use vpo_audio::{ConvolutionReverb, OnePoleFilter, WindModel, WindLade, WindInstelling, StopWindProfiel, PijpWind,
+use vpo_audio::{GalmIr, OnePoleFilter, WindModel, WindLade, WindInstelling, StopWindProfiel, PijpWind,
     pijp_constanten, LADE_BOVENGRENS, Tremulant, FdnReverb, ChannelEq, EqBandSpec, MasterLimiter};
 use crate::windwerk_set::{ProjectWindRuntime, MAX_PROJECT_WIND_NODES, MAX_PROJECT_WIND_CONTROLS, MAX_PROJECT_WIND_LINKS};
 
@@ -1580,7 +1580,7 @@ pub enum AudioCommand {
     /// Vooraf gebouwde convolutiegalm inpluggen. Het decoderen + FFT-partitioneren
     /// gebeurt op de command-thread (commands.rs) — voorheen draaide disk-I/O en
     /// een volledige FFT-opbouw ín de realtime audio-callback (auditbevinding 12).
-    LoadImpulseResponse(Box<ConvolutionReverb>),
+    LoadImpulseResponse(Box<GalmIr>),
     /// Configure algorithmic FDN reverb (preset=None means custom params)
     SetAlgorithmicReverb { preset: Option<u8>, rt60: f32, pre_delay_ms: f32, damping: f32, room_size: f32, mix: f32 },
     /// Switch reverb type: true=algorithmic, false=convolution
@@ -4034,7 +4034,7 @@ fn run_audio_thread(
     // (true = odf_retune vervangt de ODF-PitchTuning per pijp).
     let temperament_ratios: Arc<RwLock<([f64; 12], bool)>> = Arc::new(RwLock::new(([1.0; 12], false)));
     // Convolution reverb (initialized when IR is loaded)
-    let reverb: Arc<RwLock<Option<ConvolutionReverb>>> = Arc::new(RwLock::new(None));
+    let reverb: Arc<RwLock<Option<GalmIr>>> = Arc::new(RwLock::new(None));
     let reverb_mix: Arc<RwLock<f32>> = Arc::new(RwLock::new(0.0));
     // Positiefactor op de galm (0.7.100): vermenigvuldigt zich met reverb_mix
     // in de callback. 1.0 = user-mix onveranderd. De luisterpositie-schuif
@@ -5417,7 +5417,7 @@ fn run_audio_thread(
                     AudioCommand::SetReverbMix(mix) => {
                         *reverb_mix_clone.write() = mix;
                         if let Some(ref mut rev) = *reverb_clone.write() {
-                            rev.mix = mix;
+                            rev.set_mix(mix);
                         }
                     }
                     AudioCommand::SetReverbPositionFactor(f) => {
@@ -5863,7 +5863,7 @@ fn run_audio_thread(
                     AudioCommand::LoadImpulseResponse(rev) => {
                         // Kant-en-klaar aangeleverd; hier alleen inpluggen.
                         let mut rev = *rev;
-                        rev.mix = *reverb_mix_clone.read();
+                        rev.set_mix(*reverb_mix_clone.read());
                         *reverb_clone.write() = Some(rev);
                     }
                     AudioCommand::SetAlgorithmicReverb { preset, rt60, pre_delay_ms, damping, room_size, mix } => {
@@ -6655,9 +6655,9 @@ fn run_audio_thread(
                                 wet_l = l * reverb_mix_now;
                                 wet_r = r * reverb_mix_now;
                             } else if let Some(ref mut rev) = *conv_lock {
-                                let w = rev.process_wet_sample((sum_l + sum_r) * 0.5) * reverb_mix_now;
-                                wet_l = w;
-                                wet_r = w;
+                                let (l, r) = rev.process_wet(sum_l, sum_r);
+                                wet_l = l * reverb_mix_now;
+                                wet_r = r * reverb_mix_now;
                             }
                         }
 

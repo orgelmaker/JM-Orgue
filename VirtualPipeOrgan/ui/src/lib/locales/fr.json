@@ -313,6 +313,8 @@
     "windwerk_van_set_hint": "Activé : pour un set Hauptwerk qui décrit son alimentation en vent, le modèle de vent suit le set : chaque soufflet est un groupe de vent, la consommation d'air par tuyau vient du set, et la position médiane de la taille du soufflet et de la baisse maximale est la valeur de ce soufflet (les réglages la mettent à l'échelle). Désactivé : le modèle de vent habituel, comme avant. Prend effet après rechargement.",
     "tremulant_golf_van_set": "Le trémolo suit la forme d'onde du set",
     "tremulant_golf_van_set_hint": "Activé : pour un set Hauptwerk avec des formes d'onde de trémolo enregistrées, le trémolo suit cette forme d'onde : la forme de la modulation et la vitesse du set, et pour chaque tuyau la profondeur indiquée par le set. La vitesse et la profondeur réglées pour le trémolo ne s'appliquent alors pas. Désactivé : la sinusoïde habituelle, comme avant. Prend effet après rechargement.",
+    "galm_stereo": "Réverbération stéréo",
+    "galm_stereo_hint": "Activé : une réponse impulsionnelle à deux canaux donne une réverbération propre à gauche et à droite, pour un espace plus large. Désactivé : une seule réverbération sur la somme des deux canaux, comme avant. Une réponse impulsionnelle mono sonne toujours de la même façon.",
     "staart_afkap": "Couper les queues silencieuses",
     "staart_afkap_hint": "Activé : la fin silencieuse d'un enregistrement de relâchement (plus faible que le seuil ci-dessous, −90 dB par défaut) est omise. Cela libère des voix et de la mémoire et reste inaudible avec le réglage par défaut. Désactivé : l'enregistrement joue jusqu'au bout. Prend effet après le rechargement de l'orgue.",
     "staart_drempel": "Seuil (dB)",

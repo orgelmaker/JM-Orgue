@@ -13,6 +13,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Opname
 - **Opnemen als WAV.** Naast de opnameknop wissel je tussen MP3 en WAV. WAV is 24-bit stereo zonder verlies, in de samplerate van de uitgang. De keuze wordt onthouden.
 
+### Klank
+- **Galm in stereo.** Een impulsrespons met twee kanalen geeft een eigen galm voor links en rechts; de ruimte klinkt daardoor breder. Per orgel in te stellen bij Gedrag van de set; voor een orgel met opgeslagen instellingen staat het uit. Een mono impulsrespons klinkt als voorheen.
+
 ## [1.1.6] - 2026-12-22
 
 ### Orgelbouwer

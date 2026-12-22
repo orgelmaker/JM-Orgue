@@ -289,6 +289,51 @@ impl ConvolutionReverb {
         self.noodbursts
     }
 
+    /// Een galm uit een WAV-bestand, met `stereo` een eigen galm per kanaal als het bestand precies twee kanalen heeft:
+    /// het linkerkanaal van de impuls voor links, het rechter voor rechts. Anders, en bij mono, precies als `from_wav`.
+    pub fn galm_uit_wav(path: &std::path::Path, partition_size: usize, target_sample_rate: u32, stereo: bool) -> Result<GalmIr, String> {
+        let kanalen = hound::WavReader::open(path).map(|r| r.spec().channels).unwrap_or(1);
+        if !stereo || kanalen != 2 {
+            return Ok(GalmIr { links: Self::from_wav(path, partition_size, target_sample_rate)?, rechts: None });
+        }
+        let [links, rechts] = Self::kanalen_uit_wav(path, target_sample_rate)?;
+        Ok(GalmIr { links: Self::new(&links, partition_size), rechts: Some(Self::new(&rechts, partition_size)) })
+    }
+
+    /// Beide kanalen van een stereobestand, elk naar de engine-samplerate omgerekend zoals in `from_wav`.
+    fn kanalen_uit_wav(path: &std::path::Path, target_sample_rate: u32) -> Result<[Vec<f32>; 2], String> {
+        let reader = hound::WavReader::open(path).map_err(|e| format!("Failed to open WAV file: {}", e))?;
+        let spec = reader.spec();
+        let samples: Vec<f32> = match spec.sample_format {
+            hound::SampleFormat::Float => reader.into_samples::<f32>().map(|s| s.unwrap_or(0.0)).collect(),
+            hound::SampleFormat::Int => {
+                let max_val = (1i64 << (spec.bits_per_sample - 1)) as f32;
+                reader.into_samples::<i32>().map(|s| s.unwrap_or(0) as f32 / max_val).collect()
+            }
+        };
+        let kanaal = |k: usize| -> Vec<f32> {
+            let ruw: Vec<f32> = samples.chunks_exact(2).map(|frame| frame[k]).collect();
+            if spec.sample_rate == target_sample_rate || spec.sample_rate == 0 {
+                return ruw;
+            }
+            let ratio = spec.sample_rate as f64 / target_sample_rate as f64;
+            let out_len = ((ruw.len() as f64) / ratio).max(1.0) as usize;
+            (0..out_len).map(|i| {
+                let src = i as f64 * ratio;
+                let i0 = src.floor() as usize;
+                let frac = (src - i0 as f64) as f32;
+                let a = ruw.get(i0).copied().unwrap_or(0.0);
+                let b = ruw.get(i0 + 1).copied().unwrap_or(a);
+                a + (b - a) * frac
+            }).collect()
+        };
+        let (links, rechts) = (kanaal(0), kanaal(1));
+        if links.is_empty() {
+            return Err("IR-bestand bevat geen samples".to_string());
+        }
+        Ok([links, rechts])
+    }
+
     /// Load impulse response from WAV file. `target_sample_rate` is de
     /// engine-samplerate: een IR op een andere rate wordt lineair geresampled —
     /// voorheen werd de rate volledig genegeerd en klonk de galm te snel/langzaam
@@ -516,6 +561,35 @@ impl ConvolutionReverb {
     }
 }
 
+/// De convolutiegalm van de engine: één galm op de som van links en rechts (mono impuls), of per kanaal een eigen galm
+/// (stereo impuls).
+#[derive(Debug, Clone)]
+pub struct GalmIr {
+    pub links: ConvolutionReverb,
+    pub rechts: Option<ConvolutionReverb>,
+}
+
+impl GalmIr {
+    pub fn set_mix(&mut self, mix: f32) {
+        self.links.mix = mix;
+        if let Some(r) = &mut self.rechts { r.mix = mix; }
+    }
+
+    pub fn reset(&mut self) {
+        self.links.reset();
+        if let Some(r) = &mut self.rechts { r.reset(); }
+    }
+
+    /// Alleen het natte signaal (L, R). Mono: dezelfde galm op beide kanalen, zoals altijd.
+    #[inline]
+    pub fn process_wet(&mut self, l: f32, r: f32) -> (f32, f32) {
+        match &mut self.rechts {
+            None => { let w = self.links.process_wet_sample((l + r) * 0.5); (w, w) }
+            Some(rechts) => (self.links.process_wet_sample(l), rechts.process_wet_sample(r)),
+        }
+    }
+}
+
 /// Stereo convolution reverb
 pub struct StereoConvolutionReverb {
     left: ConvolutionReverb,
@@ -560,6 +634,47 @@ impl StereoConvolutionReverb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn schrijf_wav(pad: &std::path::Path, kanalen: u16, rate: u32, monsters: &[f32]) {
+        let spec = hound::WavSpec { channels: kanalen, sample_rate: rate, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
+        let mut w = hound::WavWriter::create(pad, spec).unwrap();
+        for &m in monsters { w.write_sample(m).unwrap(); }
+        w.finalize().unwrap();
+    }
+
+    #[test]
+    fn stereo_impuls_geeft_een_eigen_galm_per_kanaal_en_mono_blijft_gelijk() {
+        let map = std::env::temp_dir().join(format!("jm_galm_{}", std::process::id()));
+        std::fs::create_dir_all(&map).unwrap();
+        let (l, r) = (ruis(1, 3000, 0.5), ruis(2, 3000, 0.5));
+        let stereo: Vec<f32> = l.iter().zip(&r).flat_map(|(a, b)| [*a, *b]).collect();
+        let pad = map.join("stereo.wav");
+        schrijf_wav(&pad, 2, 48_000, &stereo);
+        let invoer = (ruis(3, 4000, 0.3), ruis(4, 4000, 0.3));
+        let draai = |g: &mut GalmIr| (0..4000).map(|i| g.process_wet(invoer.0[i], invoer.1[i])).collect::<Vec<_>>();
+        // Uit: de som, zoals voorheen, op beide kanalen.
+        let mut oud = ConvolutionReverb::from_wav(&pad, 256, 48_000).unwrap();
+        let mut uit = ConvolutionReverb::galm_uit_wav(&pad, 256, 48_000, false).unwrap();
+        assert!(uit.rechts.is_none());
+        for (i, (a, b)) in draai(&mut uit).into_iter().enumerate() {
+            let w = oud.process_wet_sample((invoer.0[i] + invoer.1[i]) * 0.5);
+            assert_eq!((a.to_bits(), b.to_bits()), (w.to_bits(), w.to_bits()));
+        }
+        // Aan: links met links, rechts met rechts.
+        let mut aan = ConvolutionReverb::galm_uit_wav(&pad, 256, 48_000, true).unwrap();
+        let uitvoer = draai(&mut aan);
+        let lat = aan.links.latency_samples();
+        let ref_l = naieve_convolutie(&invoer.0, &l);
+        let ref_r = naieve_convolutie(&invoer.1, &r);
+        for n in 0..4000 - lat {
+            assert!((f64::from(uitvoer[n + lat].0) - ref_l[n]).abs() < 1e-3 && (f64::from(uitvoer[n + lat].1) - ref_r[n]).abs() < 1e-3, "sample {n}");
+        }
+        // Een mono impuls blijft mono, ook met de vlag aan.
+        let mono = map.join("mono.wav");
+        schrijf_wav(&mono, 1, 48_000, &l);
+        assert!(ConvolutionReverb::galm_uit_wav(&mono, 256, 48_000, true).unwrap().rechts.is_none());
+        let _ = std::fs::remove_dir_all(&map);
+    }
 
     /// Eenvoudige pseudo-willekeurige generator (geen extra crate nodig),
     /// uniform in [-1, 1).

@@ -544,6 +544,9 @@ pub struct OrganSettings {
     /// De tremulant volgt de opgenomen golfvorm van de set (C5, stap 2), zelfde regel (bestaand uit, nieuw aan).
     #[serde(default)]
     pub tremulant_golf_van_set: Option<bool>,
+    /// Een stereo impulsrespons geeft een galm per kanaal in plaats van één op de som, zelfde regel.
+    #[serde(default)]
+    pub galm_stereo: Option<bool>,
     /// Registers die bij het laden van dit orgel worden overgeslagen (F2), als `"{manuaal}_{register}"`.
     /// Leeg = alles laden. Bestaande orgels hebben dit veld niet en laden dus alles.
     #[serde(default)]
