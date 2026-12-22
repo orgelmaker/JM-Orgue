@@ -328,15 +328,29 @@ def main():
         unsupported_project['sources'][0].update(path=str(unsupported), fingerprint=unsupported_catalog['fingerprint'])
         unsupported_path = work / 'Niet ondersteunde klepautomatisering.jmorgan'
         before_unsupported = child.api('/organ')
-        rejected_save = child.api('/project/save', {'path': str(unsupported_path), 'project': unsupported_project}, expected=400)
-        assert is_unknown_linkage_error(rejected_save), rejected_save
-        assert not unsupported_path.exists()
-        write_fixture(unsupported_path, json.dumps(unsupported_project, indent=2).encode())
-        rejected_load = child.api('/load_organ', {'path': str(unsupported_path)}, expected=500)
-        assert is_unknown_linkage_error(rejected_load), rejected_load
+        # Since 0.9.67 a source with an unusable wind network no longer rejects
+        # the project: only that source falls back to the ordinary wind model.
+        child.api('/project/save', {'path': str(unsupported_path), 'project': unsupported_project})
+        assert unsupported_path.is_file()
         assert child.api('/organ') == before_unsupported
         assert child.api('/project/wind/controls') == default_targets
-        check('unknown control automation is rejected before saving or loading, with the previous organ and controls retained')
+        child.api('/load_organ', {'path': str(unsupported_path)})
+        quiet()
+        def stop_ids(organ):
+            return [stop['id'] for division in organ['divisions'] for stop in division['stops']]
+
+        assert stop_ids(child.api('/organ')) == stop_ids(before_unsupported) != []
+        fallback = wait_for(lambda value: value['nodes'] and value['controls'], 'unsupported-automation-fallback')
+        assert {item['source_id'] for item in fallback['nodes']} == {SOURCE_IDS[1]}, fallback['nodes']
+        assert all(item['id'].startswith(SOURCE_IDS[1]) for item in fallback['controls']), fallback['controls']
+        report = child.api('/import/report')
+        assert is_unknown_linkage_error(report) and 'gewone windmodel' in str(report), report
+        child.api('/load_organ', {'path': str(project_path)})
+        quiet()
+        wait_for(lambda value: value['controls'] == initial['controls'] and value['nodes'] == initial['nodes'],
+                 'original-project-restored')
+        assert child.api('/project/wind/controls') == default_targets
+        check('unknown control automation falls back to the ordinary wind model with a reported reason, while source B keeps its network')
 
         child.api('/stops/set', {'ids': ['project_101', 'project_202']})
         child.api('/notes/69/on?velocity=100', {})

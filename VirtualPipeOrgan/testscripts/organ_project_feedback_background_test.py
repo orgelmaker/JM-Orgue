@@ -388,15 +388,32 @@ def main():
             assert json.loads(library_path.read_text(encoding='utf-8-sig'))['settings'] == before_bad_settings_map
             assert digest(project_path) == before_bad_project_hash
 
-        rejected_save = child.api('/project/save', {'path': str(project_path), 'project': bad_project}, expected=400)
-        assert is_missing_compartment_error(rejected_save), rejected_save
-        assert_previous_project_retained()
+        # Since 0.9.67 a source with an unusable wind network no longer rejects
+        # the project: only that source falls back to the ordinary wind model.
+        bad_project['id'] = str(uuid.uuid5(uuid.NAMESPACE_URL, PURPOSE + '/missing-compartments'))
         bad_project_path = work / 'Ontbrekende windcompartimenten.jmorgan'
-        write_fixture(bad_project_path, json.dumps(bad_project, indent=2).encode())
-        rejected_load = child.api('/load_organ', {'path': str(bad_project_path)}, expected=500)
-        assert is_missing_compartment_error(rejected_load), rejected_load
+        child.api('/project/save', {'path': str(bad_project_path), 'project': bad_project})
+        assert bad_project_path.is_file()
         assert_previous_project_retained()
-        check('wind links and valves without compartment definitions reject save and load before changing the current project, organ or settings')
+        child.api('/load_organ', {'path': str(bad_project_path)})
+        quiet()
+        def stop_ids(organ):
+            return [stop['id'] for division in organ['divisions'] for stop in division['stops']]
+
+        assert stop_ids(child.api('/organ')) == stop_ids(before_bad_organ) != []
+        fallback = wait_for(lambda snapshot: snapshot['nodes'] and snapshot['controls'], 'missing-compartments-fallback')
+        assert {item['source_id'] for item in fallback['nodes']} == {SOURCE_IDS[1]}, fallback['nodes']
+        assert all(item['id'].startswith(SOURCE_IDS[1]) for item in fallback['controls']), fallback['controls']
+        report = child.api('/import/report')
+        assert is_missing_compartment_error(report) and 'gewone windmodel' in str(report), report
+        child.api('/load_organ', {'path': str(project_path)})
+        quiet()
+        wait_for(lambda snapshot: snapshot['links'] == initial['links'] and snapshot['nodes'] == initial['nodes']
+                 and snapshot['control_tick_count'] > 0, 'original-project-restored')
+        assert child.api('/project/wind/controls')['controls'] == before_bad_metadata
+        assert independent_targets() == before_bad_targets
+        assert digest(project_path) == before_bad_project_hash
+        check('a source without its wind compartments falls back to the ordinary wind model with a reported reason, while source B keeps its network')
 
         child.api('/stops/set', {'ids': ['project_101']})
         child.api('/notes/69/on?velocity=100', {})
