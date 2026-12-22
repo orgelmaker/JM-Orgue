@@ -10,6 +10,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 - **Meteen op druk.** Een orgel met eigen windwerk begint met draaiende ventilator en gevulde balgen. Bij sommige sets klonk een toon de eerste seconden na het laden te zacht.
 - **Paden in een project.** Paden in een opgeslagen project gebruiken overal hetzelfde scheidingsteken. Een project teruglezen gaf eerder een ander pad dan er was opgeslagen.
 
+### Opname
+- **Opnemen als WAV.** Naast de opnameknop wissel je tussen MP3 en WAV. WAV is 24-bit stereo zonder verlies, in de samplerate van de uitgang. De keuze wordt onthouden.
+
 ## [1.1.6] - 2026-12-22
 
 ### Orgelbouwer

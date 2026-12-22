@@ -1,4 +1,4 @@
-//! MP3-recorder voor de live audio-output.
+//! Recorder voor de live audio-output: MP3, of WAV zonder verlies als het bestand op `.wav` eindigt.
 //!
 //! Architectuur:
 //!  - De UI roept `start_recording(path)` aan → er wordt een background-thread
@@ -9,7 +9,7 @@
 //!  - `stop_recording()` zet de "stop"-vlag; de thread leegt het channel,
 //!    flusht de encoder en sluit het bestand.
 //!
-//! Bestandsformaat: 320 kbps stereo MP3 in de native sample rate van de output.
+//! Bestandsformaat: 320 kbps stereo MP3 of 24-bit stereo WAV, in de native sample rate van de output.
 
 use parking_lot::RwLock;
 use std::path::PathBuf;
@@ -143,7 +143,13 @@ impl Recorder {
 
         // Background encoder-thread; fouten landen in self.last_error (zichtbaar via status()).
         let handle = thread::spawn(move || {
-            if let Err(e) = encoder_loop(&path, sample_rate, rx, leeg_tx, stop_flag, frames_written) {
+            let wav = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav"));
+            let uitkomst = if wav {
+                wav_loop(&path, sample_rate, rx, leeg_tx, stop_flag, frames_written)
+            } else {
+                encoder_loop(&path, sample_rate, rx, leeg_tx, stop_flag, frames_written)
+            };
+            if let Err(e) = uitkomst {
                 error!("Recorder thread failed: {}", e);
                 *err_for_thread.write() = Some(e);
             }
@@ -197,6 +203,55 @@ impl Drop for Recorder {
             let _ = self.stop();
         }
     }
+}
+
+/// Meeste monsters in één WAV: het formaat telt bytes in 32 bits, met wat ruimte voor de kop.
+const WAV_MAX_MONSTERS: u32 = (u32::MAX - 4096) / 3;
+
+/// f32 [-1,1] → 24-bit, afgerond; harder dan vol wordt begrensd.
+fn naar_24_bit(monster: f32) -> i32 {
+    (f64::from(monster) * 8_388_608.0).round().clamp(-8_388_608.0, 8_388_607.0) as i32
+}
+
+fn wav_loop(
+    path: &std::path::Path,
+    sample_rate: u32,
+    rx: Receiver<Vec<f32>>,
+    leeg_tx: Sender<Vec<f32>>,
+    stop_flag: Arc<AtomicBool>,
+    frames_written: Arc<AtomicU64>,
+) -> Result<(), String> {
+    let spec = hound::WavSpec { channels: 2, sample_rate, bits_per_sample: 24, sample_format: hound::SampleFormat::Int };
+    let mut wav = hound::WavWriter::create(path, spec).map_err(|e| format!("Bestand openen: {e}"))?;
+    let mut vol = false;
+    let mut laatste_kop = Instant::now();
+    loop {
+        match rx.try_recv() {
+            Ok(chunk) => {
+                if wav.len() > WAV_MAX_MONSTERS - chunk.len() as u32 {
+                    vol = true;
+                    break;
+                }
+                for &monster in &chunk {
+                    wav.write_sample(naar_24_bit(monster)).map_err(|e| format!("Schrijven: {e}"))?;
+                }
+                frames_written.fetch_add(chunk.len() as u64 / 2, Ordering::Relaxed);
+                let _ = leeg_tx.try_send(chunk);
+            }
+            Err(TryRecvError::Empty) => {
+                if stop_flag.load(Ordering::Relaxed) { break; }
+                // De kop regelmatig bijwerken: na een stroomstoring is de opname tot dan toe gewoon af te spelen.
+                if laatste_kop.elapsed().as_secs() >= 10 {
+                    wav.flush().map_err(|e| format!("Schrijven: {e}"))?;
+                    laatste_kop = Instant::now();
+                }
+                thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Err(TryRecvError::Disconnected) => break,
+        }
+    }
+    wav.finalize().map_err(|e| format!("Bestand sluiten: {e}"))?;
+    if vol { Err("De opname heeft de maximale lengte van een WAV-bestand (4 GB) bereikt en is daar gestopt".into()) } else { Ok(()) }
 }
 
 fn encoder_loop(
@@ -273,6 +328,30 @@ fn encoder_loop(
 #[cfg(test)]
 mod tests {
     use mp3lame_encoder::{Builder, FlushNoGap, InterleavedPcm, Quality, Bitrate};
+
+    #[test]
+    fn wav_opname_is_24_bit_stereo_zonder_verlies() {
+        let pad = std::env::temp_dir().join(format!("jm_orgue_rec_test_{}.wav", std::process::id()));
+        let opname = super::Recorder::new();
+        opname.start(pad.clone(), 44_100).unwrap();
+        // Elk blok stereo; links een oplopende trap in stappen van één 24-bits niveau, rechts het tegendeel.
+        let stap = 1.0 / 8_388_608.0f32;
+        for blok in 0..50i32 {
+            let monsters: Vec<f32> = (0..256i32).flat_map(|i| { let n = (blok * 256 + i) as f32 * stap; [n, -n] }).collect();
+            opname.push_stereo(&monsters);
+        }
+        opname.push_stereo(&[1.5, -1.5]);
+        opname.stop().unwrap();
+        assert_eq!((opname.status().frames_dropped, opname.status().error), (0, None));
+        let mut wav = hound::WavReader::open(&pad).unwrap();
+        let spec = wav.spec();
+        assert_eq!((spec.channels, spec.sample_rate, spec.bits_per_sample), (2, 44_100, 24));
+        let gelezen: Vec<i32> = wav.samples::<i32>().map(Result::unwrap).collect();
+        drop(wav);
+        let _ = std::fs::remove_file(&pad);
+        let verwacht: Vec<i32> = (0..12_800).flat_map(|n| [n, -n]).chain([8_388_607, -8_388_608]).collect();
+        assert_eq!(gelezen, verwacht);
+    }
 
     // Encodeert genormaliseerde f32 stereo via hetzelfde i16-pad als de recorder.
     fn encode_stereo(samples_f32: &[f32], sr: u32) -> Vec<u8> {

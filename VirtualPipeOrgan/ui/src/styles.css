@@ -3773,3 +3773,4 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .panel-toolbar.eigen-console .panel-div-btn:not(.scherm-knop), .panel-toolbar.eigen-console .panel-div-reset, .panel-toolbar.eigen-console .indeling-wrap { display: none; }
 .console-surface .console-auxiliary { justify-content: center; }
 .console-surface .console-auxiliary-group { background: rgba(0, 0, 0, 0.24); color: var(--console-label); }
+.opname-formaat { padding-left: 0.35rem; padding-right: 0.35rem; margin-left: -0.2rem; }

@@ -757,6 +757,12 @@
 
   // MP3-recorder status (poll vanuit backend).
   let recorderStatus = { recording: false, seconds: 0, path: null, frames_dropped: 0, error: null };
+  // Formaat van de audio-opname; WAV is 24-bit zonder verlies. Onthouden voor de volgende keer.
+  let opnameFormaat = localStorage.getItem('jm-orgue-opname-formaat') === 'wav' ? 'wav' : 'mp3';
+  function wisselOpnameFormaat() {
+    opnameFormaat = opnameFormaat === 'wav' ? 'mp3' : 'wav';
+    localStorage.setItem('jm-orgue-opname-formaat', opnameFormaat);
+  }
   let recorderPoll = null;
   function formatSeconds(s) {
     const t = Math.max(0, Math.floor(s));
@@ -779,7 +785,7 @@
           }
         }
       } else {
-        const path = await invoke('start_recording', { path: null });
+        const path = await invoke('start_recording', { path: null, format: opnameFormaat });
         recorderStatus = { recording: true, seconds: 0, path, frames_dropped: 0, error: null };
       }
     } catch (e) {
@@ -7080,15 +7086,19 @@
               on:click={toggleRecording}
               title={recorderStatus.recording
                 ? $t('toolbar.rec_audio_running').replace('{t}', formatSeconds(recorderStatus.seconds))
-                : $t('toolbar.rec_audio_start')}
+                : $t('toolbar.rec_audio_start').replace('{fmt}', opnameFormaat.toUpperCase())}
             >
               <span class="record-dot" class:on={recorderStatus.recording}></span>
               {#if recorderStatus.recording}
                 {formatSeconds(recorderStatus.seconds)}
               {:else}
-                MP3
+                {opnameFormaat.toUpperCase()}
               {/if}
             </button>
+            {#if !recorderStatus.recording}
+              <button class="btn btn-ghost btn-sm opname-formaat" on:click={wisselOpnameFormaat}
+                title={$t('toolbar.rec_format')} aria-label={$t('toolbar.rec_format')}>⇄</button>
+            {/if}
             <!-- MIDI-knop met menu (0.9.56): de knop zelf neemt op zoals altijd; het pijltje ernaast opent een menu
                  om een MIDI-bestand te openen. Is er een bestand (geopend of net opgenomen), dan staat er een
                  afspeelknop naast. Klik buiten het menu of Escape sluit het; die Escape mag niet doorlopen naar de

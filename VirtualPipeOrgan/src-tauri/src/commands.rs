@@ -13261,10 +13261,10 @@ fn recordings_default_dir() -> std::path::PathBuf {
 }
 
 /// Genereer een tijdgestempeld bestandspad voor een nieuwe opname.
-/// Formaat: jm-orgue-YYYYMMDD-HHMMSS.mp3 (UTC — zie epoch_to_ymdhms).
-fn make_recording_path(custom: Option<String>) -> std::path::PathBuf {
+/// Formaat: jm-orgue-YYYYMMDD-HHMMSS.mp3 of .wav (UTC — zie epoch_to_ymdhms).
+fn make_recording_path(custom: Option<String>, wav: bool) -> std::path::PathBuf {
     if let Some(p) = custom { return std::path::PathBuf::from(p); }
-    make_timestamped_recording_path("mp3")
+    make_timestamped_recording_path(if wav { "wav" } else { "mp3" })
 }
 
 /// Bouw een tijdgestempeld opnamepad met de gegeven extensie in de standaard opnamemap.
@@ -13315,10 +13315,10 @@ pub(crate) fn epoch_to_ymdhms(epoch: u64) -> (u32, u32, u32, u32, u32, u32) {
     (year as u32, (month + 1) as u32, (days + 1) as u32, h, m, s)
 }
 
-/// Start een MP3-opname van de live audio-output. Default-pad indien `path` leeg.
+/// Start een opname van de live audio-output: MP3, of WAV met `format` "wav". Default-pad indien `path` leeg.
 #[tauri::command]
-pub fn start_recording(state: State<AppState>, path: Option<String>) -> Result<String, String> {
-    let out_path = make_recording_path(path);
+pub fn start_recording(state: State<AppState>, path: Option<String>, format: Option<String>) -> Result<String, String> {
+    let out_path = make_recording_path(path, format.as_deref() == Some("wav"));
 
     // Sample rate uit de audio-player lezen (anders 48 kHz fallback).
     let sr: u32 = {
