@@ -225,6 +225,9 @@ pub(crate) fn voeg_windwerk_toe(v: &mut crate::import_report::ImportReport, def:
         ("WindCompartment", &laden),
         ("WindCompartmentLinkage", &verbindingen),
     ]);
+    if compact.is_some() {
+        w.meld_onleesbare_klepbediening(&switch_links, &continuous_links, &stage_switches);
+    }
     let mut met_verbruik = 0usize;
     let mut per_balg: HashMap<u32, Vec<String>> = HashMap::new();
     for m in &def.manuals {
@@ -3371,6 +3374,53 @@ mod tests {
         let mut absent = crate::import_report::ImportReport::default();
         voeg_windwerk_toe(&mut absent, &def, "<Hauptwerk/>");
         assert!(absent.windwerk.is_none(), "ordinary definitions without authored wind stay unaffected");
+    }
+
+    /// Een gecomprimeerde set met één regelklep (regelaar 9) en één schakelklep (schakelaar 9).
+    fn compact_windverslag(koppelingen: &str, beginstand: &str) -> crate::windwerk::WindwerkDef {
+        let xml = format!(r#"<Hauptwerk><ObjectList ObjectType="_General"><_General><Control_FileIsCompacted_AlwaysSetThisToNIfEditingManually>Y</Control_FileIsCompacted_AlwaysSetThisToNIfEditingManually></_General></ObjectList>
+<ObjectList ObjectType="Switch"><o><a>9</a><b>Schuif</b><e>Y</e><i>Y</i></o><o><a>5</a><b>Motor</b><i>Y</i></o><o><a>6</a><b>Register</b><i>Y</i></o></ObjectList>
+<ObjectList ObjectType="ContinuousControl"><o><a>8</a><b>Balgdruk</b><f>64</f></o><o><a>9</a><b>Terugslagklep</b>{beginstand}</o></ObjectList>
+<ObjectList ObjectType="WindCompartment"><o><a>1</a><b>Balg</b></o><o><a>2</a><b>Lade</b></o></ObjectList>
+<ObjectList ObjectType="WindCompartmentLinkage"><o><a>1</a><b>2</b><d>3</d><g>9</g><h>1</h></o><o><a>1</a><b>2</b><d>2</d><e>9</e><f>Y</f><h>1</h></o></ObjectList>
+{koppelingen}</Hauptwerk>"#);
+        let mut report = crate::import_report::ImportReport::default();
+        voeg_windwerk_toe(&mut report, &mini_definition(), &xml);
+        report.windwerk.expect("windwerk")
+    }
+
+    fn klepproblemen(w: &crate::windwerk::WindwerkDef) -> Vec<(crate::windwerk::ValveControlKind, bool)> {
+        assert_eq!(w.controls.len(), 2);
+        w.controls.iter().map(|c| (c.kind, c.issues.iter().any(|i| i.contains("automatische bediening")))).collect()
+    }
+
+    #[test]
+    fn compacte_set_met_onleesbare_klepbediening_wordt_gemeld() {
+        use crate::windwerk::ValveControlKind::{Continuous, Switch};
+        let regel = r#"<ObjectList ObjectType="ContinuousControlLinkage"><o><a>8</a><b>9</b></o></ObjectList>"#;
+        let schakel = r#"<ObjectList ObjectType="SwitchLinkage"><o><a>6</a><b>9</b></o></ObjectList>"#;
+        let trap = r#"<ObjectList ObjectType="ContinuousControlStageSwitch"><o><b>8</b><c>127</c><d>9</d></o></ObjectList>"#;
+        // Ook met een geldige beginstand; regelaar 9 en schakelaar 9 zijn verschillende dingen.
+        assert_eq!(klepproblemen(&compact_windverslag(regel, "<f>127</f>")), [(Switch, false), (Continuous, true)]);
+        assert_eq!(klepproblemen(&compact_windverslag(schakel, "<f>127</f>")), [(Switch, true), (Continuous, false)]);
+        assert_eq!(klepproblemen(&compact_windverslag(trap, "<f>127</f>")), [(Switch, true), (Continuous, false)]);
+    }
+
+    #[test]
+    fn compacte_set_met_zelfstandige_kleppen_houdt_zijn_windwerk() {
+        // De klep als bron van een koppeling is geen automatische klep.
+        let bron = r#"<ObjectList ObjectType="ContinuousControlLinkage"><o><a>9</a><b>8</b></o></ObjectList>"#;
+        for koppelingen in ["", bron] {
+            let w = compact_windverslag(koppelingen, "<f>127</f>");
+            assert!(w.controls.iter().all(|c| c.issues.is_empty()), "{:?}", w.controls);
+        }
+    }
+
+    #[test]
+    fn compacte_regelklep_zonder_beginstand_krijgt_geen_verzonnen_nul() {
+        let w = compact_windverslag("", "");
+        let klep = w.controls.iter().find(|c| c.kind == crate::windwerk::ValveControlKind::Continuous).unwrap();
+        assert!(klep.issues.iter().any(|i| i.contains("beginstand ontbreekt")), "{:?}", klep.issues);
     }
 
     #[test]

@@ -486,6 +486,33 @@ impl WindwerkDef {
         }
     }
 
+    /// Gecomprimeerde definitie: de koppelingen zijn niet vertaald, dus een klep die daardoor bediend wordt zou op zijn
+    /// beginstand blijven staan. Doelvelden, geteld in alle gecomprimeerde sets met windkleppen: `b` bij `SwitchLinkage`
+    /// en `ContinuousControlLinkage`, `d` bij `ContinuousControlStageSwitch`.
+    pub(crate) fn meld_onleesbare_klepbediening(
+        &mut self,
+        switch_links: &[FieldMap],
+        continuous_links: &[FieldMap],
+        stage_switches: &[FieldMap],
+    ) {
+        let doelen = |rijen: &[FieldMap], letter: &str| -> std::collections::HashSet<u32> {
+            rijen.iter().filter_map(|rij| rij.get_u32(letter)).collect()
+        };
+        let continuous = doelen(continuous_links, "b");
+        let mut switches = doelen(switch_links, "b");
+        switches.extend(doelen(stage_switches, "d"));
+        for control in &mut self.controls {
+            let bediend = match control.kind {
+                ValveControlKind::Switch => switches.contains(&control.id),
+                ValveControlKind::Continuous => continuous.contains(&control.id),
+            };
+            if bediend {
+                control.issues.push(format!(
+                    "{:?} {}: automatische bediening is in deze gecomprimeerde definitie niet te lezen", control.kind, control.id));
+            }
+        }
+    }
+
     fn parse_control_producer(&mut self, producer: &ControlProducer<'_>) -> Result<(), String> {
         let row = producer.row;
         let known_fields: &[&str] = match producer.object_type {
