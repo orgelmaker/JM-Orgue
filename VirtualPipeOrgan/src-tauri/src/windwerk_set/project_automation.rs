@@ -41,6 +41,8 @@ enum Operation {
         source_engaged: bool,
         engage: WindSwitchAction,
         disengage: WindSwitchAction,
+        /// Een bronschakelaar die uit begint doet niets met het doel; alleen een verandering telt.
+        quiet_start: bool,
     },
     /// Twee regelaars samen, zonder vertraging; zie `WindDoubleLinkDef`.
     Double {
@@ -187,6 +189,9 @@ pub(super) fn compile_source_automation(
         });
     }
     for link in &graph.switch_links {
+        if !plan.controls[slot("switch", link.dest)?].project_stop_ids.is_empty() {
+            continue;
+        }
         plan.automation.operations.push(Operation::Switch {
             source: slot("switch", link.source)?,
             dest: slot("switch", link.dest)?,
@@ -194,6 +199,7 @@ pub(super) fn compile_source_automation(
             source_engaged: link.source_engaged,
             engage: link.engage_action,
             disengage: link.disengage_action,
+            quiet_start: source.windwerk.gecomprimeerd,
         });
     }
     for link in &graph.double_links {
@@ -214,6 +220,9 @@ pub(super) fn compile_source_automation(
         });
     }
     for stage in &graph.stages {
+        if !plan.controls[slot("switch", stage.switch_id)?].project_stop_ids.is_empty() {
+            continue;
+        }
         if !stage.threshold.is_finite() || !(0.0..=1.0).contains(&stage.threshold) {
             return Err("Ongeldige schakeltrap in bronwindbesturing".into());
         }
@@ -444,6 +453,17 @@ impl AutomationRuntime {
                 .collect(),
         }
     }
+    /// Neemt de toestand over na het warmdraaien; de responsfactoren blijven die van de eigen rekentik.
+    pub(super) fn hervat(&mut self, van: &Self, plan: &ProjectWindPlan, bronnen: &HashSet<&str>) {
+        for (i, operation) in plan.automation.operations.iter().enumerate() {
+            if !bronnen.contains(plan.controls[operation.dest()].source_id.as_str()) { continue; }
+            self.previous_inputs[i] = van.previous_inputs[i];
+            self.previous_conditions[i] = van.previous_conditions[i];
+            self.active[i] = van.active[i];
+            self.latched_targets[i] = van.latched_targets[i];
+            self.velocities[i] = van.velocities[i];
+        }
+    }
     pub(super) fn tick(
         &mut self,
         plan: &ProjectWindPlan,
@@ -456,6 +476,11 @@ impl AutomationRuntime {
         for sensor in &plan.automation.sensors {
             let (control, value) = match *sensor {
                 Sensor::Extension { node, control } => (control, extensions[node]),
+                // Schaal van de sets zelf: 63,5 is buitenlucht en elke stap 2 inch ("Pressure (inches)" = (x − 63,5) × 2).
+                Sensor::Pressure { node, control } if plan.nodes[node].implicit => (
+                    control,
+                    (63.5 + pressure[node] / f64::from(PA_PER_INCH) / 2.0) / 127.0,
+                ),
                 Sensor::Pressure { node, control } => (
                     control,
                     if plan.nodes[node].nominal_pa > 0.0 {
@@ -537,6 +562,7 @@ impl AutomationRuntime {
                     source_engaged,
                     engage,
                     disengage,
+                    quiet_start,
                     ..
                 } => {
                     let engaged = (self.previous[*source] >= 0.5) == *source_engaged;
@@ -544,6 +570,7 @@ impl AutomationRuntime {
                     if enabled
                         && (engaged != was_engaged
                             || !self.previous_conditions[i]
+                                && (engaged || !quiet_start)
                                 && condition.is_none_or(|c| c.reevaluate))
                     {
                         match if engaged { engage } else { disengage } {

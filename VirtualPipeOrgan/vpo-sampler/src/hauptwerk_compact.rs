@@ -1178,7 +1178,10 @@ impl GecomprimeerdeOdf {
         let mut cc_uit: Vec<&str> = vec!["a"];
         if let Some(l) = &cc_naam { cc_uit.push(l.as_str()); }
         // DefaultValue: komt bij een deel van de objecten voor; elke aanwezige waarde is een getal 0..127.
-        let cc_default = letters(cc).into_iter()
+        // Eerst `f`, de letter in alle sets met windkleppen: in één set past ook `c` toevallig in dat bereik.
+        let mut cc_letters = letters(cc);
+        cc_letters.sort_by_key(|l| l != "f");
+        let cc_default = cc_letters.into_iter()
             .filter(|l| !cc_uit.contains(&l.as_str()))
             .find(|l| {
                 let mut gezien = false;
@@ -1885,8 +1888,22 @@ impl GecomprimeerdeOdf {
         Some(uit)
     }
 
-    /// De windladen met hun twee meetuitgangen: `e1` de stand van de balg en `f` de druk, allebei een regelaar. Alleen
-    /// als elke waarde in het bestand naar een bestaande regelaar wijst; anders zonder uitgangen.
+    /// De schakelaars voor het windwerk, met de beginstand uit letter `e` (weggelaten = uit). De algemene tabel kiest
+    /// die letter op telling en nam in sets waar een buurveld nog zeldzamer is het verkeerde; de ventilator stond dan
+    /// uit. In elke set met windkleppen heeft de ventilator `e` = Y.
+    pub(crate) fn schakelaar_objecten(&self, xml: &str) -> Vec<FieldMap> {
+        let rauw = rauwe_objecten(xml, "Switch");
+        let mut schakelaars = self.objecten(xml, "Switch");
+        if rauw.iter().all(|o| o.get("e").is_none_or(|v| matches!(v.trim(), "Y" | "N"))) {
+            for (schakelaar, o) in schakelaars.iter_mut().zip(&rauw) {
+                schakelaar.insert("DefaultToEngaged".to_string(), o.get("e").cloned().unwrap_or_else(|| "N".to_string()));
+            }
+        }
+        schakelaars
+    }
+
+    /// De windladen met balgvorm en hun twee meetuitgangen: `e1` de stand van de balg en `f` de druk, allebei een
+    /// regelaar. Uitgangen alleen als elke waarde in het bestand naar een bestaande regelaar wijst.
     pub(crate) fn windlade_objecten(&self, xml: &str) -> Vec<FieldMap> {
         let rauw = rauwe_objecten(xml, "WindCompartment");
         let regelaars = id_verzameling(&rauwe_objecten(xml, "ContinuousControl"));
@@ -1898,6 +1915,19 @@ impl GecomprimeerdeOdf {
             for (lade, o) in laden.iter_mut().zip(&rauw) {
                 if let Some(v) = o.get(letter) {
                     lade.insert(naam.to_string(), v.clone());
+                }
+            }
+        }
+        // Vorm en gewicht van de balg; alleen als alle vier de velden overal de juiste vorm hebben.
+        let code = |v: &str| matches!(v.trim(), "1" | "2");
+        let getal = |v: &str| v.trim().parse::<f64>().is_ok_and(|n| n.is_finite() && n > 0.0);
+        let klopt = rauw.iter().all(|o| ["k", "l"].iter().all(|l| o.get(*l).is_none_or(|v| code(v)))
+            && ["p", "q"].iter().all(|l| o.get(*l).is_none_or(|v| getal(v))));
+        if klopt {
+            for (lade, o) in laden.iter_mut().zip(&rauw) {
+                for (letter, naam) in [("k", "Bellows_MovementDirectionCode"), ("l", "Bellows_ShapeCode"),
+                    ("p", "Bellows_MassOfMovingBoardGivingRiseToInertiaKg"), ("q", "Bellows_DistOfCenOfMassOfMvgBrdFromAxisIfDiagTypMetres")] {
+                    if let Some(v) = o.get(letter) { lade.insert(naam.to_string(), v.clone()); }
                 }
             }
         }

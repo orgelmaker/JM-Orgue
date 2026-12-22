@@ -7,8 +7,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ## [Nog niet uitgebracht]
 
 ### Orgelbouwer
-- **Windkleppen van gecomprimeerde sets worden gelezen.** De Orgelbouwer leest nu ook hoe regelaars en schakelaars de windkleppen van een gecomprimeerde Hauptwerk-set automatisch bedienen, en kan twee regelaars combineren (optellen, aftrekken, vermenigvuldigen). Een bron waarvan het windnetwerk daarmee werkt, speelt met zijn eigen windwerk.
-- **Proefdraai van het windnetwerk.** Bij het laden draait het windnetwerk van elke bron eerst 20 seconden modeltijd zonder spelen. Loopt een windlade daarbij leeg, dan speelt die bron met het gewone windmodel. De reden staat in het importverslag.
+- **Eigen windwerk van gecomprimeerde Hauptwerk-sets.** Een bron uit een gecomprimeerde set speelt nu met de balgen, laden, kleppen en regelaars van de set zelf. De balgen vullen en legen om de beurt, en de druk komt uit op de waarde die de set voor zijn pijpen noemt. Het orgel begint met gevulde balgen. Bestaande projecten met zo'n bron kunnen daardoor iets anders klinken.
+- **Controle vooraf.** Bij het laden draait het windnetwerk eerst proef, in rust en bij vol spel. Komt een windlade niet op druk of valt ze weg, dan speelt die bron met het gewone windmodel, zoals voorheen. De reden staat in het importverslag. Een leesbare set wordt alleen in rust gecontroleerd en klinkt verder precies als eerst.
+- **Twee regelaars combineren.** Koppelingen die twee regelaars optellen, aftrekken of vermenigvuldigen worden ondersteund, ook bij leesbare sets.
 
 ## [1.1.5] - 2026-12-22
 

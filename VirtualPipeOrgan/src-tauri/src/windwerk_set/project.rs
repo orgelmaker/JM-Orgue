@@ -8,6 +8,9 @@ use vpo_sampler::windwerk::{ValveControlKind, ValveControlRef, WindwerkDef, PA_P
 #[path = "project_automation.rs"]
 mod automation;
 use automation::{compile_source_automation, AutomationRuntime, ProjectAutomationPlan};
+#[path = "project_impliciet.rs"]
+mod impliciet;
+use impliciet::{ImplicietNet, ImplicietWerk};
 
 pub const MAX_PROJECT_WIND_NODES: usize = 256;
 pub const MAX_PROJECT_WIND_CONTROLS: usize = 4096;
@@ -46,6 +49,8 @@ pub struct ProjectWindNode {
     pub compliance_kg_per_pa: f64,
     pub bellows_damping_ratio: f64,
     pub mechanical: Option<ProjectBellows>,
+    /// Hoort bij een gecomprimeerde bron: druk via `project_impliciet`, meetuitgangen in absolute druk.
+    pub implicit: bool,
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct ProjectBellows {
@@ -54,6 +59,8 @@ pub struct ProjectBellows {
     pub effective_mass_kg: f64,
     pub damping_n_s_per_m: f64,
     pub initial_extension_fraction: f64,
+    /// Druk (Pa) waarbij het gewicht op de balgplank in evenwicht is.
+    pub load_pa: f64,
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct ProjectWindLink {
@@ -90,6 +97,18 @@ pub struct ProjectWindPlan {
     pub automation: ProjectAutomationPlan,
     pub pipes: HashMap<(u32, u32), ProjectPipeWind>,
     pub warnings: Vec<String>,
+    implicit: Option<std::sync::Arc<ImplicietNet>>,
+    start: Option<std::sync::Arc<Begintoestand>>,
+}
+/// Het netwerk na warmdraaien, zodat een orgel met gevulde balgen begint.
+#[derive(Debug, Clone)]
+struct Begintoestand {
+    pressure: Vec<f64>,
+    positions: Vec<f64>,
+    velocities: Vec<f64>,
+    extensions: Vec<f64>,
+    control_values: Vec<f32>,
+    automation: AutomationRuntime,
 }
 
 fn nonnegative(value: f32) -> bool {
@@ -119,6 +138,8 @@ pub fn compile_project_wind(
         automation: ProjectAutomationPlan::default(),
         pipes: HashMap::new(),
         warnings: Vec::new(),
+        implicit: None,
+        start: None,
     };
     let mut source_ids = HashSet::new();
     let mut slots = HashMap::new();
@@ -129,6 +150,7 @@ pub fn compile_project_wind(
         if source.windwerk.is_leeg() {
             continue;
         }
+        let implicit = source.windwerk.gecomprimeerd;
         let mut control_slots = HashMap::new();
         for control in &source.windwerk.controls {
             let kind = match control.kind {
@@ -155,17 +177,19 @@ pub fn compile_project_wind(
                     kind, control.id, source.source_id
                 ));
             }
-            if control.automatic
-                && control.kind == ValveControlKind::Switch
+            let by_stop = control.kind == ValveControlKind::Switch
                 && source
                     .stop_controls
                     .get(&control.id)
-                    .is_some_and(|stops| !stops.is_empty())
-            {
+                    .is_some_and(|stops| !stops.is_empty());
+            // Bij een gecomprimeerde bron beslist het gekozen register; de andere knoppen van het bronorgel die dezelfde
+            // schuif bedienen bestaan in het project niet. `compile_source_automation` laat hun koppelingen weg.
+            let automatic = control.automatic && !(implicit && by_stop);
+            if automatic && by_stop {
                 return Err(format!("Bron {}: schakelaar {} met automatische bronbesturing wordt ook door een geselecteerd register bediend; een gedeeld overschrijfbeleid ontbreekt", source.source_id, control.id));
             }
             let mut project_stop_ids =
-                if control.kind == ValveControlKind::Switch && !control.automatic {
+                if control.kind == ValveControlKind::Switch && !automatic {
                     source
                         .stop_controls
                         .get(&control.id)
@@ -185,7 +209,7 @@ pub fn compile_project_wind(
                 default_value: normalise_control(control.kind, control.default_value),
                 project_stop_ids,
                 travel_seconds: CONTROL_TRAVEL_SECONDS as f32,
-                automatic: control.automatic,
+                automatic,
             });
         }
         // Unconnected, unused source compartments are not part of the
@@ -261,9 +285,15 @@ pub fn compile_project_wind(
                         let area = b.oppervlak_m2();
                         (b.lengte_m > 0.0 && center > 0.0 && area > 0.0 && b.massa_kg > 0.0).then(
                             || {
+                                if implicit {
+                                    // Vlakke druk × 2 × zwaartepuntsafstand in meters. Afgeleid uit de sets: in alle vier
+                                    // met schuine balgen komt dit binnen 6 % op de druk die hun pijpen verwachten.
+                                    b.massa_kg * 9.81 / area * 2.0 * center / PA_PER_INCH
+                                } else {
                                 b.massa_kg * 9.81 * (center / b.lengte_m)
                                     / (area * 0.5)
                                     / PA_PER_INCH
+                                }
                             },
                         )
                     } else {
@@ -329,7 +359,8 @@ pub fn compile_project_wind(
             if !retained.contains(&compartment.id) {
                 continue;
             }
-            let nominal = pressures.get(&compartment.id).copied().ok_or_else(|| {
+            // Bij een gecomprimeerde bron volgt de werkelijke druk uit het warmdraaien; dit is dan een voorlopige waarde.
+            let nominal = pressures.get(&compartment.id).copied().or(implicit.then_some(f64::from(PA_PER_INCH))).ok_or_else(|| {
                 format!(
                     "Windlade '{}' heeft geen bruikbare of afleidbare referentiedruk",
                     compartment.naam
@@ -340,8 +371,8 @@ pub fn compile_project_wind(
                 .as_ref()
                 .map(|b| f64::from(b.oppervlak_m2() * b.slag_m))
                 .unwrap_or(0.0);
-            let explicit_feedback =
-                source
+            let explicit_feedback = implicit
+                || source
                     .windwerk
                     .automation
                     .outputs
@@ -382,8 +413,13 @@ pub fn compile_project_wind(
                     } else { None }
                 }).unwrap_or(0.5);
                 ProjectBellows { volume_area_m2: f64::from(b.oppervlak_m2()) * if hinged { 0.5 } else { 1.0 },
-                    maximum_extension_m: f64::from(b.slag_m), effective_mass_kg: f64::from(b.moving_inertia_mass_kg.unwrap_or(b.massa_kg)) * lever * lever,
-                    damping_n_s_per_m: f64::from(b.demping), initial_extension_fraction }
+                    maximum_extension_m: f64::from(b.slag_m), load_pa: nominal,
+                    effective_mass_kg: if implicit { f64::from(b.moving_inertia_mass_kg.unwrap_or(b.massa_kg)).max(1.0) }
+                        else { f64::from(b.moving_inertia_mass_kg.unwrap_or(b.massa_kg)) * lever * lever },
+                    // Gecomprimeerde bron: demping per kilo, zoals bij de regelaars met traagheid. Als kracht zouden de
+                    // waarden uit de sets (1 tot 25) op een plank van honderden kilo's niets doen en slingert de druk.
+                    damping_n_s_per_m: f64::from(b.demping) * if implicit { f64::from(b.moving_inertia_mass_kg.unwrap_or(b.massa_kg)).max(1.0) } else { 1.0 },
+                    initial_extension_fraction }
             })
             } else {
                 None
@@ -406,7 +442,9 @@ pub fn compile_project_wind(
                     compartment.naam
                 ));
             }
-            let volume = if mechanical.is_some() {
+            let volume = if implicit {
+                f64::from(compartment.volume_m3).max(1e-4)
+            } else if mechanical.is_some() {
                 f64::from(compartment.volume_m3).max(1e-6)
             } else {
                 f64::from(compartment.volume_m3).max(area_stroke * 0.5)
@@ -464,6 +502,7 @@ pub fn compile_project_wind(
                 compliance_kg_per_pa: (air_compliance + bellows_compliance).max(1e-10),
                 bellows_damping_ratio: bellows_damping_ratio.clamp(0.0, 20.0),
                 mechanical,
+                implicit,
             });
         }
         let first_link = plan.links.len();
@@ -595,7 +634,99 @@ pub fn compile_project_wind(
             plan.warnings.push("Bij ontbrekende pijpreferentiedruk geldt het opgegeven kg/s-verbruik bij de nominale bronlagedruk.".into());
         }
     }
+    if let Some(net) = ImplicietNet::bouw(&plan) {
+        plan.implicit = Some(std::sync::Arc::new(net));
+        draai_warm(&mut plan, pipes)?;
+    }
     Ok(plan)
+}
+
+/// Laat de gecomprimeerde bronnen op druk komen, buiten de audio-thread en met de gekoppelde registers aan. De druk die
+/// zich instelt wordt de normale druk van elke lade, en de eindtoestand het begin bij het spelen. Komt een lade met
+/// pijpen binnen twee minuten modeltijd niet stabiel op de druk die haar pijpen verwachten, dan een fout.
+fn draai_warm(plan: &mut ProjectWindPlan, pipes: &[ProjectWindPipe]) -> Result<(), String> {
+    const FREQUENTIE: u32 = 8_000;
+    const VENSTER: usize = 10;
+    let mut verwacht: HashMap<usize, f64> = HashMap::new();
+    for pipe in pipes {
+        let Some(knoop) = plan.pipes.get(&pipe.key).map(|p| p.node).filter(|&k| plan.nodes[k].implicit && !plan.nodes[k].infinite) else { continue };
+        let druk = pipe.ref_inch.map_or(plan.nodes[knoop].nominal_pa, |p| f64::from(p * PA_PER_INCH));
+        let oud = verwacht.entry(knoop).or_insert(druk);
+        *oud = oud.min(druk);
+    }
+    let mut model = ProjectWindRuntime::new(plan, FREQUENTIE)?;
+    for control in &plan.controls {
+        for stop in &control.project_stop_ids {
+            model.set_stop_drawn(*stop, true);
+        }
+    }
+    let mut uitvoer = [0.0f32; MAX_PROJECT_WIND_NODES];
+    let mut seconde = |model: &mut ProjectWindRuntime| (0..FREQUENTIE).for_each(|_| model.process_frame(&mut uitvoer));
+    let mut verloop: std::collections::VecDeque<Vec<f64>> = std::collections::VecDeque::new();
+    let mut slechtst = None;
+    for tijd in 0..120 {
+        seconde(&mut model);
+        verloop.push_back(model.pressure.clone());
+        if verloop.len() > VENSTER { verloop.pop_front(); }
+        if tijd < 2 * VENSTER || verloop.len() < VENSTER { continue; }
+        slechtst = verwacht.iter().find(|(&k, &druk)| {
+            let (laag, hoog) = verloop.iter().fold((f64::INFINITY, 0.0f64), |(l, h), p| (l.min(p[k]), h.max(p[k])));
+            !(laag >= 0.85 * druk && hoog - laag <= 0.06 * druk)
+        }).map(|(&k, &druk)| {
+            let (laag, hoog) = verloop.iter().fold((f64::INFINITY, 0.0f64), |(l, h), p| (l.min(p[k]), h.max(p[k])));
+            (k, laag / druk, hoog / druk)
+        });
+        if slechtst.is_none() { break; }
+    }
+    if let Some((k, laag, hoog)) = slechtst {
+        return Err(format!("de windlade '{}' komt niet stabiel op druk ({:.0} tot {:.0} % van de verwachte druk)",
+            plan.nodes[k].name.trim(), laag * 100.0, hoog * 100.0));
+    }
+    // Een netwerk kan even rustig lijken terwijl zijn balgen om de beurt leegraken: nog een halve minuut volhouden.
+    for _ in 0..30 {
+        seconde(&mut model);
+        if let Some((&k, &druk)) = verwacht.iter().find(|(&k, &druk)| model.pressure[k] < 0.85 * druk) {
+            return Err(format!("de windlade '{}' valt af en toe terug tot {:.0} % van de verwachte druk",
+                plan.nodes[k].name.trim(), model.pressure[k] / druk * 100.0));
+        }
+    }
+    for k in 0..plan.nodes.len() {
+        let gemiddeld = verloop.iter().map(|p| p[k]).sum::<f64>() / verloop.len() as f64;
+        if !plan.nodes[k].implicit || plan.nodes[k].infinite || gemiddeld < 5.0 { continue; }
+        let schaal = (gemiddeld / plan.nodes[k].nominal_pa).sqrt() as f32;
+        plan.nodes[k].nominal_pa = gemiddeld;
+        plan.pipes.values_mut().filter(|p| p.node == k).for_each(|p| p.kg_s *= schaal);
+    }
+    let start = Begintoestand {
+        pressure: model.pressure.clone(), positions: model.bellows_positions.clone(), velocities: model.bellows_velocities.clone(),
+        extensions: model.bellows_extensions.clone(), control_values: model.control_values.clone(), automation: model.automation.clone(),
+    };
+    // Vol spel: van elk register op een lade acht gemiddelde pijpen tegelijk. De druk mag zakken, zoals bij een echt
+    // orgel, maar nooit wegvallen doordat alle balgen samen leeg zijn; dat hoor je als een gat.
+    let mut vraag = [0.0f64; MAX_PROJECT_WIND_NODES];
+    for &k in verwacht.keys() {
+        let (mut som, mut aantal, mut registers) = (0.0, 0usize, HashSet::new());
+        for (sleutel, pijp) in plan.pipes.iter().filter(|(_, p)| p.node == k) {
+            som += f64::from(pijp.kg_s);
+            aantal += 1;
+            registers.insert(sleutel.0);
+        }
+        vraag[k] = som / aantal.max(1) as f64 * 8.0 * registers.len() as f64;
+    }
+    // Het model rekent nog met de voorlopige normale druk; de vraag daarnaar omrekenen.
+    for (k, v) in vraag.iter_mut().enumerate().take(plan.nodes.len()) {
+        *v *= (model.plan.nodes[k].nominal_pa / plan.nodes[k].nominal_pa.max(1.0)).sqrt();
+    }
+    model.set_demands(&vraag);
+    for _ in 0..60 {
+        seconde(&mut model);
+        if let Some((&k, _)) = verwacht.iter().find(|(&k, _)| model.pressure[k] < 0.5 * plan.nodes[k].nominal_pa) {
+            return Err(format!("de windlade '{}' valt bij vol spel terug tot {:.0} % druk",
+                plan.nodes[k].name.trim(), model.pressure[k] / plan.nodes[k].nominal_pa * 100.0));
+        }
+    }
+    plan.start = Some(std::sync::Arc::new(start));
+    Ok(())
 }
 
 /// Prepared outside the callback. All integration buffers are fixed-size and
@@ -619,6 +750,7 @@ pub struct ProjectWindRuntime {
     bellows_velocities: Vec<f64>,
     bellows_extensions: Vec<f64>,
     automation: AutomationRuntime,
+    impliciet: ImplicietWerk,
     ticks: u64,
     interval: usize,
     phase: usize,
@@ -681,7 +813,7 @@ impl ProjectWindRuntime {
             }
             control_stop_slots.push(slots);
         }
-        Ok(Self {
+        let mut runtime = Self {
             plan: std::sync::Arc::new(plan.clone()),
             pressure: plan.nodes.iter().map(|n| n.nominal_pa).collect(),
             demand: [0.0; MAX_PROJECT_WIND_NODES],
@@ -725,13 +857,28 @@ impl ProjectWindRuntime {
                 })
                 .collect(),
             automation: AutomationRuntime::new(plan, dt),
+            impliciet: plan.implicit.as_ref().map(|net| net.werk(plan.nodes.len())).unwrap_or_default(),
             ticks: 0,
             interval,
             phase: 0,
             dt,
             alpha: (1.0 - (-1.0 / (0.004 * f64::from(sample_rate))).exp()) as f32,
             enabled: true,
-        })
+        };
+        if let Some(start) = &plan.start {
+            for (i, node) in plan.nodes.iter().enumerate().filter(|(_, node)| node.implicit) {
+                runtime.pressure[i] = if node.infinite { node.nominal_pa } else { start.pressure[i] };
+                runtime.bellows_positions[i] = start.positions[i];
+                runtime.bellows_velocities[i] = start.velocities[i];
+                runtime.bellows_extensions[i] = start.extensions[i];
+            }
+            let bronnen: HashSet<&str> = plan.nodes.iter().filter(|n| n.implicit).map(|n| n.source_id.as_str()).collect();
+            for (i, _) in plan.controls.iter().enumerate().filter(|(_, c)| bronnen.contains(c.source_id.as_str())) {
+                runtime.control_values[i] = start.control_values[i];
+            }
+            runtime.automation.hervat(&start.automation, plan, &bronnen);
+        }
+        Ok(runtime)
     }
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
@@ -863,6 +1010,9 @@ impl ProjectWindRuntime {
             };
         }
         for (index, link) in self.plan.links.iter().enumerate() {
+            if self.plan.nodes[link.from].implicit {
+                continue;
+            }
             let opening = f64::from(self.valve_opening(index));
             if opening == 0.0 {
                 // A shut valve exchanges no mass, including no numerical
@@ -921,6 +1071,9 @@ impl ProjectWindRuntime {
                 self.pressure[i] = node.nominal_pa;
                 continue;
             }
+            if node.implicit {
+                continue;
+            }
             if let Some(bellows) = &node.mechanical {
                 // Backward Euler couples the board's force and air mass in
                 // one solve. Calibrate static load to the imported nominal
@@ -961,6 +1114,7 @@ impl ProjectWindRuntime {
             self.pressure[i] =
                 (self.pressure[i] + change.clamp(-limit, limit)).clamp(0.0, node.nominal_pa * 1.15);
         }
+        self.integreer_impliciet();
         for (i, node) in self.plan.nodes.iter().enumerate() {
             self.target[i] = if node.nominal_pa > 0.0 {
                 (self.pressure[i] / node.nominal_pa - 1.0).clamp(-1.0, 0.1) as f32
@@ -999,7 +1153,8 @@ impl ProjectWindRuntime {
 /// Dit beoordeelt alleen of het netwerk wind vasthoudt, niet hoe het klinkt.
 pub fn proefdraai(plan: &ProjectWindPlan) -> Result<(), String> {
     const FREQUENTIE: u32 = 8_000;
-    let mut knopen: Vec<usize> = plan.pipes.values().map(|pipe| pipe.node).collect();
+    // Gecomprimeerde bronnen zijn bij het warmdraaien al beoordeeld.
+    let mut knopen: Vec<usize> = plan.pipes.values().map(|pipe| pipe.node).filter(|&k| !plan.nodes[k].implicit).collect();
     knopen.sort_unstable();
     knopen.dedup();
     if knopen.is_empty() {
@@ -1652,6 +1807,149 @@ mod tests {
         model.set_control(2, 1.0);
         render(&mut model, 2_400);
         assert_eq!(model.control_value(0), 0.0, "a negative difference is clamped to 0");
+    }
+
+    /// Ventilator → kamertje van 3 liter → schuine balg → lade met een pijp.
+    fn compact_source(id: &str) -> ProjectWindSource {
+        use vpo_sampler::windwerk::BalgDef;
+        let lade = |id: u32, naam: &str, volume_m3: f32| WindLadeDef { id, naam: naam.into(), volume_m3, ..Default::default() };
+        let link = |van: u32, naar: u32, stroom_kg_s: f32| WindVerbindingDef { van, naar, stroom_kg_s, ref_inch: 3.0, ..Default::default() };
+        let mut bron = source(id);
+        bron.windwerk.gecomprimeerd = true;
+        bron.windwerk.laden = vec![
+            WindLadeDef { oneindig: true, druk_inch: Some(9.6), ..lade(1, "Ventilator", 0.0) },
+            lade(2, "Lade", 0.08), lade(3, "Kamertje", 0.003),
+            WindLadeDef { balg: Some(BalgDef { breedte_m: 1.6, lengte_m: 7.0, slag_m: 0.7, massa_kg: 217.0, demping: 2.0,
+                moving_inertia_mass_kg: Some(43.0), shape_code: Some(2), movement_direction_code: Some(1),
+                gravity_center_distance_m: Some(2.08) }), ..lade(4, "Balg", 1.3) },
+        ];
+        bron.windwerk.verbindingen = vec![link(1, 3, 12.0), link(3, 4, 48.0), link(4, 2, 3.0)];
+        bron
+    }
+
+    #[test]
+    fn compact_network_fills_large_bellows_through_a_tiny_chamber() {
+        let plan = compile_project_wind(&[compact_source("A")], &[ProjectWindPipe { ref_inch: None, ..pipe(1, "A") }]);
+        // De klep naar de balg staat altijd open: de balg vult en komt op ventilatordruk. Het gaat om de doorvoer.
+        let plan = plan.unwrap_or_else(|fout| panic!("{fout}"));
+        let model = ProjectWindRuntime::new(&plan, 48_000).unwrap();
+        let balg = plan.nodes.iter().position(|n| n.name == "Balg").unwrap();
+        assert!(model.bellows_extension(balg) > 0.99, "begint gevuld: {}", model.bellows_extension(balg));
+        // 217 kg op 1,6 × 7 m met het zwaartepunt op 2,08 m: 3,17 inch, wat de pijpen van zo'n set verwachten.
+        let last = plan.nodes[balg].mechanical.as_ref().unwrap().load_pa / 249.089;
+        assert!((last - 3.17).abs() < 0.02, "{last}");
+    }
+
+    #[test]
+    fn compact_solver_conserves_air_and_stays_stable() {
+        let plan = compile_project_wind(&[compact_source("A")], &[ProjectWindPipe { ref_inch: None, ..pipe(1, "A") }]).unwrap();
+        let mut model = ProjectWindRuntime::new(&plan, 48_000).unwrap();
+        let mut vraag = [0.0; MAX_PROJECT_WIND_NODES];
+        let knoop = plan.pipes[&(1, 1)].node;
+        vraag[knoop] = 1.0;
+        model.set_demands(&vraag);
+        render(&mut model, 480_000);
+        // In evenwicht gaat door elke verbinding wat de pijpen vragen.
+        let gevraagd = f64::from(model.pressure_ratio(knoop)).sqrt();
+        for i in 0..plan.links.len() {
+            assert!((f64::from(model.link_flow_kg_s(i)) - gevraagd).abs() < 1e-3, "verbinding {i}: {}", model.link_flow_kg_s(i));
+        }
+    }
+
+    #[test]
+    fn selected_stop_overrules_other_buttons_only_for_a_compact_source() {
+        use vpo_sampler::windwerk::{WindSwitchAction, WindSwitchLinkDef};
+        let mut bron = controlled_source("A", ValveControlKind::Switch, 0.0);
+        bron.windwerk.controls[0].automatic = true;
+        bron.windwerk.verbindingen[0].stroom_kg_s = 1.0;
+        add_control(&mut bron, 8, ValveControlKind::Switch, 0.0, false);
+        bron.windwerk.automation.switch_links.push(WindSwitchLinkDef { source: 8, dest: 7, condition: None, source_engaged: true,
+            engage_action: WindSwitchAction::Engage, disengage_action: WindSwitchAction::Disengage });
+        bron.stop_controls.insert(7, vec![101]);
+        assert!(compile_project_wind(&[bron.clone()], &[pipe(1, "A")]).unwrap_err().contains("overschrijfbeleid"));
+        bron.windwerk.gecomprimeerd = true;
+        let plan = compile_project_wind(&[bron], &[pipe(1, "A")]).unwrap();
+        let mut model = ProjectWindRuntime::new(&plan, 48_000).unwrap();
+        model.set_stop_drawn(101, false);
+        render(&mut model, 4_800);
+        assert_eq!(model.valve_opening(0), 0.0);
+        model.set_control(1, 1.0);
+        render(&mut model, 4_800);
+        assert_eq!(model.valve_opening(0), 0.0, "een andere knop opent de schuif niet");
+        model.set_stop_drawn(101, true);
+        render(&mut model, 4_800);
+        assert_eq!(model.valve_opening(0), 1.0);
+    }
+
+    #[test]
+    fn readable_source_is_bit_identical_next_to_a_compact_source() {
+        let druk = |bronnen: &[ProjectWindSource], pipes: &[ProjectWindPipe]| {
+            let plan = compile_project_wind(bronnen, pipes).unwrap();
+            let mut model = ProjectWindRuntime::new(&plan, 48_000).unwrap();
+            let pijp = plan.pipes[&(1, 1)];
+            let mut vraag = [0.0; MAX_PROJECT_WIND_NODES];
+            vraag[pijp.node] = f64::from(pijp.kg_s);
+            model.set_demands(&vraag);
+            let mut uitvoer = [0.0; MAX_PROJECT_WIND_NODES];
+            (0..24_000).map(|_| { model.process_frame(&mut uitvoer); uitvoer[pijp.node].to_bits() }).collect::<Vec<_>>()
+        };
+        let leesbaar = [pipe(1, "A")];
+        let samen = [pipe(1, "A"), ProjectWindPipe { ref_inch: None, ..pipe(2, "B") }];
+        assert_eq!(druk(&[source("A")], &leesbaar), druk(&[source("A"), compact_source("B")], &samen));
+    }
+
+    /// Handmatig, op echte sets: `JM_WIND_ODF="pad;pad" cargo test --release ... wind_van_echte_sets -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "vraagt geïnstalleerde sets"]
+    fn wind_van_echte_sets() {
+        for pad in std::env::var("JM_WIND_ODF").expect("JM_WIND_ODF").split(';') {
+            let (def, verslag) = vpo_sampler::hauptwerk::load_hauptwerk_met_verslag(std::path::Path::new(pad), None);
+            let (def, windwerk) = (def.expect("definitie"), verslag.windwerk.expect("windwerk"));
+            println!("## {pad}");
+            let mut pipes = Vec::new();
+            for stop in &def.stops {
+                for (i, pijp) in stop.pipes.iter().enumerate() {
+                    let vpo_sampler::grandorgue::PipeDef::Sample { extra, .. } = pijp else { continue };
+                    if let (Some(lade), Some(kg_s)) = (extra.wind_lade, extra.wind_verbruik_kg_s) {
+                        pipes.push(ProjectWindPipe { key: (stop.id, i as u32), source_id: "A".into(), lade, kg_s, ref_inch: extra.wind_ref_inch });
+                    }
+                }
+            }
+            let mut stop_controls: HashMap<u32, Vec<u32>> = HashMap::new();
+            for control in windwerk.controls.iter().filter(|c| c.kind == ValveControlKind::Switch) {
+                if !control.source_stop_ids.is_empty() { stop_controls.insert(control.id, control.source_stop_ids.clone()); }
+            }
+            let bron = ProjectWindSource { source_id: "A".into(), windwerk, stop_controls };
+            let klok = std::time::Instant::now();
+            let plan = match compile_project_wind(&[bron], &pipes) {
+                Ok(plan) => plan,
+                Err(fout) => { println!("   AFGEKEURD: {fout}"); continue; }
+            };
+            let laden = klok.elapsed();
+            let mut model = ProjectWindRuntime::new(&plan, 48_000).unwrap();
+            for stop in plan.controls.iter().flat_map(|c| &c.project_stop_ids) { model.set_stop_drawn(*stop, true); }
+            let mut vraag = [0.0f64; MAX_PROJECT_WIND_NODES];
+            let mut knopen: Vec<usize> = Vec::new();
+            for k in 0..plan.nodes.len() {
+                let p: Vec<f64> = plan.pipes.values().filter(|p| p.node == k).map(|p| f64::from(p.kg_s)).collect();
+                if p.is_empty() || plan.nodes[k].infinite { continue; }
+                vraag[k] = p.iter().sum::<f64>() / p.len() as f64;
+                knopen.push(k);
+            }
+            println!("   warmdraaien {laden:.1?}; rust {:?} inch",
+                knopen.iter().map(|&k| (plan.nodes[k].nominal_pa / 2.49089).round() / 100.0).collect::<Vec<_>>());
+            // Per lade zoveel gemiddelde pijpen tegelijk, telkens 60 s lang.
+            for aantal in [0.0, 6.0, 40.0] {
+                let (mut laag, mut hoog) = (f32::INFINITY, 0.0f32);
+                let klok = std::time::Instant::now();
+                model.set_demands(&vraag.map(|v| v * aantal));
+                for _ in 0..600 {
+                    render(&mut model, 4_800);
+                    for &k in &knopen { laag = laag.min(model.pressure_ratio(k)); hoog = hoog.max(model.pressure_ratio(k)); }
+                }
+                println!("   {aantal} pijpen per lade: {laag:.2}..{hoog:.2}; {:.2} % van een kern", klok.elapsed().as_secs_f64() / 0.6);
+            }
+        }
     }
 
     #[test]

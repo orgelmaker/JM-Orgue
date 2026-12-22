@@ -262,6 +262,9 @@ pub struct WindwerkDef {
     pub controls: Vec<ValveControlDef>,
     #[serde(default)]
     pub automation: WindAutomationDef,
+    /// Uit een gecomprimeerde definitie met leesbare klepbesturing.
+    #[serde(default)]
+    pub gecomprimeerd: bool,
 }
 
 fn getal(o: &FieldMap, veld: &str) -> Option<f32> {
@@ -402,7 +405,7 @@ impl WindwerkDef {
                 valve_control,
             })
         }).collect();
-        WindwerkDef { laden, verbindingen, controls: Vec::new(), automation: WindAutomationDef::default() }
+        WindwerkDef { laden, verbindingen, controls: Vec::new(), automation: WindAutomationDef::default(), gecomprimeerd: false }
     }
 
     /// Keep the complete backwards dependency closure of every wind valve.

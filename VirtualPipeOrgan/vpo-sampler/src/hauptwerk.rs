@@ -210,9 +210,14 @@ pub(crate) fn voeg_windwerk_toe(v: &mut crate::import_report::ImportReport, def:
         }
     };
     let laden = lees("WindCompartment");
-    let verbindingen = lees("WindCompartmentLinkage");
-    let mut w = crate::windwerk::WindwerkDef::uit_tabellen(&laden, &verbindingen);
-    if w.is_leeg() { return; }
+    let mut verbindingen = lees("WindCompartmentLinkage");
+    if compact.is_some() {
+        // Alleen Y staat in de bestanden: weggelaten is N (de klep staat open als de schakelaar uit is).
+        for o in verbindingen.iter_mut().filter(|o| o.velden.get("ValveControlTypeCode").is_some_and(|v| v.trim() == "2")) {
+            o.velden.entry("ValveOpenIfControllingSwitchEngaged".to_string()).or_insert_with(|| "N".to_string());
+        }
+    }
+    if crate::windwerk::WindwerkDef::uit_tabellen(&laden, &verbindingen).is_leeg() { return; }
     // Bij een gecomprimeerde definitie de klepbesturing via haar eigen, gecontroleerde vertaling. Klopt die voor één
     // van de vier tabellen niet, dan blijven ze alle vier onvertaald en geldt de klepbediening als onleesbaar.
     let besturing = compact.as_ref().and_then(|c| {
@@ -228,7 +233,13 @@ pub(crate) fn voeg_windwerk_toe(v: &mut crate::import_report::ImportReport, def:
         None => ([lees("SwitchLinkage"), lees("ContinuousControlLinkage"), lees("ContinuousControlDoubleLinkage"),
             lees("ContinuousControlStageSwitch")], laden),
     };
-    w.voeg_besturing_toe(&lees("Switch"), &lees("ContinuousControl"), &lees("Stop"), &[
+    let mut w = crate::windwerk::WindwerkDef::uit_tabellen(&laden, &verbindingen);
+    w.gecomprimeerd = compact.is_some() && !onleesbaar;
+    let schakelaars = compact.as_ref().map(|c| FieldMap::rijen_van_tabel("Switch", c.schakelaar_objecten(xml)))
+        .unwrap_or_else(|| lees("Switch"));
+    let stops = compact.as_ref().map(|c| FieldMap::rijen_van_tabel("Stop", c.netwerk_objecten(xml, "Stop")))
+        .filter(|s| !s.is_empty()).unwrap_or_else(|| lees("Stop"));
+    w.voeg_besturing_toe(&schakelaars, &lees("ContinuousControl"), &stops, &[
         ("SwitchLinkage", &switch_links),
         ("ContinuousControlLinkage", &continuous_links),
         ("ContinuousControlDoubleLinkage", &double_links),
@@ -3465,6 +3476,25 @@ mod tests {
             let w = compact_windverslag(koppelingen, "<f>127</f>");
             assert!(w.controls.iter().all(|c| c.issues.is_empty()), "{:?}", w.controls);
         }
+    }
+
+    #[test]
+    fn compact_windwerk_leest_beginstand_balgvorm_en_klepstand_uit_de_juiste_letters() {
+        let xml = r#"<Hauptwerk><ObjectList ObjectType="_General"><_General><Control_FileIsCompacted_AlwaysSetThisToNIfEditingManually>Y</Control_FileIsCompacted_AlwaysSetThisToNIfEditingManually></_General></ObjectList>
+<ObjectList ObjectType="Switch"><o><a>5</a><b>Motor</b><e>Y</e><i>Y</i></o><o><a>6</a><b>Afsluiter</b><i>Y</i></o><o><a>7</a><b>Los</b><e>Y</e><f>Y</f></o></ObjectList>
+<ObjectList ObjectType="ContinuousControl"><o><a>8</a><b>Klep</b><c>100</c></o><o><a>9</a><b>Een</b><f>1</f></o></ObjectList>
+<ObjectList ObjectType="WindCompartment"><o><a>1</a><b>Balg</b><g>Y</g><h>1.6</h><i>7</i><j>0.7</j><k>1</k><l>2</l><n>217</n><p>43</p><q>2.08</q><r>2</r></o><o><a>2</a><b>Lade</b></o></ObjectList>
+<ObjectList ObjectType="WindCompartmentLinkage"><o><a>1</a><b>2</b><d>2</d><e>5</e><f>Y</f><h>1</h></o><o><a>1</a><b>2</b><d>2</d><e>6</e><h>1</h></o><o><a>1</a><b>2</b><d>3</d><g>8</g><h>1</h></o></ObjectList></Hauptwerk>"#;
+        let mut report = crate::import_report::ImportReport::default();
+        voeg_windwerk_toe(&mut report, &mini_definition(), xml);
+        let w = report.windwerk.expect("windwerk");
+        assert!(w.gecomprimeerd);
+        let stand = |id: u32| w.controls.iter().find(|c| c.id == id).unwrap().default_value;
+        assert_eq!((stand(5), stand(6), stand(8)), (1.0, 0.0, 0.0), "e is de beginstand, en c is geen DefaultValue");
+        // Zonder letter f staat de klep open als de schakelaar uit is.
+        assert_eq!(w.verbindingen[1].valve_control, Some(crate::windwerk::ValveControlRef::Switch { control_id: 6, open_if_engaged: false }));
+        let balg = w.laden[0].balg.as_ref().unwrap();
+        assert_eq!((balg.shape_code, balg.gravity_center_distance_m, balg.moving_inertia_mass_kg), (Some(2), Some(2.08), Some(43.0)));
     }
 
     #[test]
