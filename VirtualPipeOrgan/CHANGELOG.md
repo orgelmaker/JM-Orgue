@@ -8,6 +8,7 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ### Orgelbouwer
 - **Meteen op druk.** Een orgel met eigen windwerk begint met draaiende ventilator en gevulde balgen. Bij sommige sets klonk een toon de eerste seconden na het laden te zacht.
+- **Paden in een project.** Paden in een opgeslagen project gebruiken overal hetzelfde scheidingsteken. Een project teruglezen gaf eerder een ander pad dan er was opgeslagen.
 
 ## [1.1.6] - 2026-12-22
 

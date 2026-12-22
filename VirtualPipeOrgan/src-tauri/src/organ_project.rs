@@ -232,10 +232,11 @@ fn text_path(path: &Path) -> String {
 }
 
 fn absolute_path(path: &Path, parent: &Path) -> PathBuf {
+    // Uit losse delen opgebouwd: overal hetzelfde scheidingsteken, ook als map en project `/` en `\` mengen.
     if path.is_absolute() {
-        path.to_path_buf()
+        path.components().collect()
     } else {
-        parent.join(path)
+        parent.join(path).components().collect()
     }
 }
 

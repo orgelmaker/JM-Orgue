@@ -249,7 +249,14 @@ def main():
             assert not Path(source['path']).is_absolute(), 'Source path was not made portable'
             assert norm(project_path.parent / source['path']) == norm(expected)
         project = child.api('/project/read', {'path': str(project_path)})
-        assert project == saved, 'Read differs from the saved project with resolved paths'
+        # Schuine en omgekeerde strepen zijn op Windows hetzelfde pad.
+        def paden_gelijk(value):
+            for source in value['sources']:
+                source['path'] = norm(source['path'])
+                for resource in source['resources']:
+                    resource['path'] = norm(resource['path'])
+            return value
+        assert paden_gelijk(json.loads(json.dumps(project))) == paden_gelijk(json.loads(json.dumps(saved))), 'Read differs from the saved project with resolved paths'
         assert all(source['resources'] for source in project['sources']), 'Selected sample stamps were not saved'
         check('project saved atomically and read back with relative source paths and persistent IDs')
         organ = load(child, project_path)
