@@ -131,7 +131,7 @@ pub fn load_prefs(app_data_dir: &Path) -> MidiArchivePrefs {
 pub fn save_prefs(app_data_dir: &Path, prefs: &MidiArchivePrefs) {
     let path = app_data_dir.join("midi_archive.json");
     if let Ok(json) = serde_json::to_string_pretty(prefs) {
-        if let Err(e) = std::fs::write(&path, json) {
+        if let Err(e) = crate::library::schrijf_atomair(&path, &json) {
             tracing::warn!("Failed to save midi_archive.json: {}", e);
         }
     }

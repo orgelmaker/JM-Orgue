@@ -392,9 +392,7 @@ pub struct StatusDto {
 pub fn set_polyphony(state: State<AppState>, voices: u32) -> Result<usize, String> {
     let n = (voices as usize).clamp(crate::audio::MIN_LIVE_VOICES, crate::audio::MAX_LIVE_VOICES);
     crate::audio::set_polyphony_target(n);
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    prefs.polyphony = Some(n as u32);
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| prefs.polyphony = Some(n as u32));
     info!("Polyfonie-kap ingesteld op {} stemmen", n);
     Ok(n)
 }
@@ -491,9 +489,7 @@ pub fn get_wind_status(state: State<AppState>) -> WindStatusDto {
 pub fn set_mix_cores(state: State<AppState>, cores: u32) -> Result<usize, String> {
     let n = (cores as usize).clamp(1, crate::audio::MAX_MENG_STUKKEN);
     crate::audio::set_meng_stukken(n);
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    prefs.mix_cores = Some(n as u32);
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| prefs.mix_cores = Some(n as u32));
     Ok(n)
 }
 
@@ -532,9 +528,7 @@ pub fn get_mix_cores() -> MixCoresDto {
 #[tauri::command]
 pub fn set_realtime_prioriteit(state: State<AppState>, on: bool) -> Result<MixCoresDto, String> {
     crate::rt_prioriteit::zet_aan(on);
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    prefs.realtime_prioriteit = Some(on);
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| prefs.realtime_prioriteit = Some(on));
     crate::audio::herbouw_mengpool();
     info!("Realtime-prioriteit van de mengwerkers: {}", if on { "aan" } else { "uit" });
     // De werkers hebben hun klasse hooguit een paar milliseconden na hun start
@@ -575,9 +569,7 @@ pub fn set_output_test_signal(channel: Option<u8>, kind: Option<u8>, level_db: O
 #[tauri::command]
 pub fn set_stereo_samples(state: State<AppState>, on: bool) -> Result<(), String> {
     vpo_sampler::set_stereo_loading(on);
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    prefs.stereo_samples = Some(on);
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| prefs.stereo_samples = Some(on));
     info!("Stereo-samples laden: {}", if on { "aan" } else { "uit (mono-mix)" });
     Ok(())
 }
@@ -636,9 +628,7 @@ pub fn get_staart_drempel() -> f32 { vpo_sampler::staart_drempel() }
 pub fn set_staart_drempel(state: State<AppState>, db: f32) -> f32 {
     vpo_sampler::set_staart_drempel(db);
     let gekozen = vpo_sampler::staart_drempel();
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    prefs.staart_drempel_db = Some(gekozen);
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| prefs.staart_drempel_db = Some(gekozen));
     info!("Drempel voor het afkappen van stille staarten: {} dBFS", gekozen);
     gekozen
 }
@@ -692,10 +682,10 @@ pub fn get_schijfcache(state: State<AppState>) -> SchijfcacheInfo {
 /// Schijfcache aan/uit en het maximum zetten; wordt bewaard in de audio-voorkeuren.
 #[tauri::command]
 pub fn set_schijfcache(state: State<AppState>, aan: bool, max_gb: u32) -> SchijfcacheInfo {
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    prefs.schijfcache = Some(aan);
-    prefs.schijfcache_max_gb = Some(max_gb.clamp(1, 1000));
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    let (prefs, ()) = crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| {
+        prefs.schijfcache = Some(aan);
+        prefs.schijfcache_max_gb = Some(max_gb.clamp(1, 1000));
+    });
     pas_schijfcache_toe(&state.app_data_dir, &prefs);
     info!("Schijfcache: {}, maximum {} GB", if aan { "aan" } else { "uit" }, max_gb);
     schijfcache_info_van(&state.app_data_dir)
@@ -717,9 +707,7 @@ pub fn get_sample_opslag() -> u8 { crate::audio::sample_opslag() }
 #[tauri::command]
 pub fn set_sample_opslag(state: State<AppState>, opslag: u8) -> u8 {
     crate::audio::set_sample_opslag(opslag);
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    prefs.sample_opslag = Some(crate::audio::sample_opslag());
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| prefs.sample_opslag = Some(crate::audio::sample_opslag()));
     info!("Samples in het geheugen: stand {} (actief na herladen van het orgel)", crate::audio::sample_opslag());
     crate::audio::sample_opslag()
 }
@@ -769,9 +757,7 @@ fn preload_geheugen_voor(keuzes: &[u32], buffers: u64) -> Vec<u64> {
 #[tauri::command]
 pub fn set_preload_ms(state: State<AppState>, ms: u32) -> Result<u32, String> {
     crate::audio::set_preload_ms(ms);
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    prefs.preload_ms = Some(crate::audio::preload_ms());
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| prefs.preload_ms = Some(crate::audio::preload_ms()));
     info!("Startbuffer per opname: {} ms (actief na herladen van het orgel)", crate::audio::preload_ms());
     Ok(crate::audio::preload_ms())
 }
@@ -1127,9 +1113,7 @@ pub fn get_geheugen() -> crate::geheugen::GeheugenDto {
 pub fn set_geheugen_volgt_vrij(state: State<AppState>, on: bool) -> Result<crate::geheugen::GeheugenDto, String> {
     crate::geheugen::zet_volgt_vrij(on);
     crate::geheugen::herbereken();
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    prefs.geheugenplafond_volgt_vrij = Some(on);
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| prefs.geheugenplafond_volgt_vrij = Some(on));
     info!("Geheugenplafond volgt het vrije geheugen: {}", if on { "aan" } else { "uit" });
     Ok(crate::geheugen::dto())
 }
@@ -8897,15 +8881,20 @@ pub fn get_basmanagement(state: State<AppState>) -> BasDto {
 pub(crate) fn set_basmanagement_inner(
     state: &AppState, aan: bool, kruis_hz: f32, sub_uitgang: u32, sub_niveau_db: f32, persist: bool,
 ) -> BasDto {
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    prefs.bas_aan = Some(aan);
-    prefs.bas_kruis_hz = Some(if kruis_hz.is_finite() { kruis_hz } else { vpo_audio::KRUIS_STANDAARD_HZ }
-        .clamp(vpo_audio::KRUIS_MIN_HZ, vpo_audio::KRUIS_MAX_HZ));
-    prefs.bas_sub_uitgang = Some(sub_uitgang.clamp(1, 1024));
-    prefs.bas_sub_niveau_db = Some(if sub_niveau_db.is_finite() { sub_niveau_db } else { 0.0 }.clamp(-24.0, 12.0));
-    if persist {
-        crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
-    }
+    let zet = |prefs: &mut crate::state::AudioPrefs| {
+        prefs.bas_aan = Some(aan);
+        prefs.bas_kruis_hz = Some(if kruis_hz.is_finite() { kruis_hz } else { vpo_audio::KRUIS_STANDAARD_HZ }
+            .clamp(vpo_audio::KRUIS_MIN_HZ, vpo_audio::KRUIS_MAX_HZ));
+        prefs.bas_sub_uitgang = Some(sub_uitgang.clamp(1, 1024));
+        prefs.bas_sub_niveau_db = Some(if sub_niveau_db.is_finite() { sub_niveau_db } else { 0.0 }.clamp(-24.0, 12.0));
+    };
+    let prefs = if persist {
+        crate::state::wijzig_audio_prefs(&state.app_data_dir, zet).0
+    } else {
+        let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
+        zet(&mut prefs);
+        prefs
+    };
     bas_toepassen(state, &prefs);
     info!(
         "Basmanagement ingesteld: {}, kruisfrequentie {:.0} Hz, sub op uitgang {}, niveau {:.1} dB{}",
@@ -8966,8 +8955,8 @@ pub(crate) fn set_output_eq_inner(state: &AppState, kind: &str, enabled: bool, b
             bandwidth: b.bandwidth, q: b.q, channel: b.channel,
         }).collect(),
     };
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
     if !persist {
+        let prefs = crate::state::load_audio_prefs(&state.app_data_dir);
         // Voorvertoning tijdens slepen in de grafiek (0.7.79): alleen naar de
         // audiothread als deze soort actief is; niets op schijf, badge ongemoeid.
         if prefs.active_output_profile.as_deref() == Some(kind.as_str()) {
@@ -8975,8 +8964,7 @@ pub(crate) fn set_output_eq_inner(state: &AppState, kind: &str, enabled: bool, b
         }
         return Ok(output_eq_naar_dto(state, &cfg, prefs.active_output_profile.clone()));
     }
-    prefs.output_eq.insert(kind.clone(), cfg.clone());
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    let (prefs, _) = crate::state::wijzig_audio_prefs(&state.app_data_dir, |p| p.output_eq.insert(kind.clone(), cfg.clone()));
     let actief = prefs.active_output_profile.as_deref() == Some(kind.as_str());
     if actief { eq_uitgang_toepassen(state); }
     info!("Uitgangscorrectie {}: enabled={}, {} banden, voorversterking {:.1} dB{}", kind, enabled, cfg.bands.len(), eff,
@@ -8986,10 +8974,8 @@ pub(crate) fn set_output_eq_inner(state: &AppState, kind: &str, enabled: bool, b
 
 pub(crate) fn set_active_output_profile_inner(state: &AppState, kind: Option<String>) -> Result<(), String> {
     let kind = match kind { Some(k) => Some(output_eq_kind(&k)?), None => None };
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    if prefs.active_output_profile != kind {
-        prefs.active_output_profile = kind.clone();
-        crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    if crate::state::load_audio_prefs(&state.app_data_dir).active_output_profile != kind {
+        crate::state::wijzig_audio_prefs(&state.app_data_dir, |p| p.active_output_profile = kind.clone());
         info!("Uitgangscorrectie volgt profielsoort: {}", kind.as_deref().unwrap_or("geen"));
     }
     eq_uitgang_toepassen(state);
@@ -9034,13 +9020,15 @@ pub fn read_eq_file(path: String) -> Result<Vec<u8>, String> {
 /// MIDI-actie 44 (0.7.78): de uitgangscorrectie van de actieve profielsoort
 /// aan/uit. Opslaan, toepassen, en de nieuwe stand teruggeven.
 pub(crate) fn toggle_output_eq_inner(state: &AppState) -> Result<OutputEqDto, String> {
-    let mut prefs = crate::state::load_audio_prefs(&state.app_data_dir);
-    let kind = prefs.active_output_profile.clone().ok_or_else(|| "Geen uitvoerprofiel actief".to_string())?;
-    let mut cfg = prefs.output_eq.get(&kind).cloned()
-        .unwrap_or_else(|| crate::state::OutputEqSaved { preamp_auto: true, ..Default::default() });
-    cfg.enabled = !cfg.enabled;
-    prefs.output_eq.insert(kind.clone(), cfg.clone());
-    crate::state::save_audio_prefs(&state.app_data_dir, &prefs);
+    let (_, gewisseld) = crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| {
+        let kind = prefs.active_output_profile.clone()?;
+        let mut cfg = prefs.output_eq.get(&kind).cloned()
+            .unwrap_or_else(|| crate::state::OutputEqSaved { preamp_auto: true, ..Default::default() });
+        cfg.enabled = !cfg.enabled;
+        prefs.output_eq.insert(kind.clone(), cfg.clone());
+        Some((kind, cfg))
+    });
+    let (kind, cfg) = gewisseld.ok_or_else(|| "Geen uitvoerprofiel actief".to_string())?;
     eq_uitgang_toepassen(state);
     info!("Uitgangscorrectie {} via MIDI: {}", kind, if cfg.enabled { "aan" } else { "uit" });
     Ok(output_eq_naar_dto(state, &cfg, Some(kind)))
