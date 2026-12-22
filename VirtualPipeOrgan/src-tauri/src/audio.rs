@@ -607,7 +607,12 @@ pub(crate) fn meng_stemmen_blok(
     let mut sl_buf = [0.0f32; MAX_BLOK_FRAMES];
     let mut sr_buf = [0.0f32; MAX_BLOK_FRAMES];
     let mut start = 0usize;
+    // Per bus een aaneengesloten blok: zo kan de compiler het optellen met SIMD doen.
+    // Alleen gebruikte bussen worden ingelezen en teruggeschreven.
+    let mut vlak_l = [[0.0f32; MAX_BLOK_FRAMES]; 32];
+    let mut vlak_r = [[0.0f32; MAX_BLOK_FRAMES]; 32];
     while start < bn_tot {
+        let mut gebruikt = 0u32;
         let bn = (bn_tot - start).min(MAX_BLOK_FRAMES);
         for voice in deel.iter_mut() {
             let div_idx = voice.c_div;
@@ -693,10 +698,17 @@ pub(crate) fn meng_stemmen_blok(
 
             // Pas 3: optellen in de mengbus.
             if !in_range { continue; }
-            for k in 0..bn {
-                let g = gains[k];
-                doel_l[start + k][bus_idx] += (sl_buf[k] * g) * pan_cos;
-                doel_r[start + k][bus_idx] += (sr_buf[k] * g) * pan_sin;
+            let (vl, vr) = (&mut vlak_l[bus_idx], &mut vlak_r[bus_idx]);
+            if gebruikt & (1 << bus_idx) == 0 {
+                gebruikt |= 1 << bus_idx;
+                for k in 0..bn { vl[k] = doel_l[start + k][bus_idx]; vr[k] = doel_r[start + k][bus_idx]; }
+            }
+            for ((d, &s), &g) in vl[..bn].iter_mut().zip(&sl_buf[..bn]).zip(&gains[..bn]) { *d += (s * g) * pan_cos; }
+            for ((d, &s), &g) in vr[..bn].iter_mut().zip(&sr_buf[..bn]).zip(&gains[..bn]) { *d += (s * g) * pan_sin; }
+        }
+        for b in 0..32 {
+            if gebruikt & (1 << b) != 0 {
+                for k in 0..bn { doel_l[start + k][b] = vlak_l[b][k]; doel_r[start + k][b] = vlak_r[b][k]; }
             }
         }
         start += bn;
@@ -2361,13 +2373,64 @@ impl PlayingVoice {
             VoiceSampleSource::PreloadOnly { preload, .. } => (&preload.attack_data, preload.attack_right.as_ref()),
         };
         let len = g.len;
+        // Voorwaarden voor de snelle route hieronder; ze dragen de `unsafe` van `hermite_stuk`. De vergelijking is
+        // onwaar voor NaN, en beide kanalen moeten `len` monsters hebben (een beschadigde set kan ongelijke kanalen hebben).
+        let rate_max = rates.iter().copied().fold(0.0f64, f64::max);
+        let snel_mag = !licht && rate_max > 0.0 && rate_max.is_finite() && rates.iter().all(|r| *r >= 0.0)
+            && len <= i32::MAX as usize && links.len() >= len && rechts.is_none_or(|r| r.len() >= len);
         // De lus hieronder wordt per soort opslag (C2) apart uitgeschreven: `data` en `right` hebben in elke tak een
         // vast type, dus er is per monster geen keuze. Voor f32 is de berekening dezelfde als vroeger.
         macro_rules! lus {
             ($data:expr, $right:expr) => {{
                 let data = $data;
                 let right = $right;
-        for (f, &rate) in rates.iter().enumerate() {
+        let bn = rates.len();
+        let mut f = 0usize;
+        while f < bn {
+            // Snelle route: een recht stuk zonder naad, einde, startbuffer-tekort of envelopewissel. `grens` ligt voor
+            // al die gevallen, met twee stappen marge; de gewone route hieronder handelt de rand zelf af.
+            let run = if !snel_mag || self.envelope != self.target_envelope || !(self.position >= 1.0) { 0 } else {
+                let no_loop = self.releasing || self.one_shot;
+                let mut grens = len as f64 - 3.0;
+                if no_loop {
+                    if self.one_shot { grens = grens.min(g.total_len as f64 - 2.0); }
+                } else {
+                    grens = grens.min(g.le as f64);
+                    if g.naad { grens = grens.min(g.le as f64 - g.xfade as f64); }
+                    if g.preload && !g.volledige_loop { grens = grens.min(g.le_raw as f64); }
+                }
+                let ruimte = (grens - self.position) / rate_max - 2.0;
+                if ruimte > 0.0 { (ruimte as usize).min(bn - f) } else { 0 }
+            };
+            if run >= 8 {
+                let mut idx = [0u32; MAX_BLOK_FRAMES];
+                let mut fr = [0.0f32; MAX_BLOK_FRAMES];
+                let run = run.min(MAX_BLOK_FRAMES);
+                let mut p = self.position;
+                for ((x, q), &r) in idx[..run].iter_mut().zip(fr[..run].iter_mut()).zip(&rates[f..f + run]) {
+                    // SAFETY: 1 <= p < len - 3 (zie `grens`), ruim binnen i32.
+                    let i = unsafe { p.to_int_unchecked::<i32>() };
+                    *x = i as u32;
+                    *q = (p - i as f64) as f32;
+                    p += r;
+                }
+                self.position = p;
+                let env = self.envelope;
+                // SAFETY: 1 <= i en i + 2 < len voor elk frame van dit stuk.
+                let ruw_l = unsafe { hermite_stuk(data, &idx[..run], &fr[..run], &mut uit_l[f..f + run]) };
+                let ruw_r = match right {
+                    Some(rd) => unsafe { hermite_stuk(rd, &idx[..run], &fr[..run], &mut uit_r[f..f + run]) },
+                    None => { uit_r[f..f + run].copy_from_slice(&uit_l[f..f + run]); ruw_l }
+                };
+                self.hist_prev = (ruw_l.0 + ruw_r.0) * 0.5;
+                self.hist_last = (ruw_l.1 + ruw_r.1) * 0.5;
+                self.age_samples += run as u64;
+                for v in uit_l[f..f + run].iter_mut() { *v *= env; }
+                for v in uit_r[f..f + run].iter_mut() { *v *= env; }
+                f += run;
+                continue;
+            }
+            let rate = rates[f];
             // Envelope (zelfde stappen als next_sample).
             if self.envelope < self.target_envelope {
                 self.envelope = (self.envelope + self.envelope_speed).min(self.target_envelope);
@@ -2436,6 +2499,7 @@ impl PlayingVoice {
             self.age_samples += 1;
             uit_l[f] = vl * self.envelope;
             uit_r[f] = vr * self.envelope;
+            f += 1;
         }
             }};
         }
@@ -2455,6 +2519,29 @@ impl PlayingVoice {
             (BR::I24(a), Some(BR::I24(b))) => lus!(&a, Some(&b)),
         }
     }
+}
+
+/// Hermite-interpolatie (zelfde formule als `interp`) over een recht stuk; geeft de laatste twee monsters terug.
+///
+/// # Safety
+/// `idx`, `fr` en `uit` zijn even lang (minstens 2), en voor elke i in idx geldt 1 <= i en i + 2 < data.n().
+#[inline(always)]
+unsafe fn hermite_stuk<B: Bron + ?Sized>(data: &B, idx: &[u32], fr: &[f32], uit: &mut [f32]) -> (f32, f32) {
+    for ((u, &i), &frac) in uit.iter_mut().zip(idx).zip(fr) {
+        let i = i as usize;
+        let xm1 = data.at_snel(i - 1);
+        let x0 = data.at_snel(i);
+        let x1 = data.at_snel(i + 1);
+        let x2 = data.at_snel(i + 2);
+        let c = (x1 - xm1) * 0.5;
+        let v = x0 - x1;
+        let w = c + v;
+        let a = w + v + (x2 - x0) * 0.5;
+        let b = w + a;
+        *u = ((a * frac - b) * frac + c) * frac + x0;
+    }
+    let n = uit.len();
+    (uit[n - 2], uit[n - 1])
 }
 
 /// Zie `PlayingVoice::lees_geom`.

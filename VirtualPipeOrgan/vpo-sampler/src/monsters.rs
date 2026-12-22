@@ -25,9 +25,15 @@ pub(crate) const SCHAAL_24: f32 = 1.0 / 8388608.0;
 pub trait Bron {
     fn n(&self) -> usize;
     fn at(&self, i: usize) -> f32;
+    /// # Safety
+    /// `i < self.n()`.
+    #[inline(always)]
+    unsafe fn at_snel(&self, i: usize) -> f32 { self.at(i) }
 }
 
 impl Bron for [f32] {
+    #[inline(always)]
+    unsafe fn at_snel(&self, i: usize) -> f32 { *self.get_unchecked(i) }
     #[inline(always)]
     fn n(&self) -> usize {
         self.len()
@@ -66,6 +72,8 @@ pub struct I16Bron<'a>(pub &'a [i16]);
 
 impl Bron for I16Bron<'_> {
     #[inline(always)]
+    unsafe fn at_snel(&self, i: usize) -> f32 { *self.0.get_unchecked(i) as f32 * SCHAAL_16 }
+    #[inline(always)]
     fn n(&self) -> usize {
         self.0.len()
     }
@@ -82,6 +90,12 @@ impl Bron for I16Bron<'_> {
 pub struct I24Bron<'a>(pub &'a [u8]);
 
 impl Bron for I24Bron<'_> {
+    #[inline(always)]
+    unsafe fn at_snel(&self, i: usize) -> f32 {
+        debug_assert!(i < self.n());
+        let w = u32::from_le((self.0.as_ptr().add(3 * i) as *const u32).read_unaligned());
+        (((w << 8) as i32) >> 8) as f32 * SCHAAL_24
+    }
     #[inline(always)]
     fn n(&self) -> usize {
         (self.0.len() - 1) / 3
