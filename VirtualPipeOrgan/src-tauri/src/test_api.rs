@@ -990,7 +990,7 @@ fn allowed_action_code(code: u32, n_divisions: usize) -> bool {
 }
 
 /// POST /action/{code}: als een MIDI-piston via het preset-trigger-kanaal
-/// (SetzerBar leegt het elke 100 ms in het hoofdvenster).
+/// (SetzerBar leegt het in het hoofdvenster: meteen na het seintje, anders binnen 100 ms).
 fn handle_action(state: &AppState, code_str: &str) -> Result<Value, (u16, String)> {
     let code: u32 = code_str.parse().map_err(|_| (400u16, format!("Ongeldige actiecode: {}", code_str)))?;
     let n_div = state.loaded_organ_info.read().as_ref().map(|o| o.divisions.len()).unwrap_or(0);
@@ -1007,6 +1007,7 @@ fn handle_action(state: &AppState, code_str: &str) -> Result<Value, (u16, String
     }
     state.preset_trigger_tx.try_send(code)
         .map_err(|_| (503u16, "piston-wachtrij vol — staat het orgelscherm open?".to_string()))?;
+    AppState::meld_preset_trigger(&state.app_handle);
     info!("remote: actie {}", code);
     Ok(json!({ "code": code, "queued": true }))
 }

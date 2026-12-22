@@ -1,6 +1,7 @@
 <script>
   import { onMount, onDestroy, createEventDispatcher, tick } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
   import { midiLearn } from '../lib/midiLearn.js';
   import { midiActionTargets } from '../lib/midiActions.js';
   import { t, tx, locale } from '../lib/i18n.js';
@@ -54,6 +55,13 @@
 
   // MIDI polling interval
   let pollInterval;
+  // Eén lezer tegelijk, en elke actie afgerond vóór de volgende: anders kan een
+  // snelle reeks (registers + SET + cijfer) door elkaar lopen.
+  const MAX_TRIGGERS_PER_KEER = 256;
+  let triggersBezig = false;
+  let triggersOpnieuw = false;
+  let vernietigd = false;
+  let stopTriggerSeintje = null;
 
   // Action code mapping
   const ACTION_SET = 10;
@@ -181,16 +189,21 @@
       // Eerst opgespaarde triggers van vóór het mounten WEGGOOIEN: dat waren
       // oude piston-drukken (bv. tijdens een orgel-load) die anders nu in één
       // keer afgespeeld werden (auditbevinding 9).
+      triggersBezig = true;
       (async () => {
         try {
-          for (let i = 0; i < 20; i++) {
+          for (let i = 0; i < MAX_TRIGGERS_PER_KEER; i++) {
             const t = await invoke('poll_preset_trigger');
             if (t === null || t === undefined) break;
           }
-        } catch (e) {}
+        } catch (e) {} finally { triggersBezig = false; }
       })();
-      // Poll for MIDI triggers every 100ms
+      // De backend geeft een seintje zodra er een actie klaarstaat. De poll
+      // blijft als vangnet en als hartslag voor de afstandsbediening.
       pollInterval = setInterval(pollMidiTriggers, 100);
+      listen('jm-orgue:preset-trigger', () => { triggersOpnieuw = true; pollMidiTriggers(); })
+        .then((stop) => { if (vernietigd) stop(); else stopTriggerSeintje = stop; })
+        .catch(() => {});
     }
     crescPollInterval = setInterval(pollCrescendoState, 100);
     // Close context menu on click elsewhere
@@ -203,6 +216,8 @@
   });
 
   onDestroy(() => {
+    vernietigd = true;
+    if (stopTriggerSeintje) stopTriggerSeintje();
     if (balkObserver) balkObserver.disconnect();
     if (pollInterval) clearInterval(pollInterval);
     if (crescPollInterval) clearInterval(crescPollInterval);
@@ -238,8 +253,22 @@
     }
   }
 
-  // Get current drawn stop IDs from organInfo
-  function getDrawnStopIds() {
+  // `organInfo` komt uit een poll en loopt tot 300 ms achter. Bij het opslaan en
+  // oproepen telt de stand van nu: die vragen we aan de backend.
+  async function actueelOrgel() {
+    try {
+      const vers = await invoke('get_organ_info');
+      if (vers?.divisions && vers.id === organInfo?.id) {
+        // Speelgoed is een divisie die alleen de Console kent (buildDisplayOrgan).
+        const speelgoed = organInfo.divisions.filter((d) => d.__toy_division);
+        return { ...vers, divisions: [...vers.divisions, ...speelgoed] };
+      }
+    } catch (e) {}
+    return organInfo;
+  }
+
+  // Get current drawn stop IDs
+  function getDrawnStopIds(organInfo) {
     if (!organInfo?.divisions) return [];
     const ids = [];
     for (const div of organInfo.divisions) {
@@ -250,8 +279,8 @@
     return ids;
   }
 
-  // Get current active coupler IDs from organInfo
-  function getActiveCouplerIds() {
+  // Get current active coupler IDs
+  function getActiveCouplerIds(organInfo) {
     if (!organInfo?.couplers) return [];
     return organInfo.couplers.filter(c => c.active).map(c => c.id);
   }
@@ -268,8 +297,9 @@
     let claims = [];
     try { claims = await invoke('get_crescendo_claims'); } catch (e) { claims = []; }
     const claimed = new Set(Array.isArray(claims) ? claims : []);
-    const stopIds = getDrawnStopIds().filter(id => !claimed.has(id) && !buitenStops.has(id));
-    const couplerIds = getActiveCouplerIds().filter(id => !claimed.has(id) && !buitenKoppels.has(id));
+    const nu = await actueelOrgel();
+    const stopIds = getDrawnStopIds(nu).filter(id => !claimed.has(id) && !buitenStops.has(id));
+    const couplerIds = getActiveCouplerIds(nu).filter(id => !claimed.has(id) && !buitenKoppels.has(id));
     presets[num] = { stops: stopIds, couplers: couplerIds };
     presets = presets; // trigger reactivity
     savePresetsToStorage();
@@ -291,8 +321,9 @@
       couplerIds = preset.couplers || [];
     }
     // Buiten de combinaties gehouden schakelaars houden hun huidige stand.
-    if (buitenStops.size) stopIds = [...stopIds.filter(id => !buitenStops.has(id)), ...getDrawnStopIds().filter(id => buitenStops.has(id))];
-    if (buitenKoppels.size) couplerIds = [...couplerIds.filter(id => !buitenKoppels.has(id)), ...getActiveCouplerIds().filter(id => buitenKoppels.has(id))];
+    const nu = buitenStops.size || buitenKoppels.size ? await actueelOrgel() : null;
+    if (buitenStops.size) stopIds = [...stopIds.filter(id => !buitenStops.has(id)), ...getDrawnStopIds(nu).filter(id => buitenStops.has(id))];
+    if (buitenKoppels.size) couplerIds = [...couplerIds.filter(id => !buitenKoppels.has(id)), ...getActiveCouplerIds(nu).filter(id => buitenKoppels.has(id))];
     try {
       await invoke('set_drawn_stops', { stopIds });
       await invoke('set_active_couplers', { couplerIds });
@@ -309,9 +340,9 @@
     }
     const presetNum = currentBank * 10 + d;
     if (setMode) {
-      savePreset(presetNum);
+      return savePreset(presetNum);
     } else {
-      loadPreset(presetNum);
+      return loadPreset(presetNum);
     }
   }
 
@@ -325,7 +356,7 @@
     }
     const base = currentPreset >= 0 ? currentPreset : 0;
     const next = Math.max(0, Math.min(999, base + delta));
-    loadPreset(next);
+    return loadPreset(next);
   }
 
   // General Cancel - all stops off, all couplers off, reset
@@ -455,32 +486,42 @@
 
   // Poll for incoming MIDI preset triggers
   async function pollMidiTriggers() {
+    if (triggersBezig) return;
+    triggersBezig = true;
     try {
-      const triggered = await invoke('poll_preset_trigger');
-      if (triggered !== null && triggered !== undefined) {
-        handleMidiAction(triggered);
-      }
+      do {
+        triggersOpnieuw = false;
+        for (let i = 0; i < MAX_TRIGGERS_PER_KEER && !vernietigd; i++) {
+          const triggered = await invoke('poll_preset_trigger');
+          if (triggered === null || triggered === undefined) break;
+          try { await handleMidiAction(triggered); }
+          catch (e) { console.error('MIDI-actie mislukt:', triggered, e); }
+        }
+      } while (triggersOpnieuw && !vernietigd);
     } catch (e) {
       // Silently ignore poll errors
+    } finally {
+      triggersBezig = false;
     }
   }
 
-  // Handle a triggered action (from MIDI or UI)
+  // Handle a triggered action (from MIDI or UI). Geeft een promise terug als de
+  // actie de backend aanspreekt, zodat de poll erop kan wachten.
   function handleMidiAction(actionCode) {
     if (actionCode >= 0 && actionCode <= 9) {
-      digitPressed(actionCode);
+      return digitPressed(actionCode);
     } else if (actionCode === ACTION_SET) {
       toggleSetMode();
     } else if (actionCode === ACTION_GC) {
-      generalCancel();
+      return generalCancel();
     } else if (actionCode === ACTION_MINUS1) {
-      stepPreset(-1);
+      return stepPreset(-1);
     } else if (actionCode === ACTION_PLUS1) {
-      stepPreset(1);
+      return stepPreset(1);
     } else if (actionCode === ACTION_MINUS10) {
-      stepPreset(-10);
+      return stepPreset(-10);
     } else if (actionCode === ACTION_PLUS10) {
-      stepPreset(10);
+      return stepPreset(10);
     } else if (actionCode >= ACTION_M_BASE && actionCode < ACTION_M_BASE + 8) {
       // Direct memory level kiezen: M1..M8
       switchMemoryLevel(actionCode - ACTION_M_BASE + 1);
@@ -493,11 +534,11 @@
     } else {
       const target = midiActions.get(actionCode);
       if (target?.kind === 'stop') {
-        invoke('toggle_stop', { stopId: target.item.id }).catch(console.error);
+        return invoke('toggle_stop', { stopId: target.item.id }).catch(console.error);
       } else if (target?.kind === 'coupler') {
-        invoke('toggle_coupler', { couplerId: target.item.id }).catch(console.error);
+        return invoke('toggle_coupler', { couplerId: target.item.id }).catch(console.error);
       } else if (target?.kind === 'piston') {
-        invoke('piston_druk', { index: target.item.index, ingedrukt: true }).catch(console.error);
+        return invoke('piston_druk', { index: target.item.index, ingedrukt: true }).catch(console.error);
       }
     }
   }
