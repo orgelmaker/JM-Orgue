@@ -7,7 +7,6 @@
   import Console from './components/Console.svelte';
   import StatusBar from './components/StatusBar.svelte';
   import PanelApp from './components/PanelApp.svelte';
-  import NotationWindow from './components/NotationWindow.svelte';
   import ImportVerslag from './components/ImportVerslag.svelte';
   import { t, tx } from './lib/i18n.js';
   import { loadAudioProfiles, profileMatchesOutput, deriveProfileFromOutput as deriveProfile, AUDIO_PROFILES_KEY } from './lib/audioProfiles.js';
@@ -2027,7 +2026,7 @@
 
 {#if isNotation}
   <!-- Notatievenster: MIDI-opname als notenschrift (bladmuziek). -->
-  <NotationWindow />
+  {#await import('./components/NotationWindow.svelte') then m}<svelte:component this={m.default} />{/await}
 {:else if isPanel}
   <!-- Extra registerscherm: secundaire App-shell (Header optioneel + volledige
        Console in secondary-modus + StatusBar) — zie PanelApp.svelte. -->
