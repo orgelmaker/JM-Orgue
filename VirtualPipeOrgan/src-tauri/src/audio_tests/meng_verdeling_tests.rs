@@ -502,6 +502,84 @@ fn compacte_opslag_speelt_bit_identiek() {
     }
 }
 
+/// De snelle route in `lees_blok` leest zonder grenscontrole. Deze proef zoekt de randen op: willekeurige lengtes,
+/// lussen, posities, snelheden (ook 0 en ver boven 1), blokmaten en opslagsoorten, steeds bit voor bit tegen de oude
+/// route per monster. In een debugbouw vangt `get_unchecked` een leesfout buiten de grenzen zelf ook af.
+#[test]
+fn snelle_leesroute_op_willekeurige_randen() {
+    let mut staat = 0x9E37_79B9_7F4A_7C15u64;
+    let mut kies = |n: usize| {
+        staat ^= staat << 13;
+        staat ^= staat >> 7;
+        staat ^= staat << 17;
+        (staat % n.max(1) as u64) as usize
+    };
+    for ronde in 0..4000 {
+        let len = if kies(3) == 0 { 2 + kies(40) } else { 64 + kies(4000) };
+        let stereo = kies(2) == 0;
+        let ls = kies(len);
+        let le = ls + 1 + kies(len - ls);
+        let soort = kies(5);
+        let one_shot = soort == 1;
+        let uitklinken = kies(5) == 0;
+        let doel_env = [1.0f32, 0.7, 0.0][kies(3)];
+        let gelijk_env = kies(4) != 0;
+        // Vaak vlak voor een rand beginnen: lus-einde, naad of einde van de opname.
+        let rand = if kies(2) == 0 { le } else { len };
+        let positie = (if kies(3) == 0 { kies(len) } else { rand.saturating_sub(kies(300)) }) as f64 + kies(1000) as f64 / 1000.0;
+        let bits = [0u32, 16, 24][kies(3)];
+        let bouw = || {
+            let mut v = if soort < 3 {
+                PlayingVoice::new_from_sample(volledig(len, stereo, if soort == 2 { None } else { Some((ls as u64, le as u64)) }, 0.3), 1, 1, 60, 1.0)
+            } else {
+                let lus = if soort == 3 { (Some(ls as u64), Some(le as u64)) } else { (Some(ls as u64), Some(len as u64 * 5)) };
+                PlayingVoice::new_from_preload(preload(len, len * 6, stereo, lus, 0.9), 1, 1, 60, 1.0, 48000)
+            };
+            if bits != 0 { kwantiseer(&mut v, bits, true); }
+            v.one_shot = one_shot;
+            v.releasing = uitklinken;
+            v.position = positie;
+            v.target_envelope = doel_env;
+            v.envelope = if gelijk_env { doel_env } else { 0.5 };
+            v.envelope_speed = 0.003;
+            v
+        };
+        let (mut oud, mut nieuw) = (bouw(), bouw());
+        let Some(geom) = nieuw.lees_geom() else { continue };
+        let basis = [0.0, 0.03, 0.5, 1.0, 1.7, 4.0, 37.5][kies(7)];
+        for blok in 0..3 {
+            let bn = 1 + kies(MAX_BLOK_FRAMES);
+            let rates: Vec<f64> = (0..bn).map(|f| basis * (1.0 + 0.02 * ((blok * 256 + f) as f64 * 0.07).sin())).collect();
+            let (mut ul, mut ur) = (vec![0.0f32; bn], vec![0.0f32; bn]);
+            nieuw.lees_blok(&geom, &rates, &mut ul, &mut ur, false);
+            for f in 0..bn {
+                oud.rate = rates[f];
+                let (a, b) = oud.next_sample(false);
+                assert_eq!((a.to_bits(), b.to_bits()), (ul[f].to_bits(), ur[f].to_bits()),
+                    "ronde {ronde} blok {blok} frame {f}: len {len} lus {ls}-{le} soort {soort} positie {positie} snelheid {basis} bits {bits}");
+            }
+            assert_eq!(oud.position.to_bits(), nieuw.position.to_bits(), "positie, ronde {ronde}");
+            assert_eq!((oud.hist_last.to_bits(), oud.hist_prev.to_bits()), (nieuw.hist_last.to_bits(), nieuw.hist_prev.to_bits()), "historie, ronde {ronde}");
+            assert_eq!((oud.releasing, oud.preload_wrapped, oud.age_samples), (nieuw.releasing, nieuw.preload_wrapped, nieuw.age_samples), "stand, ronde {ronde}");
+        }
+    }
+}
+
+/// Ongeldige snelheden mogen de snelle route nooit in: daar zou de index ongedefinieerd zijn.
+#[test]
+fn ongeldige_snelheden_nemen_de_gewone_route() {
+    for fout in [f64::NAN, f64::INFINITY, -1.0] {
+        let mut v = scenario(0);
+        v.position = 100.0;
+        let geom = v.lees_geom().unwrap();
+        let mut rates = vec![1.0f64; 64];
+        rates[20] = fout;
+        let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        v.lees_blok(&geom, &rates, &mut l, &mut r, false);
+        assert!(l[..20].iter().all(|x| x.is_finite()));
+    }
+}
+
 /// Kosten van de mengkern per soort opslag (C2): dezelfde stemmen als f32, compact 16-bit en compact 24-bit door de
 /// snelle leesroute. Handmatig, in releasemodus:
 /// `cargo test --release -p vpo-app kosten_per_soort -- --ignored --nocapture`.
