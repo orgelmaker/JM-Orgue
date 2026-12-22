@@ -1528,10 +1528,12 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
     let wind = if wind_kept.is_empty() {
         None
     } else {
-        Some(crate::windwerk_set::compile_project_wind(
+        let mut plan = crate::windwerk_set::compile_project_wind(
             &wind_kept,
             &wind_pipes,
-        )?)
+        )?;
+        crate::windwerk_set::begin_op_druk(&mut plan)?;
+        Some(plan)
     };
     let mut import_report = ImportReport::uit_definitie(
         "project",

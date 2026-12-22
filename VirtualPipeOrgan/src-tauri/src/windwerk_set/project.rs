@@ -109,6 +109,8 @@ struct Begintoestand {
     extensions: Vec<f64>,
     control_values: Vec<f32>,
     automation: AutomationRuntime,
+    /// Ook voor leesbare bronnen (`begin_op_druk`); anders alleen voor de gecomprimeerde.
+    alles: bool,
 }
 
 fn nonnegative(value: f32) -> bool {
@@ -700,6 +702,7 @@ fn draai_warm(plan: &mut ProjectWindPlan, pipes: &[ProjectWindPipe]) -> Result<(
     let start = Begintoestand {
         pressure: model.pressure.clone(), positions: model.bellows_positions.clone(), velocities: model.bellows_velocities.clone(),
         extensions: model.bellows_extensions.clone(), control_values: model.control_values.clone(), automation: model.automation.clone(),
+        alles: false,
     };
     // Vol spel: van elk register op een lade acht gemiddelde pijpen tegelijk. De druk mag zakken, zoals bij een echt
     // orgel, maar nooit wegvallen doordat alle balgen samen leeg zijn; dat hoor je als een gat.
@@ -866,13 +869,13 @@ impl ProjectWindRuntime {
             enabled: true,
         };
         if let Some(start) = &plan.start {
-            for (i, node) in plan.nodes.iter().enumerate().filter(|(_, node)| node.implicit) {
+            for (i, node) in plan.nodes.iter().enumerate().filter(|(_, node)| node.implicit || start.alles) {
                 runtime.pressure[i] = if node.infinite { node.nominal_pa } else { start.pressure[i] };
                 runtime.bellows_positions[i] = start.positions[i];
                 runtime.bellows_velocities[i] = start.velocities[i];
                 runtime.bellows_extensions[i] = start.extensions[i];
             }
-            let bronnen: HashSet<&str> = plan.nodes.iter().filter(|n| n.implicit).map(|n| n.source_id.as_str()).collect();
+            let bronnen: HashSet<&str> = plan.nodes.iter().filter(|n| n.implicit || start.alles).map(|n| n.source_id.as_str()).collect();
             for (i, _) in plan.controls.iter().enumerate().filter(|(_, c)| bronnen.contains(c.source_id.as_str())) {
                 runtime.control_values[i] = start.control_values[i];
             }
@@ -1144,6 +1147,22 @@ impl ProjectWindRuntime {
             output[i] = self.smooth[i];
         }
     }
+}
+
+/// Laat alle bronnen 20 s modeltijd opstarten, zodat het orgel meteen op druk is. Veel sets starten hun ventilator en
+/// vullen hun balgen pas na het laden; de eerste seconden klonk een toon dan te zacht of viel hij weg.
+pub fn begin_op_druk(plan: &mut ProjectWindPlan) -> Result<(), String> {
+    const FREQUENTIE: u32 = 8_000;
+    let mut model = ProjectWindRuntime::new(plan, FREQUENTIE)?;
+    let mut uitvoer = [0.0f32; MAX_PROJECT_WIND_NODES];
+    for _ in 0..20 * FREQUENTIE {
+        model.process_frame(&mut uitvoer);
+    }
+    plan.start = Some(std::sync::Arc::new(Begintoestand {
+        pressure: model.pressure, positions: model.bellows_positions, velocities: model.bellows_velocities,
+        extensions: model.bellows_extensions, control_values: model.control_values, automation: model.automation, alles: true,
+    }));
+    Ok(())
 }
 
 /// Proefdraai buiten de audio-thread, voordat een bronwindnetwerk gebruikt wordt: 20 s zonder spelen, alle kleppen in
@@ -1956,6 +1975,25 @@ mod tests {
     fn trial_run_accepts_a_network_that_holds_pressure() {
         let plan = compile_project_wind(&[source("A")], &[pipe(1, "A"), pipe(2, "A")]).unwrap();
         assert_eq!(proefdraai(&plan), Ok(()));
+    }
+
+    #[test]
+    fn organ_starts_at_the_state_reached_after_the_blower_has_started() {
+        use vpo_sampler::windwerk::WindContinuousLinkModel;
+        // De toevoerklep gaat pas open als de trage regelaar oploopt; de lade lekt.
+        let mut bron = timed_source(WindContinuousLinkModel::Willis { milliseconds_per_step: 1000.0 });
+        bron.windwerk.controls[1].default_value = 1.0;
+        bron.windwerk.laden.push(WindLadeDef { id: 9, naam: "Buiten".into(), oneindig: true, ..Default::default() });
+        bron.windwerk.verbindingen.push(WindVerbindingDef { van: 2, naar: 9, stroom_kg_s: 0.002, ref_inch: 1.0, ..Default::default() });
+        let mut plan = compile_project_wind(&[bron], &[pipe(1, "A")]).unwrap();
+        let knoop = plan.pipes[&(1, 1)].node;
+        let laagste = |plan: &ProjectWindPlan| {
+            let mut model = ProjectWindRuntime::new(plan, 48_000).unwrap();
+            (0..40).map(|_| { render(&mut model, 2_400); model.pressure_ratio(knoop) }).fold(f32::INFINITY, f32::min)
+        };
+        assert!(laagste(&plan) < 0.97, "zonder opstarten zakt de druk eerst weg: {}", laagste(&plan));
+        begin_op_druk(&mut plan).unwrap();
+        assert!(laagste(&plan) > 0.98, "{}", laagste(&plan));
     }
 
     #[test]

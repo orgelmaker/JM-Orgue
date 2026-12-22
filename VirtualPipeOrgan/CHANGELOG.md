@@ -6,6 +6,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+### Orgelbouwer
+- **Meteen op druk.** Een orgel met eigen windwerk begint met draaiende ventilator en gevulde balgen. Bij sommige sets klonk een toon de eerste seconden na het laden te zacht.
+
 ## [1.1.6] - 2026-12-22
 
 ### Orgelbouwer
