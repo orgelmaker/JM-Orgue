@@ -6,6 +6,8 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+## [1.1.5] - 2026-12-22
+
 ### Orgelbouwer
 - **Vangnet voor automatische windkleppen.** In een gecomprimeerde Hauptwerk-set is niet te lezen hoe een windklep automatisch bediend wordt. Heeft een bron zulke kleppen, dan speelt hij in de Orgelbouwer voortaan altijd met het gewone windmodel, ook als de set een beginstand noemt. Zo kan een klep die ten onrechte dicht blijft de toon niet meer laten wegvallen. De melding staat bij de aandachtspunten van de bron. Rechtstreeks geladen orgels veranderen niet.
 
