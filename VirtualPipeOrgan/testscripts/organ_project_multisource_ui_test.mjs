@@ -173,7 +173,10 @@ try {
 
   await page.evaluate(sourcePath => window.__test.inspectFailures[sourcePath] = 'Deze testbron is tijdelijk onleesbaar', sourcePath(4));
   await source(3).getByRole('button', { name: 'Controleer', exact: true }).click();
-  await source(3).getByText('Deze testbron is tijdelijk onleesbaar', { exact: true }).waitFor();
+  // De melding deelt haar vak met de knop Log opslaan… (sinds 1.1.2).
+  const sourceError = source(3).getByRole('alert').filter({ hasText: 'Deze testbron is tijdelijk onleesbaar' });
+  await sourceError.waitFor();
+  assert(await sourceError.getByRole('button', { name: 'Log opslaan…', exact: true }).isVisible());
   assert(await page.getByTestId('organ-project-save').isDisabled());
   await source(3).getByRole('button', { name: 'Bron 3 verwijderen', exact: true }).click();
   await page.getByRole('button', { name: 'Doorgaan', exact: true }).click();
