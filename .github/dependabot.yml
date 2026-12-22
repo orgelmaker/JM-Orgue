@@ -11,3 +11,24 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "Acties"
+  # Rust- en npm-afhankelijkheden: alleen veiligheidsmeldingen en kleine updates, één keer per maand gebundeld.
+  - package-ecosystem: "cargo"
+    directory: "/VirtualPipeOrgan"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    groups:
+      rust:
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "Rust"
+  - package-ecosystem: "npm"
+    directory: "/VirtualPipeOrgan/ui"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    groups:
+      npm:
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "npm"

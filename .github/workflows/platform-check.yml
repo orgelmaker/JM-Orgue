@@ -2,8 +2,8 @@
 #
 # Waarom apart van tests.yml: die draait bij elke push op Windows en moet groen
 # blijven. Deze taak is er om te ONDERZOEKEN hoe ver de andere platformen komen,
-# en start daarom alleen handmatig (Actions → Platformcontrole → Run workflow).
-# Blijkt hij stabiel, dan kan hij als extra taak in tests.yml.
+# en start handmatig (Actions → Platformcontrole → Run workflow) en bij elke gepubliceerde release, zodat een fout
+# op macOS of Linux niet pas bij een gebruiker opvalt.
 #
 # Wat er per platform gebeurt:
 #   1. frontend bouwen
@@ -16,6 +16,8 @@ name: Platformcontrole (macOS en Linux)
 
 on:
   workflow_dispatch:
+  release:
+    types: [published]
 
 jobs:
   controle:
