@@ -1518,8 +1518,9 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
             continue;
         }
         let own: Vec<_> = wind_pipes.iter().filter(|pipe| pipe.source_id == source.source_id).cloned().collect();
-        match crate::windwerk_set::compile_project_wind(std::slice::from_ref(&source), &own) {
-            Ok(_) => wind_kept.push(source),
+        match crate::windwerk_set::compile_project_wind(std::slice::from_ref(&source), &own)
+            .and_then(|plan| crate::windwerk_set::proefdraai(&plan)) {
+            Ok(()) => wind_kept.push(source),
             Err(reason) => { wind_rejected.insert(source.source_id.clone(), reason); }
         }
     }

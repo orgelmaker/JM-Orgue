@@ -213,10 +213,21 @@ pub(crate) fn voeg_windwerk_toe(v: &mut crate::import_report::ImportReport, def:
     let verbindingen = lees("WindCompartmentLinkage");
     let mut w = crate::windwerk::WindwerkDef::uit_tabellen(&laden, &verbindingen);
     if w.is_leeg() { return; }
-    let switch_links = lees("SwitchLinkage");
-    let continuous_links = lees("ContinuousControlLinkage");
-    let double_links = lees("ContinuousControlDoubleLinkage");
-    let stage_switches = lees("ContinuousControlStageSwitch");
+    // Bij een gecomprimeerde definitie de klepbesturing via haar eigen, gecontroleerde vertaling. Klopt die voor één
+    // van de vier tabellen niet, dan blijven ze alle vier onvertaald en geldt de klepbediening als onleesbaar.
+    let besturing = compact.as_ref().and_then(|c| {
+        let mut t = ["SwitchLinkage", "ContinuousControlLinkage", "ContinuousControlDoubleLinkage", "ContinuousControlStageSwitch"]
+            .map(|tabel| c.besturing_objecten(xml, tabel).map(|rijen| FieldMap::rijen_van_tabel(tabel, rijen)));
+        let alle = t.iter().all(Option::is_some);
+        alle.then(|| (t.each_mut().map(|r| r.take().unwrap_or_default()),
+            FieldMap::rijen_van_tabel("WindCompartment", c.windlade_objecten(xml))))
+    });
+    let onleesbaar = compact.is_some() && besturing.is_none();
+    let ([switch_links, continuous_links, double_links, stage_switches], laden) = match besturing {
+        Some(b) => b,
+        None => ([lees("SwitchLinkage"), lees("ContinuousControlLinkage"), lees("ContinuousControlDoubleLinkage"),
+            lees("ContinuousControlStageSwitch")], laden),
+    };
     w.voeg_besturing_toe(&lees("Switch"), &lees("ContinuousControl"), &lees("Stop"), &[
         ("SwitchLinkage", &switch_links),
         ("ContinuousControlLinkage", &continuous_links),
@@ -225,7 +236,7 @@ pub(crate) fn voeg_windwerk_toe(v: &mut crate::import_report::ImportReport, def:
         ("WindCompartment", &laden),
         ("WindCompartmentLinkage", &verbindingen),
     ]);
-    if compact.is_some() {
+    if onleesbaar {
         w.meld_onleesbare_klepbediening(&switch_links, &continuous_links, &stage_switches);
     }
     let mut met_verbruik = 0usize;
@@ -244,7 +255,8 @@ pub(crate) fn voeg_windwerk_toe(v: &mut crate::import_report::ImportReport, def:
         }
     }
     v.melding(Ernst::Info, "windwerk", w.samenvatting(met_verbruik, &per_balg));
-    if !w.automation.cc_links.is_empty() || !w.automation.switch_links.is_empty() || !w.automation.outputs.is_empty() || !w.automation.stages.is_empty() {
+    if !w.automation.cc_links.is_empty() || !w.automation.double_links.is_empty() || !w.automation.switch_links.is_empty()
+        || !w.automation.outputs.is_empty() || !w.automation.stages.is_empty() {
         v.melding(Ernst::Info, "windwerk", "Bronregeling wordt met het JM-model benaderd: continue overdracht in het bereik 0..127 (inversie, offset/factor, macht, begrenzing), exponentiële Willis-regeling en gedempte inertie. Fysieke terugkoppeling gebruikt een begrensde rekentik; schakelactie 7 behoudt de stand. Dit is geen claim van identieke Hauptwerk-modelwerking.");
     }
     for issue in &w.automation.issues {
@@ -3395,15 +3407,54 @@ mod tests {
     }
 
     #[test]
-    fn compacte_set_met_onleesbare_klepbediening_wordt_gemeld() {
+    fn compacte_klepbesturing_wordt_vertaald_met_de_standaarden_van_het_formaat() {
+        use crate::windwerk::{ValveControlKind, WindContinuousLinkModel, WindSwitchAction};
+        let regel = r#"<ObjectList ObjectType="ContinuousControlLinkage"><o><a>8</a><b>9</b><d>2</d><e>1.9e+3</e><h>6</h><j>Y</j><l>4</l></o></ObjectList>"#;
+        let w = compact_windverslag(regel, "<f>127</f>");
+        assert!(w.controls.iter().all(|c| c.issues.is_empty()), "{:?}", w.controls);
+        let link = &w.automation.cc_links[0];
+        assert_eq!((link.source, link.dest, link.invert, link.coefficient), (8, 9, true, 4.0));
+        assert_eq!(link.model, WindContinuousLinkModel::Willis { milliseconds_per_step: 1900.0 });
+        // Een voorwaarde zonder polariteit geldt als de schakelaar uit staat; herbeoordelen staat aan.
+        let voorwaarde = link.condition.as_ref().unwrap();
+        assert_eq!((voorwaarde.switch_id, voorwaarde.engaged, voorwaarde.reevaluate), (6, false, true));
+
+        let schakel = r#"<ObjectList ObjectType="SwitchLinkage"><o><a>6</a><b>9</b><f>2</f><g>7</g></o><o><a>5</a><b>9</b></o></ObjectList>"#;
+        let w = compact_windverslag(schakel, "<f>127</f>");
+        assert!(w.controls.iter().all(|c| c.issues.is_empty()), "{:?}", w.controls);
+        let acties: Vec<_> = w.automation.switch_links.iter().map(|l| (l.source, l.engage_action, l.disengage_action)).collect();
+        assert!(acties.contains(&(6, WindSwitchAction::Disengage, WindSwitchAction::NoAction)), "{acties:?}");
+        assert!(acties.contains(&(5, WindSwitchAction::Engage, WindSwitchAction::Disengage)), "{acties:?}");
+
+        // Van de vier ja/nee-velden staat alleen N in het bestand; de weggelaten velden zijn J. Drempel weggelaten: 0.
+        let trap = r#"<ObjectList ObjectType="ContinuousControlStageSwitch"><o><b>8</b><d>9</d><e>N</e><g>N</g><h>N</h></o></ObjectList>"#;
+        let w = compact_windverslag(trap, "<f>127</f>");
+        let t = &w.automation.stages[0];
+        assert_eq!((t.control, t.switch_id, t.threshold), (8, 9, 0.0));
+        assert_eq!((t.engage_increasing, t.engage_decreasing, t.disengage_increasing, t.disengage_decreasing), (false, true, false, false));
+
+        let dubbel = r#"<ObjectList ObjectType="ContinuousControlDoubleLinkage"><o><a>odecet</a><b>2</b><c>8</c><f>8</f><i>9</i><k>4e-1</k></o></ObjectList>"#;
+        let w = compact_windverslag(dubbel, "<f>127</f>");
+        assert!(w.controls.iter().all(|c| c.issues.is_empty()), "{:?}", w.controls);
+        let d = &w.automation.double_links[0];
+        assert_eq!((d.first, d.second, d.dest, d.op, d.dest_coefficient), (8, 8, 9, crate::windwerk::WindBinaryOp::Subtract, 0.4));
+        assert!(w.controls.iter().any(|c| c.kind == ValveControlKind::Continuous && c.id == 9 && c.automatic));
+    }
+
+    #[test]
+    fn compacte_klepbesturing_die_niet_klopt_geldt_als_onleesbaar() {
         use crate::windwerk::ValveControlKind::{Continuous, Switch};
-        let regel = r#"<ObjectList ObjectType="ContinuousControlLinkage"><o><a>8</a><b>9</b></o></ObjectList>"#;
-        let schakel = r#"<ObjectList ObjectType="SwitchLinkage"><o><a>6</a><b>9</b></o></ObjectList>"#;
-        let trap = r#"<ObjectList ObjectType="ContinuousControlStageSwitch"><o><b>8</b><c>127</c><d>9</d></o></ObjectList>"#;
-        // Ook met een geldige beginstand; regelaar 9 en schakelaar 9 zijn verschillende dingen.
-        assert_eq!(klepproblemen(&compact_windverslag(regel, "<f>127</f>")), [(Switch, false), (Continuous, true)]);
-        assert_eq!(klepproblemen(&compact_windverslag(schakel, "<f>127</f>")), [(Switch, true), (Continuous, false)]);
-        assert_eq!(klepproblemen(&compact_windverslag(trap, "<f>127</f>")), [(Switch, true), (Continuous, false)]);
+        // Een verwijzing naar een regelaar die niet bestaat: de hele besturing blijft onvertaald.
+        let fout = r#"<ObjectList ObjectType="ContinuousControlLinkage"><o><a>77</a><b>9</b></o></ObjectList>"#;
+        assert_eq!(klepproblemen(&compact_windverslag(fout, "<f>127</f>")), [(Switch, false), (Continuous, true)]);
+        // Een voorwaarde bij een schakelkoppeling is niet eenduidig te lezen; in de klepketen wordt hij geweigerd.
+        let voorwaarde = r#"<ObjectList ObjectType="SwitchLinkage"><o><a>6</a><b>9</b><c>5</c></o></ObjectList>"#;
+        let w = compact_windverslag(voorwaarde, "<f>127</f>");
+        assert!(w.automation.issues.iter().any(|i| i.contains("Onbekende besturingsvelden: ?c")), "{:?}", w.automation.issues);
+        // Een onbekende bewerking evenmin.
+        let bewerking = r#"<ObjectList ObjectType="ContinuousControlDoubleLinkage"><o><b>5</b><c>8</c><f>8</f><i>9</i></o></ObjectList>"#;
+        let w = compact_windverslag(bewerking, "<f>127</f>");
+        assert!(w.automation.issues.iter().any(|i| i.contains("BinaryOperationCode")), "{:?}", w.automation.issues);
     }
 
     #[test]
@@ -3417,10 +3468,11 @@ mod tests {
     }
 
     #[test]
-    fn compacte_regelklep_zonder_beginstand_krijgt_geen_verzonnen_nul() {
+    fn compacte_regelaar_zonder_beginstand_begint_op_nul() {
         let w = compact_windverslag("", "");
         let klep = w.controls.iter().find(|c| c.kind == crate::windwerk::ValveControlKind::Continuous).unwrap();
-        assert!(klep.issues.iter().any(|i| i.contains("beginstand ontbreekt")), "{:?}", klep.issues);
+        assert!(klep.issues.is_empty(), "{:?}", klep.issues);
+        assert_eq!(klep.default_value, 0.0);
     }
 
     #[test]

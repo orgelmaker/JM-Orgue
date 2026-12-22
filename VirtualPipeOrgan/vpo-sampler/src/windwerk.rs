@@ -168,6 +168,33 @@ pub struct WindSwitchLinkDef {
     pub disengage_action: WindSwitchAction,
 }
 
+/// Bewerking van een `ContinuousControlDoubleLinkage`: 1 optellen, 2 aftrekken, 3 vermenigvuldigen. Andere codes
+/// worden geweigerd.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WindBinaryOp {
+    Add,
+    Subtract,
+    Multiply,
+}
+
+/// Twee regelaars samen naar een derde. JM's lezing: elke bron als (waarde + verhoging) × factor, dan de bewerking,
+/// dan (uitkomst + verhoging) × factor van het doel, begrensd op 0..127.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WindDoubleLinkDef {
+    pub first: u32,
+    pub second: u32,
+    pub dest: u32,
+    pub name: String,
+    pub op: WindBinaryOp,
+    pub first_increment: f32,
+    pub first_coefficient: f32,
+    pub second_increment: f32,
+    pub second_coefficient: f32,
+    pub dest_increment: f32,
+    pub dest_coefficient: f32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindStageSwitchDef {
     pub control: u32,
@@ -200,6 +227,8 @@ pub struct WindAutomationDef {
     pub cc_links: Vec<WindContinuousLinkDef>,
     #[serde(default)]
     pub switch_links: Vec<WindSwitchLinkDef>,
+    #[serde(default)]
+    pub double_links: Vec<WindDoubleLinkDef>,
     #[serde(default)]
     pub stages: Vec<WindStageSwitchDef>,
     #[serde(default)]
@@ -486,8 +515,8 @@ impl WindwerkDef {
         }
     }
 
-    /// Gecomprimeerde definitie: de koppelingen zijn niet vertaald, dus een klep die daardoor bediend wordt zou op zijn
-    /// beginstand blijven staan. Doelvelden, geteld in alle gecomprimeerde sets met windkleppen: `b` bij `SwitchLinkage`
+    /// Gecomprimeerde definitie waarvan de koppelingen niet te vertalen waren: een klep die daardoor bediend wordt zou
+    /// op zijn beginstand blijven staan. Doelvelden, geteld in alle gecomprimeerde sets met windkleppen: `b` bij `SwitchLinkage`
     /// en `ContinuousControlLinkage`, `d` bij `ContinuousControlStageSwitch`.
     pub(crate) fn meld_onleesbare_klepbediening(
         &mut self,
@@ -527,6 +556,9 @@ impl WindwerkDef {
                 "EngageLinkActionCode", "DisengageLinkActionCode"],
             "ContinuousControlStageSwitch" => &["Name", "ContinuousControlID", "ContinuousControlValue", "ControlledSwitchID",
                 "EngageWhenValueIncreasing", "EngageWhenValueDecreasing", "DisengageWhenValueIncreasing", "DisengageWhenValueDecreasing"],
+            "ContinuousControlDoubleLinkage" => &["Name", "BinaryOperationCode", "FirstSourceControl_ID", "FirstSourceControl_Increment",
+                "FirstSourceControl_Coefficient", "SecondSourceControl_ID", "SecondSourceControl_Increment",
+                "SecondSourceControl_Coefficient", "DestControl_ID", "DestControl_Increment", "DestControl_Coefficient"],
             _ => &[],
         };
         if !known_fields.is_empty() {
@@ -568,6 +600,28 @@ impl WindwerkDef {
                     source: control_id(row, "SourceControlID")?, dest: producer.id,
                     name: row.get("Name").cloned().unwrap_or_default(), condition: control_condition(row)?,
                     invert: control_bool(row, "InvertSourceControlValue", false)?, increment, coefficient, index, model,
+                });
+            }
+            "ContinuousControlDoubleLinkage" => {
+                let op = match row.get_u32("BinaryOperationCode") {
+                    Some(1) => WindBinaryOp::Add,
+                    Some(2) => WindBinaryOp::Subtract,
+                    Some(3) => WindBinaryOp::Multiply,
+                    _ => return Err("BinaryOperationCode wordt niet ondersteund".into()),
+                };
+                let mut waarden = [0.0f32; 6];
+                for (waarde, (veld, standaard)) in waarden.iter_mut().zip([
+                    ("FirstSourceControl_Increment", 0.0), ("FirstSourceControl_Coefficient", 1.0),
+                    ("SecondSourceControl_Increment", 0.0), ("SecondSourceControl_Coefficient", 1.0),
+                    ("DestControl_Increment", 0.0), ("DestControl_Coefficient", 1.0)]) {
+                    *waarde = control_number(row, veld, standaard)?;
+                    if waarde.abs() > 1e6 { return Err("Onbegrensde dubbele overdracht".into()); }
+                }
+                let [first_increment, first_coefficient, second_increment, second_coefficient, dest_increment, dest_coefficient] = waarden;
+                self.automation.double_links.push(WindDoubleLinkDef {
+                    first: control_id(row, "FirstSourceControl_ID")?, second: control_id(row, "SecondSourceControl_ID")?,
+                    dest: producer.id, name: row.get("Name").cloned().unwrap_or_default(), op,
+                    first_increment, first_coefficient, second_increment, second_coefficient, dest_increment, dest_coefficient,
                 });
             }
             "SwitchLinkage" => self.automation.switch_links.push(WindSwitchLinkDef {

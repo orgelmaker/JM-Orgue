@@ -992,6 +992,33 @@ impl ProjectWindRuntime {
     }
 }
 
+/// Proefdraai buiten de audio-thread, voordat een bronwindnetwerk gebruikt wordt: 20 s zonder spelen, alle kleppen in
+/// hun beginstand. Een windlade met pijpen moet dan haar druk houden (minstens 95 %). Loopt ze leeg, dan voeden de
+/// automatische kleppen het netwerk niet zoals de set bedoelt, en valt een toon na de aanslag weg; dan is het netwerk
+/// onbruikbaar. Een klep die de gebruiker zelf bedient mag dicht beginnen: zonder spelen loopt er dan niets weg.
+/// Dit beoordeelt alleen of het netwerk wind vasthoudt, niet hoe het klinkt.
+pub fn proefdraai(plan: &ProjectWindPlan) -> Result<(), String> {
+    const FREQUENTIE: u32 = 8_000;
+    let mut knopen: Vec<usize> = plan.pipes.values().map(|pipe| pipe.node).collect();
+    knopen.sort_unstable();
+    knopen.dedup();
+    if knopen.is_empty() {
+        return Ok(());
+    }
+    let mut model = ProjectWindRuntime::new(plan, FREQUENTIE)?;
+    let mut uitvoer = [0.0f32; MAX_PROJECT_WIND_NODES];
+    for _ in 0..20 * FREQUENTIE {
+        model.process_frame(&mut uitvoer);
+    }
+    let (verhouding, knoop) = knopen.iter().map(|&knoop| (model.pressure_ratio(knoop), knoop))
+        .fold((f32::INFINITY, 0), |a, b| if b.0 < a.0 || b.0.is_nan() { b } else { a });
+    if verhouding.is_nan() || verhouding < 0.95 {
+        return Err(format!("de windlade '{}' loopt zonder spelen leeg ({:.0} % druk na 20 s)",
+            plan.nodes[knoop].name.trim(), verhouding * 100.0));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1606,6 +1633,44 @@ mod tests {
             model,
         }
     }
+    #[test]
+    fn double_link_subtracts_two_controllers_in_the_same_tick() {
+        use vpo_sampler::windwerk::{WindBinaryOp, WindDoubleLinkDef};
+        let mut source = controlled_source("A", ValveControlKind::Continuous, 0.0);
+        source.windwerk.controls[0].automatic = true;
+        add_control(&mut source, 8, ValveControlKind::Continuous, 100.0 / 127.0, false);
+        add_control(&mut source, 9, ValveControlKind::Continuous, 60.0 / 127.0, false);
+        source.windwerk.automation.double_links.push(WindDoubleLinkDef {
+            first: 8, second: 9, dest: 7, name: "verschil".into(), op: WindBinaryOp::Subtract,
+            first_increment: 0.0, first_coefficient: 1.0, second_increment: 0.0, second_coefficient: 1.0,
+            dest_increment: 0.0, dest_coefficient: 2.0,
+        });
+        let plan = compile_project_wind(&[source], &[]).unwrap();
+        let mut model = ProjectWindRuntime::new(&plan, 48000).unwrap();
+        render(&mut model, 96);
+        assert!((model.control_value(0) * 127.0 - 80.0).abs() < 1e-3, "{}", model.control_value(0) * 127.0);
+        model.set_control(2, 1.0);
+        render(&mut model, 2_400);
+        assert_eq!(model.control_value(0), 0.0, "a negative difference is clamped to 0");
+    }
+
+    #[test]
+    fn trial_run_accepts_a_network_that_holds_pressure() {
+        let plan = compile_project_wind(&[source("A")], &[pipe(1, "A"), pipe(2, "A")]).unwrap();
+        assert_eq!(proefdraai(&plan), Ok(()));
+    }
+
+    #[test]
+    fn trial_run_rejects_a_network_that_drains_at_rest() {
+        // De toevoerklep staat dicht en de lade lekt naar buiten: zonder spelen loopt ze leeg.
+        let mut source = controlled_source("A", ValveControlKind::Switch, 0.0);
+        source.windwerk.laden.push(WindLadeDef { id: 9, naam: "Buiten".into(), oneindig: true, druk_inch: None, ..Default::default() });
+        source.windwerk.verbindingen.push(WindVerbindingDef { van: 2, naar: 9, stroom_kg_s: 0.01, ref_inch: 1.0, ..Default::default() });
+        let plan = compile_project_wind(&[source], &[pipe(1, "A")]).unwrap();
+        let fout = proefdraai(&plan).unwrap_err();
+        assert!(fout.contains("Lade") && fout.contains("loopt zonder spelen leeg"), "{fout}");
+    }
+
     fn timed_source(model: vpo_sampler::windwerk::WindContinuousLinkModel) -> ProjectWindSource {
         let mut source = controlled_source("A", ValveControlKind::Continuous, 0.0);
         source.windwerk.controls[0].automatic = true;

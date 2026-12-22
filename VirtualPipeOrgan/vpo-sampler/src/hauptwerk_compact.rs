@@ -1202,8 +1202,9 @@ impl GecomprimeerdeOdf {
                 (cc_default, "DefaultValue"),
             ],
         );
-        // Bewust geen standaard voor een ontbrekende DefaultValue: die waarde kennen we niet, en een windklep die op 0
-        // begint blijft dicht. Zonder beginstand keurt de Orgelbouwer het windnetwerk van de bron af.
+        // Een ontbrekende DefaultValue is 0, de waarde die het formaat weglaat: in de gecomprimeerde sets heten twee
+        // regelaars "General Ctrl of value 0" en "... value 1", en alleen de tweede noemt een beginstand (1).
+        standaarden.insert("ContinuousControl".to_string(), vec![("DefaultValue", "0".to_string())]);
 
         // ── Pijp: a = ID, de rang, de MIDI-noot en de voetmaat van de rang ──
         let pp = lijst("Pipe_SoundEngine01");
@@ -1789,6 +1790,118 @@ impl GecomprimeerdeOdf {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// De besturing van de windkleppen: `ContinuousControlLinkage`, `ContinuousControlDoubleLinkage`,
+    /// `ContinuousControlStageSwitch` en `SwitchLinkage`. Bewust buiten de algemene tabel, zoals het schakelnetwerk.
+    ///
+    /// De letters volgen de schemavolgorde; geteld in alle gecomprimeerde sets met windkleppen, en per bestand
+    /// gecontroleerd: elke verwijzing moet naar een bestaande regelaar of schakelaar wijzen en elke waarde de juiste
+    /// vorm hebben, anders None. Een weggelaten veld krijgt zijn standaardwaarde. Die volgt uit wat er wél staat:
+    /// staat er van een ja/nee-veld alleen N, dan is de standaard J (een vultrap van een balg zet dan precies één
+    /// actie aan). Letters waarvan de betekenis niet vaststaat blijven onvertaald (`?c`); komt zo'n rij in de
+    /// klepketen, dan weigert de windwerklezer hem.
+    pub(crate) fn besturing_objecten(&self, xml: &str, object_type: &str) -> Option<Vec<FieldMap>> {
+        let regelaars = id_verzameling(&rauwe_objecten(xml, "ContinuousControl"));
+        let schakelaars = id_verzameling(&rauwe_objecten(xml, "Switch"));
+        let cc = |v: &str| v.trim().parse::<u32>().is_ok_and(|n| regelaars.contains(&n));
+        let sw = |v: &str| v.trim().parse::<u32>().is_ok_and(|n| schakelaars.contains(&n));
+        let getal = |v: &str| v.trim().parse::<f64>().is_ok_and(f64::is_finite);
+        let code = |v: &str| v.trim().parse::<u8>().is_ok_and(|n| n <= 9);
+        let tekst = |_: &str| true;
+        type Regel<'a> = (&'static str, &'static str, &'a dyn Fn(&str) -> bool);
+        let (velden, standaard, onzeker): (Vec<Regel>, Vec<(&str, &str)>, &[&str]) = match object_type {
+            "ContinuousControlLinkage" => (vec![
+                ("a", "SourceControlID", &cc), ("b", "DestControlID", &cc), ("c", "Name", &tekst),
+                ("d", "LinkTypeCode", &|v| matches!(v.trim(), "1" | "2" | "3")),
+                ("e", "WillisTypeIncSpeedInMillisecondsPerStepWithOneStepDiff", &getal),
+                ("f", "InertiaModelTypePositiveAcceleratingCoeff", &getal), ("g", "InertiaModelTypePositiveDampingCoeff", &getal),
+                ("h", "ConditionSwitchID", &sw), ("i", "ConditionSwitchLinkIfEngaged", &|v| v.trim() == "Y"),
+                ("j", "InvertSourceControlValue", &|v| v.trim() == "Y"),
+                ("k", "SourceControlValueIncrement", &getal), ("l", "SourceControlValueCoefficient", &getal),
+                ("m", "SourceControlValueIndex", &getal),
+            ], vec![("LinkTypeCode", "1")], &[]),
+            "ContinuousControlDoubleLinkage" => (vec![
+                ("a", "Name", &tekst), ("b", "BinaryOperationCode", &code),
+                ("c", "FirstSourceControl_ID", &cc), ("d", "FirstSourceControl_Increment", &getal),
+                ("e", "FirstSourceControl_Coefficient", &getal),
+                ("f", "SecondSourceControl_ID", &cc), ("g", "SecondSourceControl_Increment", &getal),
+                ("h", "SecondSourceControl_Coefficient", &getal),
+                ("i", "DestControl_ID", &cc), ("j", "DestControl_Increment", &getal), ("k", "DestControl_Coefficient", &getal),
+            ], vec![], &[]),
+            "ContinuousControlStageSwitch" => (vec![
+                ("a", "Name", &tekst), ("b", "ContinuousControlID", &cc),
+                ("c", "ContinuousControlValue", &|v| v.trim().parse::<f64>().is_ok_and(|n| (0.0..=127.0).contains(&n))),
+                ("d", "ControlledSwitchID", &sw),
+                ("e", "EngageWhenValueIncreasing", &|v| v.trim() == "N"), ("f", "EngageWhenValueDecreasing", &|v| v.trim() == "N"),
+                ("g", "DisengageWhenValueIncreasing", &|v| v.trim() == "N"), ("h", "DisengageWhenValueDecreasing", &|v| v.trim() == "N"),
+            ], vec![("ContinuousControlValue", "0"), ("EngageWhenValueIncreasing", "Y"), ("EngageWhenValueDecreasing", "Y"),
+                ("DisengageWhenValueIncreasing", "Y"), ("DisengageWhenValueDecreasing", "Y")], &[]),
+            // De voorwaarde (c) en de drie ja/nee-velden (d, e, h) zijn per set niet eenduidig vast te stellen.
+            "SwitchLinkage" => (vec![
+                ("a", "SourceSwitchID", &sw), ("b", "DestSwitchID", &sw),
+                ("f", "EngageLinkActionCode", &code), ("g", "DisengageLinkActionCode", &code),
+            ], vec![("EngageLinkActionCode", "1"), ("DisengageLinkActionCode", "2")], &["c", "d", "e", "h"]),
+            _ => return None,
+        };
+        let mut uit = Vec::new();
+        for rauw in rauwe_objecten(xml, object_type) {
+            let mut rij = FieldMap::new();
+            for (letter, waarde) in rauw {
+                match velden.iter().find(|(l, _, _)| *l == letter) {
+                    Some((_, naam, klopt)) => {
+                        if !klopt(&waarde) {
+                            warn!("Hauptwerk: windbesturing {object_type}.{letter} = '{waarde}' past niet; klepbediening onleesbaar");
+                            return None;
+                        }
+                        rij.insert(naam.to_string(), waarde);
+                    }
+                    None if onzeker.contains(&letter.as_str()) => { rij.insert(format!("?{letter}"), waarde); }
+                    None => {
+                        warn!("Hauptwerk: windbesturing {object_type} heeft onbekende letter '{letter}'; klepbediening onleesbaar");
+                        return None;
+                    }
+                }
+            }
+            for (naam, waarde) in &standaard {
+                rij.entry(naam.to_string()).or_insert_with(|| waarde.to_string());
+            }
+            if object_type == "ContinuousControlLinkage" {
+                // Willis- en inertiewaarden horen bij hun eigen soort koppeling; de voorwaarde-polariteit bij een voorwaarde.
+                let soort = rij.get("LinkTypeCode").map(|v| v.trim().to_string()).unwrap_or_default();
+                let mis = rij.contains_key("WillisTypeIncSpeedInMillisecondsPerStepWithOneStepDiff") && soort != "2"
+                    || (rij.contains_key("InertiaModelTypePositiveAcceleratingCoeff") || rij.contains_key("InertiaModelTypePositiveDampingCoeff")) && soort != "3"
+                    || rij.contains_key("ConditionSwitchLinkIfEngaged") && !rij.contains_key("ConditionSwitchID");
+                if mis {
+                    warn!("Hauptwerk: windbesturing {object_type} met velden die niet bij de koppelsoort horen; klepbediening onleesbaar");
+                    return None;
+                }
+                if rij.contains_key("ConditionSwitchID") {
+                    rij.entry("ConditionSwitchLinkIfEngaged".to_string()).or_insert_with(|| "N".to_string());
+                }
+            }
+            uit.push(rij);
+        }
+        Some(uit)
+    }
+
+    /// De windladen met hun twee meetuitgangen: `e1` de stand van de balg en `f` de druk, allebei een regelaar. Alleen
+    /// als elke waarde in het bestand naar een bestaande regelaar wijst; anders zonder uitgangen.
+    pub(crate) fn windlade_objecten(&self, xml: &str) -> Vec<FieldMap> {
+        let rauw = rauwe_objecten(xml, "WindCompartment");
+        let regelaars = id_verzameling(&rauwe_objecten(xml, "ContinuousControl"));
+        let mut laden = self.objecten(xml, "WindCompartment");
+        for (letter, naam) in [("e1", "Bellows_ExtensionOutputContinuousControlID"), ("f", "PressureOutputContinuousControlID")] {
+            if !rauw.iter().all(|o| o.get(letter).is_none_or(|v| v.trim().parse::<u32>().is_ok_and(|n| regelaars.contains(&n)))) {
+                continue;
+            }
+            for (lade, o) in laden.iter_mut().zip(&rauw) {
+                if let Some(v) = o.get(letter) {
+                    lade.insert(naam.to_string(), v.clone());
+                }
+            }
+        }
+        laden
     }
 
     /// Leest één objectlijst en vertaalt de letters naar de lange veldnamen.

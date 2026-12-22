@@ -6,6 +6,10 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+### Orgelbouwer
+- **Windkleppen van gecomprimeerde sets worden gelezen.** De Orgelbouwer leest nu ook hoe regelaars en schakelaars de windkleppen van een gecomprimeerde Hauptwerk-set automatisch bedienen, en kan twee regelaars combineren (optellen, aftrekken, vermenigvuldigen). Een bron waarvan het windnetwerk daarmee werkt, speelt met zijn eigen windwerk.
+- **Proefdraai van het windnetwerk.** Bij het laden draait het windnetwerk van elke bron eerst 20 seconden modeltijd zonder spelen. Loopt een windlade daarbij leeg, dan speelt die bron met het gewone windmodel. De reden staat in het importverslag.
+
 ## [1.1.5] - 2026-12-22
 
 ### Orgelbouwer

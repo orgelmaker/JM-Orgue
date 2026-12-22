@@ -2,7 +2,7 @@
 //! objects. Compile identities, dependency ordering and response coefficients
 //! before entering the callback; only indexed arithmetic runs in real time.
 use super::*;
-use vpo_sampler::windwerk::{WindContinuousLinkModel, WindControlOutputKind, WindSwitchAction};
+use vpo_sampler::windwerk::{WindBinaryOp, WindContinuousLinkModel, WindControlOutputKind, WindSwitchAction};
 
 #[derive(Debug, Clone, Default)]
 pub struct ProjectAutomationPlan {
@@ -42,6 +42,16 @@ enum Operation {
         engage: WindSwitchAction,
         disengage: WindSwitchAction,
     },
+    /// Twee regelaars samen, zonder vertraging; zie `WindDoubleLinkDef`.
+    Double {
+        first: usize,
+        second: usize,
+        dest: usize,
+        op: WindBinaryOp,
+        first_scale: (f64, f64),
+        second_scale: (f64, f64),
+        dest_scale: (f64, f64),
+    },
     Stage {
         source: usize,
         dest: usize,
@@ -57,6 +67,7 @@ impl Operation {
         match self {
             Self::Continuous { dest, .. }
             | Self::Switch { dest, .. }
+            | Self::Double { dest, .. }
             | Self::Stage { dest, .. } => *dest,
         }
     }
@@ -65,6 +76,7 @@ impl Operation {
             Self::Continuous { source, .. }
             | Self::Switch { source, .. }
             | Self::Stage { source, .. } => *source,
+            Self::Double { first, .. } => *first,
         }
     }
     fn condition(&self) -> Option<&Condition> {
@@ -75,14 +87,13 @@ impl Operation {
             _ => None,
         }
     }
-    fn instant_continuous(&self) -> bool {
-        matches!(
-            self,
-            Self::Continuous {
-                response: Response::Direct,
-                ..
-            }
-        )
+    /// The sources this operation reads in the same tick; empty for stateful edges.
+    fn instant_sources(&self) -> [Option<usize>; 2] {
+        match self {
+            Self::Continuous { source, response: Response::Direct, .. } => [Some(*source), None],
+            Self::Double { first, second, .. } => [Some(*first), Some(*second)],
+            _ => [None, None],
+        }
     }
 }
 #[derive(Debug, Clone)]
@@ -185,6 +196,23 @@ pub(super) fn compile_source_automation(
             disengage: link.disengage_action,
         });
     }
+    for link in &graph.double_links {
+        let scales = [link.first_increment, link.first_coefficient, link.second_increment, link.second_coefficient,
+            link.dest_increment, link.dest_coefficient];
+        if !scales.into_iter().all(f32::is_finite) {
+            return Err(format!("Ongeldige overdrachtsfunctie voor '{}'", link.name));
+        }
+        let pair = |a: f32, b: f32| (f64::from(a), f64::from(b));
+        plan.automation.operations.push(Operation::Double {
+            first: slot("continuous", link.first)?,
+            second: slot("continuous", link.second)?,
+            dest: slot("continuous", link.dest)?,
+            op: link.op,
+            first_scale: pair(link.first_increment, link.first_coefficient),
+            second_scale: pair(link.second_increment, link.second_coefficient),
+            dest_scale: pair(link.dest_increment, link.dest_coefficient),
+        });
+    }
     for stage in &graph.stages {
         if !stage.threshold.is_finite() || !(0.0..=1.0).contains(&stage.threshold) {
             return Err("Ongeldige schakeltrap in bronwindbesturing".into());
@@ -260,14 +288,12 @@ impl ProjectAutomationPlan {
             }
         }
         for operation in &self.operations {
-            if let Operation::Continuous {
-                dest, condition, ..
-            } = operation
-            {
-                cc_writers
-                    .entry(*dest)
-                    .or_default()
-                    .push(condition.as_ref());
+            match operation {
+                Operation::Continuous { dest, condition, .. } => {
+                    cc_writers.entry(*dest).or_default().push(condition.as_ref())
+                }
+                Operation::Double { dest, .. } => cc_writers.entry(*dest).or_default().push(None),
+                _ => {}
             }
         }
         for (dest, writers) in &cc_writers {
@@ -289,8 +315,8 @@ impl ProjectAutomationPlan {
         let mut successors = vec![Vec::new(); count];
         let mut degree = vec![0usize; count];
         for operation in &self.operations {
-            if operation.instant_continuous() {
-                successors[operation.source()].push(operation.dest());
+            for source in operation.instant_sources().into_iter().flatten() {
+                successors[source].push(operation.dest());
                 degree[operation.dest()] += 1;
             }
         }
@@ -527,6 +553,27 @@ impl AutomationRuntime {
                         }
                     }
                     self.previous_inputs[i] = f64::from(self.previous[*source]) * 127.0;
+                }
+                Operation::Double {
+                    first,
+                    second,
+                    dest,
+                    op,
+                    first_scale,
+                    second_scale,
+                    dest_scale,
+                } => {
+                    let scaled = |value: f32, (increment, coefficient): (f64, f64)| {
+                        (f64::from(value) * 127.0 + increment) * coefficient
+                    };
+                    let (a, b) = (scaled(values[*first], *first_scale), scaled(values[*second], *second_scale));
+                    let combined = match op {
+                        WindBinaryOp::Add => a + b,
+                        WindBinaryOp::Subtract => a - b,
+                        WindBinaryOp::Multiply => a * b,
+                    };
+                    let raw = ((combined + dest_scale.0) * dest_scale.1).clamp(0.0, 127.0);
+                    values[*dest] = (raw / 127.0) as f32;
                 }
                 Operation::Stage {
                     source,
