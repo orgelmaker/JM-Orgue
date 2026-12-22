@@ -30,6 +30,8 @@ window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
  if(command==='get_preset_bindings') return [];
  if(command==='get_crescendo_state') return [false,0,0];
  if(command==='get_crescendo_claims') return [];
+ if(command==='get_organ_info') return window.__test.backend??null;
+ if(command==='toggle_stop'&&window.__test.traag) await new Promise(r=>setTimeout(r,args.stopId==='project_1'?120:0));
  if(command==='report_setzer_state') return null;
  window.__test.calls.push({command,args:JSON.parse(JSON.stringify(args||{}))});return null;
 }};
@@ -64,6 +66,19 @@ try {
   checks.push('first and 2048th stop dispatch without truncation');
   checks.push('extended couplers and pistons dispatch to their own type');
   assert.deepEqual(actual.external,[24,42]); checks.push('reserved tremulant and shutdown actions keep their legacy dispatch');
+  // Een snelle reeks: op volgorde, en SET + cijfer slaan de stand van nu op (niet die van de laatste poll).
+  await page.evaluate(()=>{
+    const t=window.__test; t.eerder=t.calls.splice(0); t.traag=true;
+    t.backend={...window.__organ,divisions:[{name:'Manual',stops:window.__organ.divisions[0].stops.map((s,i)=>({...s,drawn:i<2}))}]};
+    window.__component.$set({organInfo:{...window.__organ,divisions:[...window.__organ.divisions,
+      {name:'__toys__',__toy_division:true,stops:[{id:'__toy__Nachtegaal',drawn:true,midi_action_code:0}]}]}});
+    t.queue.push(65537,65538,10,3);
+  });
+  await page.waitForFunction(()=>window.__component.getPresets()[3]);
+  const reeks = await page.evaluate(()=>({calls:window.__test.calls.map(c=>c.args.stopId),preset:window.__component.getPresets()[3]}));
+  assert.deepEqual(reeks,{calls:['project_1','project_2'],preset:{stops:['project_1','project_2','__toy__Nachtegaal'],couplers:[]}});
+  checks.push('a burst keeps its order and SET stores the live registration, not the polled copy');
+  await page.evaluate(()=>{const t=window.__test;t.traag=false;t.backend=null;window.__component.$set({organInfo:window.__organ});t.calls.splice(0,t.calls.length,...t.eerder);});
   const layoutInfo = await page.evaluate(()=>({pages:window.__layout.pages.length,targets:window.__layout.pages.flatMap(p=>p.elements).filter(e=>e.kind!=='label').length,
     lastStopPage:window.__layout.pages.find(p=>p.elements.some(e=>e.target_id==='project_2048')).id,
     lastCouplerPage:window.__layout.pages.find(p=>p.elements.some(e=>e.target_id==='coupler-last')).id}));

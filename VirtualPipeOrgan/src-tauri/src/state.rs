@@ -455,6 +455,13 @@ pub struct AudioPrefs {
     pub midi_device_channels: std::collections::HashMap<String, u8>,
 }
 
+/// Plaatsen in de wachtrij van MIDI-acties (pistons, registers, koppels). Ruim
+/// genoeg voor een speeltafel die een hele registratie in één keer stuurt.
+const PRESET_WACHTRIJ: usize = 128;
+/// Seintje aan het hoofdvenster dat er acties in de wachtrij staan. Het venster
+/// haalt ze zelf op; mist het een seintje, dan doet de poll van 100 ms dat.
+pub const PRESET_EVENT: &str = "jm-orgue:preset-trigger";
+
 pub use crate::audio_prefs_opslag::{load_audio_prefs, wijzig_audio_prefs};
 
 /// MIDI channel mapping for a division
@@ -2075,7 +2082,7 @@ impl AppState {
         let (midi_tx, midi_rx) = bounded::<MidiCommand>(64);
 
         // Create channel for preset triggers (from MIDI thread to frontend)
-        let (preset_trigger_tx, preset_trigger_rx) = bounded::<u32>(16);
+        let (preset_trigger_tx, preset_trigger_rx) = bounded::<u32>(PRESET_WACHTRIJ);
 
         // BLE MIDI message channel: BLE thread → MIDI thread
         let (ble_message_tx, ble_message_rx) = bounded::<vpo_midi::MidiMessage>(1024);
@@ -2124,6 +2131,8 @@ impl AppState {
         let mappings_for_midi = midi_mappings.clone();
         let bindings_for_midi = preset_bindings.clone();
         let trigger_tx_for_midi = preset_trigger_tx.clone();
+        let app_handle: Arc<RwLock<Option<tauri::AppHandle>>> = Arc::new(RwLock::new(None));
+        let app_handle_for_midi = app_handle.clone();
         let couplers_for_midi = active_couplers.clone();
         let gains_for_midi = division_gains.clone();
         let swell_for_midi = swell_bindings.clone();
@@ -2165,6 +2174,7 @@ impl AppState {
                 mappings_for_midi,
                 bindings_for_midi,
                 trigger_tx_for_midi,
+                app_handle_for_midi,
                 couplers_for_midi,
                 gains_for_midi,
                 swell_for_midi,
@@ -2246,7 +2256,7 @@ impl AppState {
             notation_app_handle,
             notation_step_input,
             load_switch_gate: Arc::new(parking_lot::Mutex::new(())),
-            app_handle: Arc::new(RwLock::new(None)),
+            app_handle,
             asio_restart_advice: Arc::new(RwLock::new(None)),
             audio_ready: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             frontend_ready: Arc::new((parking_lot::Mutex::new(false), parking_lot::Condvar::new())),
@@ -2336,6 +2346,7 @@ impl AppState {
         midi_mappings: Arc<RwLock<Vec<MidiChannelMapping>>>,
         preset_bindings: Arc<RwLock<Vec<MidiPresetBinding>>>,
         preset_trigger_tx: Sender<u32>,
+        app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
         active_couplers: Arc<RwLock<Vec<String>>>,
         division_gains: Arc<RwLock<Vec<f32>>>,
         swell_bindings: Arc<RwLock<Vec<SwellBinding>>>,
@@ -2860,7 +2871,9 @@ impl AppState {
 
                     // Check for preset triggers first
                     let gate_nu_ms = preset_cc_gate.klok_ms();
-                    Self::check_preset_trigger(&msg, &preset_bindings, &preset_trigger_tx, &mut preset_cc_gate, gate_nu_ms);
+                    if Self::check_preset_trigger(&msg, &preset_bindings, &preset_trigger_tx, &mut preset_cc_gate, gate_nu_ms) {
+                        Self::meld_preset_trigger(&app_handle);
+                    }
 
                     let cc_claim = Self::cc_claimed_by_crescendo(&msg, &crescendo_binding);
                     if cc_claim && Some(i) != last_cresc_idx {
@@ -2925,7 +2938,9 @@ impl AppState {
                     let _ = ble_learn_tx.try_send(msg.clone());
                 }
                 let gate_nu_ms = preset_cc_gate.klok_ms();
-                Self::check_preset_trigger(&msg, &preset_bindings, &preset_trigger_tx, &mut preset_cc_gate, gate_nu_ms);
+                if Self::check_preset_trigger(&msg, &preset_bindings, &preset_trigger_tx, &mut preset_cc_gate, gate_nu_ms) {
+                    Self::meld_preset_trigger(&app_handle);
+                }
                 let cc_claim = Self::cc_claimed_by_crescendo(&msg, &crescendo_binding);
                 if cc_claim && Some(i) != ble_last_cresc_idx {
                     continue; // tussenliggende pedaalstand — alleen de laatste telt
@@ -3723,7 +3738,8 @@ impl AppState {
         preset_trigger_tx: &Sender<u32>,
         cc_gate: &mut PresetCcGate,
         nu_ms: u64,
-    ) {
+    ) -> bool {
+        let mut in_wachtrij = false;
         let bindings = preset_bindings.read();
 
         for binding in bindings.iter() {
@@ -3786,8 +3802,21 @@ impl AppState {
                 // opgespaarde oude piston-acties later in één keer afgespeeld
                 // (auditbevinding 9). Een gemiste trigger zonder zichtbare
                 // setzer is het juiste gedrag.
-                let _ = preset_trigger_tx.try_send(binding.preset_num);
+                match preset_trigger_tx.try_send(binding.preset_num) {
+                    Ok(()) => in_wachtrij = true,
+                    Err(_) => tracing::warn!("MIDI-actie {} vervalt: de wachtrij is vol", binding.preset_num),
+                }
             }
+        }
+        in_wachtrij
+    }
+
+    /// Wekt het hoofdvenster om de wachtrij met MIDI-acties te legen.
+    pub fn meld_preset_trigger(app_handle: &RwLock<Option<tauri::AppHandle>>) {
+        let app = app_handle.read().clone();
+        if let Some(app) = app {
+            use tauri::Emitter;
+            let _ = app.emit(PRESET_EVENT, ());
         }
     }
 
