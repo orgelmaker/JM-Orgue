@@ -9,6 +9,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Orgelbouwer
 - **Eigen windwerk ook bij kleine balgen.** Sommige gecomprimeerde sets laten hun balgen na het vullen zo lang wachten dat de windladen stilvallen; zo'n bron speelde met het gewone windmodel. JM-Orgue laat de balgen dan meteen leveren en gebruikt toch het windwerk van de set. Het staat in het importverslag. Sets die al met hun eigen windwerk speelden, veranderen niet.
 
+### Bediening
+- **Koppels werken als registers.** Je veegt ze met muis of vinger aan en uit, ook samen met registers, en met Shift+slepen zet je ze binnen hun klavier op een andere plek. Dat geldt in de koppelbalk en tussen de registers. Op een aanraakscherm verplaats je ze via Instellingen, Registersortering. De volgorde wordt per orgel bewaard en geldt ook op de tablet. Zonder eigen volgorde blijft alles staan zoals het stond.
+
 ### Onder de motorkap
 - **Interface op Svelte 5 en Vite 6.** Aan de bediening verandert niets; alle schermen zijn vergeleken met de vorige versie. Zestien plekken die hun toestand niet zichtbaar meekregen zijn hersteld (onder meer het blok met zwelinstellingen na het aanvinken), en een nieuwe controle in de tests bewaakt dat.
 

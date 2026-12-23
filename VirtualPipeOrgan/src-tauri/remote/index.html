@@ -195,7 +195,8 @@
       var wrap = el('div', 'cgroup');
       if (g.division) wrap.appendChild(el('span', 'ctitle', g.division));
       var grid = el('div', 'grid');
-      g.couplers.sort(function (a, b) {
+      // Een eigen volgorde van het orgelscherm komt al gesorteerd binnen.
+      if (!g.couplers[0].eigen_volgorde) g.couplers.sort(function (a, b) {
         return rank(a.coupler_type) - rank(b.coupler_type) || String(a.name).localeCompare(String(b.name));
       });
       g.couplers.forEach(function (c) { grid.appendChild(couplerButton(c)); });

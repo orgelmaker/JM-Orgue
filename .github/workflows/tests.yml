@@ -104,6 +104,7 @@ jobs:
           node testscripts/sheet_time_test.mjs
           node testscripts/audio_uitgang_test.mjs
           node testscripts/register_volgorde_test.mjs
+          node testscripts/koppel_volgorde_test.mjs
           node testscripts/legacy_settings_test.mjs
           node testscripts/midi_speler_test.mjs
           node testscripts/console_layout_test.mjs

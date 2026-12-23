@@ -1340,7 +1340,7 @@ fn remote_organ_dto_inner(
             })).collect::<Vec<_>>(),
         }))
     }).collect();
-    let couplers: Vec<Value> = o.couplers.as_ref().map(|cl| cl.iter()
+    let mut couplers: Vec<Value> = o.couplers.as_ref().map(|cl| cl.iter()
         .filter(|c| match layout {
             Some(l) => l.visible_couplers.iter().any(|id| id == &c.id),
             // Nog niets gepubliceerd: dezelfde default als het orgelscherm —
@@ -1353,7 +1353,14 @@ fn remote_organ_dto_inner(
             "active": c.active,
             "display_in_division": c.display_in_division,
             "coupler_type": c.coupler_type,
+            "eigen_volgorde": eigen_koppelvolgorde(layout, c),
         })).collect()).unwrap_or_default();
+    // De koppels in de volgorde van het orgelscherm, waar de speler ze heeft verplaatst.
+    if let Some(l) = layout {
+        couplers.sort_by_key(|c| if c["eigen_volgorde"] == json!(true) {
+            l.visible_couplers.iter().position(|id| c["id"] == json!(id)).unwrap_or(usize::MAX)
+        } else { 0 });
+    }
     let (placement, shape, show_couplers, show_trem, show_setzer, show_volume, show_panic) = match layout {
         Some(l) => (
             if l.coupler_placement == "division" { "division" } else { "bar" },
@@ -1378,6 +1385,13 @@ fn remote_organ_dto_inner(
             "rev": rev,
         },
     })
+}
+
+/// Heeft de speler de koppels van dit klavier op het orgelscherm zelf op volgorde gezet? Sleutel: zie
+/// `ui/src/lib/koppelVolgorde.js`.
+fn eigen_koppelvolgorde(layout: Option<&crate::library::RemoteLayoutSaved>, c: &crate::commands::CouplerDto) -> bool {
+    layout.and_then(|l| l.custom_stop_order.as_ref())
+        .is_some_and(|v| v.contains_key(&format!("koppels:{}", c.display_in_division)))
 }
 
 fn handle_drawn_stops(state: &AppState) -> Value {
@@ -2874,6 +2888,28 @@ mod tests {
         assert_eq!(v["layout"]["show_volume"], json!(false));
         assert_eq!(v["layout"]["show_panic"], json!(true));
         assert_eq!(v["layout"]["rev"], json!(7));
+    }
+
+    #[test]
+    fn remote_organ_dto_volgt_eigen_koppelvolgorde() {
+        let mut o = testorgel();
+        let mut koppels = o.couplers.clone().unwrap();
+        for k in &mut koppels { k.display_in_division = "Hoofdwerk".to_string(); }
+        o.couplers = Some(koppels.clone());
+        let mut ids: Vec<String> = koppels.iter().map(|k| k.id.clone()).collect();
+        let van_orgel = ids.clone();
+        ids.reverse();
+        assert!(ids.len() > 1);
+        let trems = std::collections::HashMap::new();
+        let mut layout = crate::library::RemoteLayoutSaved { visible_couplers: ids.clone(), ..Default::default() };
+        // Zonder eigen volgorde blijft het zoals het was.
+        let v = remote_organ_dto_inner(&o, Some(&layout), &trems, 0);
+        assert_eq!(koppel_ids(&v), van_orgel);
+        assert_eq!(v["couplers"][0]["eigen_volgorde"], json!(false));
+        layout.custom_stop_order = Some([("koppels:Hoofdwerk".to_string(), ids.clone())].into());
+        let v = remote_organ_dto_inner(&o, Some(&layout), &trems, 0);
+        assert_eq!(koppel_ids(&v), ids);
+        assert_eq!(v["couplers"][0]["eigen_volgorde"], json!(true));
     }
 
     #[test]

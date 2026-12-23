@@ -1,0 +1,119 @@
+// Koppelknoppen gedragen zich als registerknoppen: vegen zet ze aan of uit, Shift+slepen verplaatst ze.
+// Gebruik: node testscripts/koppels_vegen_ui_test.mjs --playwright <pad naar index.mjs> (of PLAYWRIGHT_MODULE)
+import { monteerPlugin } from './svelte_monteer.mjs';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const ui = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../ui');
+const { values } = parseArgs({ options: {
+  playwright: { type: 'string', default: process.env.PLAYWRIGHT_MODULE },
+  chrome: { type: 'string', default: 'C:/Program Files/Google/Chrome/Application/chrome.exe' },
+} });
+const { chromium } = await import(values.playwright ? pathToFileURL(path.resolve(values.playwright)).href : 'playwright');
+const { createServer } = await import(pathToFileURL(path.join(ui, 'node_modules/vite/dist/node/index.js')).href);
+const server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'), plugins: [monteerPlugin],
+  logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false } });
+let browser;
+try {
+  await server.listen();
+  browser = await chromium.launch({ executablePath: values.chrome, headless: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: true });
+  const errors = [];
+  page.on('pageerror', e => { if (!/ResizeObserver/.test(e)) errors.push(String(e)); });
+  page.setDefaultTimeout(8000);
+  await page.route('**/koppel-test', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><main style="height:100vh"></main>' }));
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/koppel-test`);
+  await page.evaluate(async () => {
+    const [{ monteer }, { mockIPC, mockWindows }, { default: Console }] = await Promise.all([import('/monteer.js'),
+      import('/node_modules/@tauri-apps/api/mocks.js'), import('/src/components/Console.svelte'), import('/src/styles.css')]);
+    const stop = id => ({ id, name: 'Register ' + id, pitch: "8'", drawn: false, midi_action_code: 1000 + +id.slice(1),
+      internal_stop_id: +id.slice(1), groep: 'grond', familie: 'principaal' });
+    const koppel = (id, name, type, i) => ({ id, name, coupler_type: type, active: false, source_division: 'Manuaal',
+      target_division: 'Pedaal', display_in_division: 'Manuaal', midi_action_code: 500 + i });
+    const s = window.fixture = { gewisseld: [], organ: { id: 'koppel-orgel', name: 'Proef', has_real_samples: true,
+      divisions: [{ name: 'Manuaal', display_name: 'Manuaal', stops: ['r1', 'r2', 'r3'].map(stop) }],
+      couplers: [koppel('k1', 'Koppel een', 'unison', 1), koppel('k2', 'Koppel twee', 'super', 2), koppel('k3', 'Koppel drie', 'sub', 3)] } };
+    mockWindows('main');
+    mockIPC(async command => {
+      if (command === 'get_organ_info') return structuredClone(s.organ);
+      if (/^(get_|list_).*(s|bindings|mappings|devices)$/.test(command)) return [];
+      throw Error('Niet in deze proef: ' + command);
+    }, { shouldMockEvents: true });
+    s.maak = () => {
+      s.c?.$destroy(); s.gewisseld = [];
+      for (const x of s.organ.couplers) x.active = false;
+      for (const x of s.organ.divisions[0].stops) x.drawn = false;
+      const c = s.c = monteer(Console, { target: document.querySelector('main'),
+        props: { organInfo: structuredClone(s.organ), activeView: 'orgel', showOrganBrowser: false, simpleMode: false } });
+      const wissel = (lijst, veld) => ({ detail }) => {
+        s.gewisseld.push(detail); const x = lijst().find(k => k.id === detail); x[veld] = !x[veld];
+        c.$set({ organInfo: structuredClone(s.organ) });
+      };
+      c.$on('toggleCoupler', wissel(() => s.organ.couplers, 'active'));
+      c.$on('toggleStop', wissel(() => s.organ.divisions[0].stops, 'drawn'));
+    };
+  });
+  const knop = naam => page.locator('.stops-grid button, .coupler-bar button').filter({ hasText: naam });
+  const midden = async naam => {
+    const b = await knop(naam).boundingBox();
+    assert(b, naam + ' niet zichtbaar');
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  const sleep = async (van, naar) => {
+    await page.mouse.move(...await midden(van));
+    await page.mouse.down();
+    for (const n of naar) await page.mouse.move(...await midden(n), { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(60);
+  };
+  const gewisseld = () => page.evaluate(() => window.fixture.gewisseld.splice(0));
+  const volgorde = () => page.locator('.coupler-knob, .coupler-bar-btn').evaluateAll(l => l.map(x => x.textContent.trim().split(' ').pop()));
+  for (const plaatsing of ['bar', 'division']) {
+    await page.evaluate(p => {
+      localStorage.clear();
+      // organUiKey plakt het orgel aan de sleutel; de losse sleutel is de terugval.
+      localStorage.setItem('jm-orgue-coupler-placement', p);
+      localStorage.setItem('jm-orgue-visible-couplers', '{"k1":true,"k2":true,"k3":true}');
+      window.fixture.maak();
+    }, plaatsing);
+    await knop('Koppel een').waitFor();
+    assert.equal(await page.locator('.coupler-bar').count(), plaatsing === 'bar' ? 1 : 0, 'plaatsing ' + plaatsing);
+    await knop('Koppel twee').click();
+    assert.deepEqual(await gewisseld(), ['k2'], 'gewone klik wisselt één keer');
+    await sleep('Koppel een', ['Koppel twee', 'Koppel drie']);
+    assert.deepEqual(await gewisseld(), ['k1', 'k3'], 'vegen zet aan wat nog uit stond');
+    await sleep('Koppel drie', ['Koppel twee', 'Koppel een']);
+    assert.deepEqual((await gewisseld()).sort(), ['k1', 'k2', 'k3'], 'vegen vanaf een ingeschakelde koppel zet uit');
+    await page.keyboard.down('Shift');
+    await sleep('Koppel een', ['Koppel drie']);
+    await page.keyboard.up('Shift');
+    assert.deepEqual(await gewisseld(), [], 'verplaatsen schakelt niets');
+    assert.deepEqual(await volgorde(), ['twee', 'drie', 'een'], 'nieuwe volgorde');
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('jm-orgue-stop-order-koppel-orgel'))['koppels:Manuaal']), ['k2', 'k3', 'k1']);
+    // Vinger: zijwaarts vegen over de koppels.
+    const cdp = await page.context().newCDPSession(page);
+    const [a, b] = [await midden('Koppel twee'), await midden('Koppel een')];
+    const vinger = (type, i) => cdp.send('Input.dispatchTouchEvent', { type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: a[0] + (b[0] - a[0]) * i / 12, y: a[1] + (b[1] - a[1]) * i / 12 }] });
+    await vinger('touchStart', 0);
+    for (let i = 1; i <= 12; i++) await vinger('touchMove', i);
+    await vinger('touchEnd');
+    await page.waitForTimeout(60);
+    assert.deepEqual(await gewisseld(), ['k2', 'k3', 'k1'], 'vegen met de vinger');
+    await sleep('Register r1', ['Register r3']);
+    assert.deepEqual(await gewisseld(), ['r1', 'r2', 'r3'], 'registers werken als voorheen');
+    console.log('OK', plaatsing);
+  }
+  await page.evaluate(() => window.fixture.c.$set({ activeView: 'orgel-instellingen' }));
+  await page.locator('.instellingen-nav-knop').last().click();
+  const rijen = page.locator('.sort-row[data-sort-div="koppels:Manuaal"]');
+  await rijen.last().getByText('▲').click();
+  assert.deepEqual(await rijen.locator('.sort-name').allTextContents(), ['Koppel twee', 'Koppel een', 'Koppel drie']);
+  console.log('OK sorteerlijst');
+  assert.deepEqual(errors, []);
+} finally {
+  await browser?.close();
+  await server.close();
+}

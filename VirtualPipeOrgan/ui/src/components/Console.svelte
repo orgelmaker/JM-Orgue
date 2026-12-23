@@ -26,6 +26,7 @@
   import { pasVensterstandToe } from '../lib/vensterStand.js';
   import { registerRegel, korenTekst } from '../lib/registerRegel.js';
   import { volgordeUitOrgelbestand } from '../lib/registerVolgorde.js';
+  import { isKoppelSleutel, koppelDivisies, koppelGroep, koppelSleutel, koppelsVanGroep } from '../lib/koppelVolgorde.js';
   import { bewaakOrgelHerstel } from '../lib/legacySettings.js';
   import { midiLearn } from '../lib/midiLearn.js';
   import { midiActionTargets } from '../lib/midiActions.js';
@@ -3228,27 +3229,16 @@
   $: toyDivisionName = selectedDivisions.length > 0 ? selectedDivisions[selectedDivisions.length - 1] : null;
   // Balkgroepen: per klavier (in divisievolgorde) de zichtbare koppels,
   // unison eerst, dan super/sub, dan de rest.
-  $: couplerBarGroups = buildCouplerGroups(displayOrgan, visibleCouplers, couplerPlacement, selectedDivisions);
+  $: couplerBarGroups = buildCouplerGroups(displayOrgan, visibleCouplers, couplerPlacement, selectedDivisions, stopOrder);
 
-  function buildCouplerGroups(org, vis, placement, schermvolgorde) {
+  function buildCouplerGroups(org, vis, placement, schermvolgorde, volgorde) {
     if (placement !== 'bar' || !org?.couplers?.length) return [];
     // De koppelbalk volgt de volgorde waarin de werken op het scherm staan;
     // heb je niets verschoven, dan is dat gewoon de orgelvolgorde.
     const order = (schermvolgorde?.length ? schermvolgorde : (org.divisions || []).map(d => d.name));
-    const groups = new Map();
-    for (const c of org.couplers) {
-      if (vis[c.id] !== true) continue;
-      const key = c.display_in_division || c.source_division || '';
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(c);
-    }
-    const rank = t => (t === 'unison' ? 0 : t === 'super' ? 1 : t === 'sub' ? 2 : 3);
-    return [...groups.entries()]
-      .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
-      .map(([division, couplers]) => ({
-        division,
-        couplers: couplers.slice().sort((a, b) => rank(a.coupler_type) - rank(b.coupler_type) || a.name.localeCompare(b.name)),
-      }));
+    return [...new Set(org.couplers.filter(c => vis[c.id] === true).map(koppelGroep))]
+      .sort((a, b) => order.indexOf(a) - order.indexOf(b))
+      .map(division => ({ division, couplers: koppelsVanGroep(org.couplers, vis, division, placement, volgorde) }));
   }
   function couplerLabel(c) { return (c.name || '').replace(/\n/g, ' '); }
 
@@ -3737,7 +3727,7 @@
         const sleutel = `jm-orgue-stop-order-${organInfo.id || 'default'}`;
         if (rl && localStorage.getItem(sleutel) === null) {
           const expliciet = rl.custom_stop_order;
-          const overgenomen = volgordeUitOrgelbestand(rl.stop_order, organInfo.divisions, expliciet);
+          const overgenomen = volgordeUitOrgelbestand(rl.stop_order, [...organInfo.divisions, ...koppelDivisies(organInfo.couplers)], expliciet);
           if ((expliciet && typeof expliciet === 'object' && !Array.isArray(expliciet)) || Object.keys(overgenomen).length > 0) {
             // Ook in localStorage: refreshSharedPrefs leest de volgorde daar elke seconde.
             localStorage.setItem(sleutel, JSON.stringify(overgenomen));
@@ -4198,7 +4188,7 @@
       : divs.map(d => d.name);
     const layout = {
       divisions: schermvolgorde.filter(n => isRemoteDivisionOn(n)),
-      visible_couplers: (displayOrgan?.couplers || []).filter(c => isCouplerVisible(c.id)).map(c => c.id),
+      visible_couplers: koppelDivisies(displayOrgan?.couplers).flatMap(g => knoppenVan(g.name)).map(c => c.id),
       coupler_placement: couplerPlacement,
       stop_order,
       custom_stop_order: stopOrder,
@@ -5890,6 +5880,7 @@
 
   function resetOrder(divName) {
     delete stopOrder[divName];
+    delete stopOrder[koppelSleutel(divName)];
     stopOrder = stopOrder;
     saveStopOrder();
   }
@@ -5931,13 +5922,18 @@
     if (d.overIdx === null || Number.isNaN(d.overIdx) || d.overIdx === d.fromIdx) return;
     reorderStop(d.div, d.fromIdx, d.overIdx);
   }
+  // De knoppen van een groep zoals ze op het scherm staan: de registers van een divisie, of (sleutel 'koppels:…')
+  // de zichtbare koppels van een klavier. Vegen, verslepen en de sorteerlijst werken hiermee voor beide gelijk.
+  function knoppenVan(groep) {
+    const organ = displayOrgan || organInfo || demoOrgan;
+    if (!isKoppelSleutel(groep)) return organ?.divisions?.find(d => d.name === groep)?.stops || [];
+    return koppelsVanGroep(organ?.couplers, visibleCouplers, groep.slice(koppelSleutel('').length), couplerPlacement, stopOrder);
+  }
+
   // Reliable reorder via up/down buttons (works on touch and mouse, unlike
   // native HTML5 drag-and-drop which doesn't fire on touch screens).
   function moveStop(divName, fromIdx, delta) {
-    const organ = displayOrgan || organInfo || demoOrgan;
-    const div = organ.divisions.find(d => d.name === divName);
-    if (!div) return;
-    const order = div.stops.map(s => s.id);
+    const order = knoppenVan(divName).map(s => s.id);
     const toIdx = fromIdx + delta;
     if (toIdx < 0 || toIdx >= order.length) return;
     const [item] = order.splice(fromIdx, 1);
@@ -5951,10 +5947,7 @@
   // altijd kloppen met wat de gebruiker ziet (en de bewaarde volgorde compleet is).
   // Gedeeld door de sorteerlijst (Instellingen) én het pointer-slepen op het orgelscherm.
   function reorderStop(divName, fromIdx, toIdx) {
-    const organ = displayOrgan || organInfo || demoOrgan;
-    const div = organ.divisions.find(d => d.name === divName);
-    if (!div) return;
-    const order = div.stops.map(s => s.id);
+    const order = knoppenVan(divName).map(s => s.id);
     const [item] = order.splice(fromIdx, 1);
     order.splice(toIdx, 0, item);
     stopOrder[divName] = order;
@@ -5981,8 +5974,7 @@
     // Herschikken blijft muis-met-Shift — een aanraakscherm heeft geen Shift.
     if (e.pointerType === 'mouse' ? e.button !== 0 : !['touch', 'pen'].includes(e.pointerType)) return;
     const mode = (!simpleMode && e.pointerType === 'mouse' && e.shiftKey) ? 'reorder' : 'paint';
-    const organ = displayOrgan || organInfo || demoOrgan;
-    const first = organ?.divisions?.find(d => d.name === divName)?.stops?.[idx];
+    const first = knoppenVan(divName)[idx];
     // 0.8.78: registerklik al bij pointerdown versturen (100-200 ms eerder dan
     // on:click, dat pas na pointerup komt). Geen echo-klik achteraf: on:click
     // slaat `play_stop_click_now` nu over.
@@ -5991,7 +5983,7 @@
     }
     knobDrag = {
       div: divName, fromIdx: idx, startX: e.clientX, startY: e.clientY, active: false, overIdx: null,
-      mode, target: first ? !first.drawn : true, firstId: first?.id ?? null, painted: new Set(),
+      mode, target: first ? !knopStaatAan(divName, first) : true, painted: new Set(),
     };
     // Pointer capture: ook buiten de knop (en het venster) blijven events binnenkomen.
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
@@ -6006,10 +5998,10 @@
       // Pas een sleep na >8px beweging — daaronder blijft het een gewone klik.
       if (Math.hypot(e.clientX - knobDrag.startX, e.clientY - knobDrag.startY) < KNOB_DRAG_THRESHOLD_PX) return;
       knobDrag.active = true;
-      if (knobDrag.mode === 'paint' && knobDrag.firstId) {
+      if (knobDrag.mode === 'paint') {
         // De click op de eerste knop wordt straks onderdrukt (knobDragJustEnded);
         // die eerste knop hier zelf in de doelstand zetten.
-        paintStop(knobDrag.firstId, knobDrag.target);
+        veegKnop(knobDrag.div, knobDrag.fromIdx);
       }
     }
     // Doelpositie via hit-test onder de cursor — werkt in horizontale én verticale layout.
@@ -6017,12 +6009,8 @@
     const hit = el && el.closest ? el.closest('[data-knob-div]') : null;
     if (knobDrag.mode === 'paint') {
       // Schilderen mag over divisiegrenzen heen: elke knop onder de cursor
-      // krijgt de doelstand, één keer per sleep.
-      if (hit) {
-        const organ = displayOrgan || organInfo || demoOrgan;
-        const st = organ?.divisions?.find(d => d.name === hit.dataset.knobDiv)?.stops?.[parseInt(hit.dataset.knobIdx, 10)];
-        if (st) paintStop(st.id, knobDrag.target);
-      }
+      // krijgt de doelstand, één keer per sleep. Registers en koppels door elkaar mag ook.
+      if (hit) veegKnop(hit.dataset.knobDiv, parseInt(hit.dataset.knobIdx, 10));
       return;
     }
     if (hit && hit.dataset.knobDiv === knobDrag.div) {
@@ -6033,18 +6021,15 @@
     knobDrag = knobDrag; // reactieve update voor de visuele feedback
   }
 
-  // Zet een register in de gevraagde stand (één keer per sleep). De stand
-  // wordt uit de huidige orgeldata gelezen; toggleStop draait hem om.
-  function paintStop(stopId, target) {
-    if (!knobDrag || knobDrag.painted.has(stopId)) return;
-    knobDrag.painted.add(stopId);
-    const organ = displayOrgan || organInfo || demoOrgan;
-    let cur = null;
-    for (const d of (organ?.divisions || [])) {
-      const f = (d.stops || []).find(x => x.id === stopId);
-      if (f) { cur = f; break; }
-    }
-    if (cur && !!cur.drawn !== !!target) dispatch('toggleStop', stopId);
+  function knopStaatAan(groep, knop) { return !!(isKoppelSleutel(groep) ? knop.active : knop.drawn); }
+
+  // Zet een register of koppel in de gevraagde stand (één keer per sleep). De
+  // stand wordt uit de huidige orgeldata gelezen; de opdracht draait hem om.
+  function veegKnop(groep, idx) {
+    const knop = knoppenVan(groep)[idx];
+    if (!knobDrag || !knop || knobDrag.painted.has(knop.id)) return;
+    knobDrag.painted.add(knop.id);
+    if (knopStaatAan(groep, knop) !== knobDrag.target) dispatch(isKoppelSleutel(groep) ? 'toggleCoupler' : 'toggleStop', knop.id);
   }
 
   function knobPointerUp(e) {
@@ -7430,14 +7415,19 @@
                   </button>
                 {/if}
                 <!-- Koppelknoppen (alleen zichtbare) -->
-                {#if displayOrgan.couplers}
-                  {#each displayOrgan.couplers.filter(c => couplerPlacement === 'division' && c.display_in_division === division.name && isCouplerVisible(c.id, visibleCouplers)) as coupler}
+                {#if couplerPlacement === 'division'}
+                  {#each koppelsVanGroep(displayOrgan.couplers, visibleCouplers, division.name, couplerPlacement, stopOrder) as coupler, koppelIdx (coupler.id)}
                     <button
                       class="stop-knob coupler coupler-knob"
                       style={knopHoogteStijl}
                       class:engaged={coupler.active}
                       class:has-midi={couplerMidiBindings[coupler.midi_action_code] > 0}
-                      on:click={() => dispatch('toggleCoupler', coupler.id)}
+                      class:dragging={!!(knobDrag && knobDrag.active && knobDrag.mode === 'reorder' && knobDrag.div === koppelSleutel(division.name) && knobDrag.fromIdx === koppelIdx)}
+                      class:drag-target={!!(knobDrag && knobDrag.active && knobDrag.mode === 'reorder' && knobDrag.div === koppelSleutel(division.name) && knobDrag.overIdx === koppelIdx && knobDrag.fromIdx !== koppelIdx)}
+                      data-knob-div={koppelSleutel(division.name)}
+                      data-knob-idx={koppelIdx}
+                      on:pointerdown={(e) => knobPointerDown(e, koppelSleutel(division.name), koppelIdx)}
+                      on:click={() => { if (!knobDragJustEnded) dispatch('toggleCoupler', coupler.id); }}
                       use:midiLearn={{ disabled: simpleMode, onTrigger: () => showCouplerContextMenuAt(coupler.midi_action_code) }}
                       title={coupler.name.replace(/\n/g, ' ')}
                       aria-label="{coupler.name.replace(/\n/g, ' ')} — {coupler.active ? $t('stops.drawn') : $t('stops.not_drawn')}"
@@ -7461,12 +7451,17 @@
             {#each couplerBarGroups as grp (grp.division)}
               <div class="coupler-bar-group">
                 <span class="coupler-bar-title">{grp.division}</span>
-                {#each grp.couplers as coupler (coupler.id)}
+                {#each grp.couplers as coupler, koppelIdx (coupler.id)}
                   <button
                     class="coupler-bar-btn"
                     class:engaged={coupler.active}
                     class:has-midi={couplerMidiBindings[coupler.midi_action_code] > 0}
-                    on:click={() => dispatch('toggleCoupler', coupler.id)}
+                    class:dragging={!!(knobDrag && knobDrag.active && knobDrag.mode === 'reorder' && knobDrag.div === koppelSleutel(grp.division) && knobDrag.fromIdx === koppelIdx)}
+                    class:drag-target={!!(knobDrag && knobDrag.active && knobDrag.mode === 'reorder' && knobDrag.div === koppelSleutel(grp.division) && knobDrag.overIdx === koppelIdx && knobDrag.fromIdx !== koppelIdx)}
+                    data-knob-div={koppelSleutel(grp.division)}
+                    data-knob-idx={koppelIdx}
+                    on:pointerdown={(e) => knobPointerDown(e, koppelSleutel(grp.division), koppelIdx)}
+                    on:click={() => { if (!knobDragJustEnded) dispatch('toggleCoupler', coupler.id); }}
                     use:midiLearn={{ disabled: simpleMode, onTrigger: () => showCouplerContextMenuAt(coupler.midi_action_code) }}
                     title={couplerLabel(coupler)}
                     aria-pressed={coupler.active}
@@ -8483,6 +8478,26 @@
                             on:click|stopPropagation={() => moveStop(division.name, idx, -1)}>▲</button>
                           <button class="btn btn-ghost btn-xs" title={$t('sorting.move_down')} disabled={idx === division.stops.length - 1}
                             on:click|stopPropagation={() => moveStop(division.name, idx, 1)}>▼</button>
+                        </div>
+                      {/each}
+                      {#each koppelsVanGroep(displayOrgan.couplers, visibleCouplers, division.name, couplerPlacement, stopOrder) as coupler, idx (coupler.id)}
+                        {@const groep = koppelSleutel(division.name)}
+                        <div
+                          class="sort-row"
+                          class:drag-over={!!(sortDrag && sortDrag.active && sortDrag.div === groep && sortDrag.overIdx === idx && sortDrag.fromIdx !== idx)}
+                          class:dragging={!!(sortDrag && sortDrag.active && sortDrag.div === groep && sortDrag.fromIdx === idx)}
+                          data-sort-div={groep}
+                          data-sort-idx={idx}
+                          on:pointerdown={(e) => sortPointerDown(e, groep, idx)}
+                        >
+                          <span class="sort-handle">&#x2630;</span>
+                          <span class="sort-name">{couplerLabel(coupler)}</span>
+                          <span class="sort-pitch">{$t('couplers.title')}</span>
+                          <button class="btn btn-ghost btn-xs" title={$t('sorting.move_up')} disabled={idx === 0}
+                            on:click|stopPropagation={() => moveStop(groep, idx, -1)}>▲</button>
+                          <button class="btn btn-ghost btn-xs" title={$t('sorting.move_down')}
+                            disabled={idx === koppelsVanGroep(displayOrgan.couplers, visibleCouplers, division.name, couplerPlacement, stopOrder).length - 1}
+                            on:click|stopPropagation={() => moveStop(groep, idx, 1)}>▼</button>
                         </div>
                       {/each}
                     </div>
