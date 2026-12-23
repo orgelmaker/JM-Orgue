@@ -868,7 +868,10 @@ fn route_test_only(
             if let Some(ms) = v.get("ms").and_then(|x| x.as_u64()) {
                 crate::audio::set_preload_ms(ms as u32);
             }
-            Ok(json!({"preload_ms": crate::audio::preload_ms()}))
+            if let Some(aan) = v.get("tweestap").and_then(|x| x.as_bool()) {
+                crate::audio::set_laad_tweestap(aan);
+            }
+            Ok(json!({"preload_ms": crate::audio::preload_ms(), "tweestap": crate::audio::laad_tweestap()}))
         }
         (tiny_http::Method::Post, "/record/start") => handle_record_start(state, body),
         (tiny_http::Method::Post, "/record/stop") => handle_record_stop(state),

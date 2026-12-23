@@ -325,6 +325,8 @@
     "zwelkast_van_set_lijst": "Values from the set: {lijst}",
     "preload_ms": "Start buffer per recording",
     "preload_ms_hint": "How much of each pipe recording is kept in memory up front. Shorter = far less memory and faster loading; the rest streams in while you play. If big chords show a brief repeat of the attack, choose a longer buffer.",
+    "laad_tweestap": "Load in two steps",
+    "laad_tweestap_hint": "When a key is pressed, first load one extra second of each recording and only then the rest. A big chord is safe sooner, so a start buffer of 1 s is enough: about half the memory that 2 s needs. The sound stays the same. Switching this on shortens a longer start buffer to 1 s, which takes effect after reloading the organ. Compressed samples load as before.",
     "preload_ms_geheugen": "Behind each choice is the memory the loaded organ then needs up front: an estimate for all enabled recording positions.",
     "preload_advies": "Suggestion for this PC: {advies}. 98% of the {n} loaded samples arrived within {p98}; the start buffer should comfortably cover that time.",
     "preload_advies_tekort": "A start buffer ran out {n} times before the sample had arrived.",

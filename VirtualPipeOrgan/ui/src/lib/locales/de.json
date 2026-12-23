@@ -325,6 +325,8 @@
     "zwelkast_van_set_lijst": "Werte des Sets: {lijst}",
     "preload_ms": "Startpuffer je Aufnahme",
     "preload_ms_hint": "Wie viel jeder Pfeifenaufnahme vorab im Speicher liegt. Kürzer = deutlich weniger Speicher und schnelleres Laden; der Rest wird beim Spielen nachgeladen. Hören Sie bei großen Akkorden eine kurze Wiederholung des Ansatzes, wählen Sie einen längeren Puffer.",
+    "laad_tweestap": "In zwei Schritten laden",
+    "laad_tweestap_hint": "Beim Anschlag zuerst eine weitere Sekunde jeder Aufnahme laden und erst danach den Rest. Ein großer Akkord ist dann früher sicher geladen, sodass ein Startpuffer von 1 s genügt: etwa die Hälfte des Speichers, den 2 s brauchen. Der Klang bleibt gleich. Beim Einschalten wird ein längerer Startpuffer auf 1 s gekürzt; das wirkt nach dem Neuladen der Orgel. Komprimierte Samples laden wie bisher.",
     "preload_ms_geheugen": "Hinter jeder Auswahl steht der Speicher, den die geladene Orgel dann vorab braucht: eine Schätzung für alle aktivierten Aufnahmepositionen.",
     "preload_advies": "Empfehlung für diesen PC: {advies}. 98 % der {n} geladenen Aufnahmen waren innerhalb von {p98} da; der Startpuffer sollte diese Zeit großzügig überbrücken.",
     "preload_advies_tekort": "Ein Startpuffer war {n}-mal leer, bevor die Aufnahme da war.",

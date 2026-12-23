@@ -1308,46 +1308,9 @@ fn load_wav_preload_segment_len(path: &Path, len: PreloadLen, segment: PreloadSe
         .map_err(|e| SampleError::FileError(format!("Failed to read audio data: {}", e)))?;
 
     // Convert to f32
-    let samples: Vec<f32> = match (sample_format, bits_per_sample) {
-        (hound::SampleFormat::Float, 32) => {
-            raw_data.chunks(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                .collect()
-        }
-        (hound::SampleFormat::Int, 16) => {
-            let max_val = i16::MAX as f32;
-            raw_data.chunks(2)
-                .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / max_val)
-                .collect()
-        }
-        (hound::SampleFormat::Int, 24) => {
-            let max_val = (1i32 << 23) as f32;
-            raw_data.chunks(3)
-                .map(|b| {
-                    let val = ((b[0] as i32) | ((b[1] as i32) << 8) | ((b[2] as i32) << 16))
-                        << 8 >> 8; // Sign extend
-                    val as f32 / max_val
-                })
-                .collect()
-        }
-        (hound::SampleFormat::Int, 32) => {
-            let max_val = i32::MAX as f32;
-            raw_data.chunks(4)
-                .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f32 / max_val)
-                .collect()
-        }
-        (hound::SampleFormat::Int, 8) => {
-            // WAV 8-bit is UNSIGNED met 0x80 als nulpunt (GrandOrgue-conform).
-            raw_data.iter()
-                .map(|&b| (b as f32 - 128.0) / 128.0)
-                .collect()
-        }
-        _ => {
-            return Err(SampleError::UnsupportedFormat(
-                format!("{} bits {:?} not supported for preload", bits_per_sample, sample_format)
-            ));
-        }
-    };
+    let samples = monsters_uit_bytes(&raw_data, sample_format, bits_per_sample).ok_or_else(|| {
+        SampleError::UnsupportedFormat(format!("{} bits {:?} not supported for preload", bits_per_sample, sample_format))
+    })?;
 
     // Interleaved → planair (mono ongewijzigd; stereo als L + R).
     let (mono, right) = split_channels(samples, channels);
@@ -1444,6 +1407,133 @@ fn load_wav_preload_segment_len(path: &Path, len: PreloadLen, segment: PreloadSe
         align_table,
         smpl_unity_note: markers.unity_note,
         smpl_pitch_fraction_cents: markers.pitch_fraction_cents,
+        harm_shelf: None,
+    })
+}
+
+/// Ruwe WAV-bytes naar f32, met de schaal van de startbuffer. None = bitdiepte die niet gelezen kan worden.
+fn monsters_uit_bytes(raw_data: &[u8], sample_format: hound::SampleFormat, bits_per_sample: u16) -> Option<Vec<f32>> {
+    Some(match (sample_format, bits_per_sample) {
+        (hound::SampleFormat::Float, 32) => {
+            raw_data.chunks(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect()
+        }
+        (hound::SampleFormat::Int, 16) => {
+            let max_val = i16::MAX as f32;
+            raw_data.chunks(2)
+                .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / max_val)
+                .collect()
+        }
+        (hound::SampleFormat::Int, 24) => {
+            let max_val = (1i32 << 23) as f32;
+            raw_data.chunks(3)
+                .map(|b| {
+                    let val = ((b[0] as i32) | ((b[1] as i32) << 8) | ((b[2] as i32) << 16))
+                        << 8 >> 8; // Sign extend
+                    val as f32 / max_val
+                })
+                .collect()
+        }
+        (hound::SampleFormat::Int, 32) => {
+            let max_val = i32::MAX as f32;
+            raw_data.chunks(4)
+                .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f32 / max_val)
+                .collect()
+        }
+        (hound::SampleFormat::Int, 8) => {
+            // WAV 8-bit is UNSIGNED met 0x80 als nulpunt (GrandOrgue-conform).
+            raw_data.iter()
+                .map(|&b| (b as f32 - 128.0) / 128.0)
+                .collect()
+        }
+        _ => return None,
+    })
+}
+
+/// Frames die `verleng_preload` dubbel leest om te controleren dat het vervolg naadloos aansluit.
+const VERLENG_OVERLAP: usize = 64;
+
+/// Laden in twee stappen: dezelfde startbuffer, `extra_ms` langer. Leest alleen het stuk dat er nog niet is. De nieuwe
+/// buffer begint op hetzelfde frame en met dezelfde waarden, dus een klinkende stem kan midden in de toon overstappen
+/// zonder dat er iets verandert. De laatste frames van de oude buffer worden opnieuw gelezen en bit voor bit
+/// vergeleken; bij het kleinste verschil (bewerkte buffer, ander formaat, gewijzigd bestand) volgt een fout, en laadt
+/// de aanroeper de opname gewoon in één keer.
+pub fn verleng_preload(preload: &PreloadBuffer, extra_ms: u32) -> Result<PreloadBuffer, SampleError> {
+    let fout = |tekst: &str| SampleError::UnsupportedFormat(format!("{}: {}", preload.source_path.display(), tekst));
+    let lees_fout = |e: std::io::Error| SampleError::FileError(format!("{}: {}", preload.source_path.display(), e));
+    let oud = preload.attack_data.len();
+    let over = preload.total_samples.saturating_sub(oud);
+    let kanalen = preload.channels as usize;
+    let frame = preload.bits_per_sample as usize / 8 * kanalen;
+    if preload.harm_shelf.is_some() || frame == 0 || over == 0 || oud < VERLENG_OVERLAP || preload.data_offset == 0 {
+        return Err(fout("niet te verlengen"));
+    }
+    let erbij = PreloadLen::Millis(extra_ms).frames(preload.sample_rate).min(over);
+    let mut bestand = File::open(&preload.source_path).map_err(lees_fout)?;
+    let mut kop = [0u8; 4];
+    bestand.read_exact(&mut kop).map_err(lees_fout)?;
+    if &kop != b"RIFF" {
+        return Err(fout("geen gewone WAV"));
+    }
+    let vanaf = preload.trim_start + oud - VERLENG_OVERLAP;
+    bestand.seek(SeekFrom::Start(preload.data_offset + (vanaf * frame) as u64)).map_err(lees_fout)?;
+    let mut ruw = vec![0u8; (VERLENG_OVERLAP + erbij) * frame];
+    bestand.read_exact(&mut ruw).map_err(lees_fout)?;
+
+    let links_oud = preload.attack_data.naar_f32();
+    let rechts_oud = preload.attack_right.as_ref().map(|r| r.naar_f32());
+    let gelijk = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
+    let staart = |v: &[f32]| v[oud - VERLENG_OVERLAP..].to_vec();
+    // De startbuffer bewaart niet of 32 bit een geheel getal of een kommagetal was; de overlap wijst dat uit.
+    let sluit_aan = |formaat| {
+        let (l, r) = split_channels(monsters_uit_bytes(&ruw, formaat, preload.bits_per_sample)?, preload.channels);
+        let goed = gelijk(&l, &staart(&links_oud)) && match (&r, &rechts_oud) {
+            (Some(n), Some(o)) => gelijk(n, &staart(o)),
+            (None, None) => true,
+            _ => false,
+        };
+        goed.then_some((l, r))
+    };
+    let (geheel, komma) = (sluit_aan(hound::SampleFormat::Int), sluit_aan(hound::SampleFormat::Float));
+    let (l, r) = match (geheel, komma) {
+        (Some(x), None) | (None, Some(x)) => x,
+        // Beide passen (stilte in de overlap): niet te zeggen welke, dus niet gokken.
+        _ => return Err(fout("het vervolg sluit niet aan op de startbuffer")),
+    };
+    let plak = |oud_deel: &[f32], nieuw: &[f32]| {
+        let mut v = Vec::with_capacity(oud + erbij);
+        v.extend_from_slice(oud_deel);
+        v.extend_from_slice(&nieuw[VERLENG_OVERLAP..]);
+        v
+    };
+    let links = plak(&links_oud, &l);
+    let rechts = r.map(|r| plak(rechts_oud.as_ref().unwrap(), &r));
+
+    // Past de loop er nu wel helemaal in, dan dezelfde fase-uitlijning als bij een langere startbuffer.
+    let mut loop_end = preload.loop_end;
+    if let (Some(a), Some(e)) = (preload.loop_start, preload.loop_end) {
+        if e as usize > oud && e as usize <= links.len() {
+            if let Some(beter) = optimize_loop_end_lr(&links, rechts.as_deref(), a as usize, e as usize) {
+                loop_end = Some(beter as u64);
+            }
+        }
+    }
+    Ok(PreloadBuffer {
+        attack_data: links.into(),
+        attack_right: rechts.map(Into::into),
+        loop_end,
+        sample_rate: preload.sample_rate,
+        total_samples: preload.total_samples,
+        loop_start: preload.loop_start,
+        source_path: preload.source_path.clone(),
+        channels: preload.channels,
+        bits_per_sample: preload.bits_per_sample,
+        data_offset: preload.data_offset,
+        align_table: None, // alleen nodig bij het starten van een uitklank, en dat gebeurt met de gewone startbuffer
+        trim_start: preload.trim_start,
+        smpl_unity_note: preload.smpl_unity_note,
+        smpl_pitch_fraction_cents: preload.smpl_pitch_fraction_cents,
         harm_shelf: None,
     })
 }
@@ -2172,5 +2262,78 @@ mod harm_shelf_tests {
         shelf.apply(&mut l, Some(&mut r), sr);
         assert_eq!(l, r, "beide kanalen hetzelfde gefilterd");
         assert!(db(rms(&l), rms(&l0)) > 9.0);
+    }
+}
+
+#[cfg(test)]
+mod verleng_tests {
+    use super::*;
+    use hound::SampleFormat::{Float, Int};
+
+    /// Vier seconden signaal met een stille aanloop, zodat ook de onset-trim meedoet.
+    fn schrijf(naam: &str, kanalen: u16, bits: u16, formaat: hound::SampleFormat) -> std::path::PathBuf {
+        let pad = std::env::temp_dir().join(format!("jm_verleng_{}_{}.wav", std::process::id(), naam));
+        let spec = hound::WavSpec { channels: kanalen, sample_rate: 44100, bits_per_sample: bits, sample_format: formaat };
+        let mut w = hound::WavWriter::create(&pad, spec).unwrap();
+        for i in 0..44100 * 4u32 {
+            for k in 0..kanalen {
+                let v = if i < 500 { 0.0 } else { ((i as f64) * (0.031 + 0.007 * k as f64)).sin() * 0.4 };
+                match formaat {
+                    Float => w.write_sample(v as f32).unwrap(),
+                    Int => w.write_sample((v * ((1i64 << (bits - 1)) - 1) as f64) as i32).unwrap(),
+                }
+            }
+        }
+        w.finalize().unwrap();
+        pad
+    }
+
+    fn bits(m: &crate::Monsters) -> Vec<u32> { m.naar_f32().iter().map(|x| x.to_bits()).collect() }
+
+    /// De verlengde startbuffer is bit voor bit de buffer die je krijgt door meteen langer te laden.
+    #[test]
+    fn verlengd_is_gelijk_aan_langer_geladen() {
+        set_stereo_loading(true);
+        for (naam, k, b, f) in [("m16", 1, 16, Int), ("s16", 2, 16, Int), ("s24", 2, 24, Int), ("s32", 2, 32, Int), ("s32f", 2, 32, Float)] {
+            let pad = schrijf(naam, k, b, f);
+            let uitklank = PreloadSegment::Release { cue_override: Some(30_000), require_cue: false };
+            for segment in [PreloadSegment::Full, uitklank] {
+                for compact in [false, true] {
+                    let mut kort = load_wav_preload_segment_ms(&pad, 500, segment).unwrap();
+                    let lang = load_wav_preload_segment_ms(&pad, 1500, segment).unwrap();
+                    if compact {
+                        let r = kort.attack_right.as_mut();
+                        crate::Monsters::compacteer_paar_tot(&mut kort.attack_data, r, crate::monsters::Soort::I24);
+                    }
+                    let nieuw = verleng_preload(&kort, 1000).unwrap_or_else(|e| panic!("{naam}: {e}"));
+                    assert!(nieuw.attack_data.len() > kort.attack_data.len(), "{naam}");
+                    assert_eq!(bits(&nieuw.attack_data), bits(&lang.attack_data), "{naam}");
+                    assert_eq!(nieuw.attack_right.as_ref().map(bits), lang.attack_right.as_ref().map(bits), "{naam}");
+                    assert_eq!((nieuw.trim_start, nieuw.total_samples), (lang.trim_start, lang.total_samples));
+                }
+            }
+            std::fs::remove_file(pad).ok();
+        }
+    }
+
+    /// Niet verder dan het einde van de opname; daarna valt er niets meer te verlengen.
+    #[test]
+    fn stopt_bij_het_einde() {
+        let pad = schrijf("einde", 1, 16, Int);
+        let kort = load_wav_preload_segment_ms(&pad, 3500, PreloadSegment::Full).unwrap();
+        let heel = verleng_preload(&kort, 1000).unwrap();
+        assert_eq!(heel.attack_data.len(), heel.total_samples);
+        assert!(verleng_preload(&heel, 1000).is_err());
+        std::fs::remove_file(pad).ok();
+    }
+
+    /// Een bewerkte buffer past niet op het bestand: weigeren, nooit een naad maken.
+    #[test]
+    fn weigert_wat_niet_aansluit() {
+        let pad = schrijf("anders", 1, 16, Int);
+        let mut kort = load_wav_preload_segment_ms(&pad, 500, PreloadSegment::Full).unwrap();
+        for v in kort.attack_data.f32_mut().iter_mut() { *v *= 0.9; }
+        assert!(verleng_preload(&kort, 1000).is_err());
+        std::fs::remove_file(pad).ok();
     }
 }

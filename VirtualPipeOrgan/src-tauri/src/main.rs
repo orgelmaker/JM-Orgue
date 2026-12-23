@@ -613,6 +613,8 @@ fn main() {
             commands::get_register_geheugen,
             commands::set_niet_geladen_registers,
             commands::set_preload_ms,
+            commands::get_laad_tweestap,
+            commands::set_laad_tweestap,
             // Gestapelde ranks en microfoonperspectieven (0.7.38)
             commands::get_perspectives,
             commands::set_perspective_enabled,

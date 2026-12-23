@@ -762,6 +762,18 @@ pub fn set_preload_ms(state: State<AppState>, ms: u32) -> Result<u32, String> {
     Ok(crate::audio::preload_ms())
 }
 
+/// Laden in twee stappen (zie `audio::laad_tweestap`); werkt meteen, ook voor het geladen orgel.
+#[tauri::command]
+pub fn get_laad_tweestap() -> bool { crate::audio::laad_tweestap() }
+
+#[tauri::command]
+pub fn set_laad_tweestap(state: State<AppState>, aan: bool) -> bool {
+    crate::audio::set_laad_tweestap(aan);
+    crate::state::wijzig_audio_prefs(&state.app_data_dir, |prefs| prefs.laad_tweestap = Some(aan));
+    info!("Laden in twee stappen: {}", if aan { "aan" } else { "uit" });
+    aan
+}
+
 // ============ Gestapelde ranks en microfoonperspectieven (0.7.38) ============
 
 use crate::state::{PerspectiveRuntime, RankSummary, RankLayerSummary};

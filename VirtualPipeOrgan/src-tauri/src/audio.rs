@@ -159,6 +159,17 @@ pub fn set_preload_ms(ms: u32) {
     PRELOAD_MS.store(ms.clamp(PRELOAD_MS_MIN, PRELOAD_MS_MAX), Ordering::Relaxed);
 }
 
+/// Laden in twee stappen (uit = zoals altijd: de hele opname in één keer). Aan: de lader leest van een aangeslagen pijp
+/// eerst `TWEESTAP_EXTRA_MS` na de startbuffer en pas daarna de hele opname. Zo is bij een groot akkoord elke stem snel
+/// voor een seconde geholpen en kan de startbuffer korter. De monsters zijn dezelfde, dus de klank ook.
+static LAAD_TWEESTAP: AtomicBool = AtomicBool::new(false);
+const TWEESTAP_EXTRA_MS: u32 = 1000;
+static TUSSEN_DONE: AtomicU64 = AtomicU64::new(0);
+static TUSSEN_LATENCY_MAX_US: AtomicU64 = AtomicU64::new(0);
+
+pub fn laad_tweestap() -> bool { LAAD_TWEESTAP.load(Ordering::Relaxed) }
+pub fn set_laad_tweestap(aan: bool) { LAAD_TWEESTAP.store(aan, Ordering::Relaxed); }
+
 /// Laadtellers van de achtergrondlader (0.8.92): alleen atomaire optellingen
 /// in de callback en de werkers; de watchdog en de test-API lezen ze.
 /// `PRELOAD_UNDERRUNS` = klinkende stem die het einde van zijn startbuffer
@@ -214,6 +225,10 @@ pub struct LoaderStats {
     pub schijfcache_geschreven: u64,
     /// Advies voor de startbuffer met de keuzes uit Instellingen (C2 fase 3).
     pub startbuffer_advies: Option<StartbufferAdvies>,
+    /// Laden in twee stappen: staat het aan, hoeveel eerste stukken zijn geleverd, en de langste wachttijd daarop.
+    pub tweestap: bool,
+    pub eerste_stukken: u64,
+    pub eerste_stuk_max_ms: f64,
 }
 
 pub fn loader_stats() -> LoaderStats {
@@ -237,6 +252,9 @@ pub fn loader_stats() -> LoaderStats {
         schijfcache_treffers: vpo_sampler::schijfcache::TREFFERS.load(Ordering::Relaxed),
         schijfcache_geschreven: vpo_sampler::schijfcache::GESCHREVEN.load(Ordering::Relaxed),
         startbuffer_advies: startbuffer_advies(&[200, 300, 500, 1000, 2000]),
+        tweestap: laad_tweestap(),
+        eerste_stukken: TUSSEN_DONE.load(Ordering::Relaxed),
+        eerste_stuk_max_ms: TUSSEN_LATENCY_MAX_US.load(Ordering::Relaxed) as f64 / 1000.0,
     }
 }
 
@@ -328,11 +346,25 @@ fn bus_index_voor(division_index: u8, enclosure_bus_base: usize, n_enclosure_bus
     }
 }
 
-fn noteer_laadlatentie(requested_at: std::time::Instant) {
+/// Eerste stuk geleverd (laden in twee stappen): dit is de tijd die de startbuffer moest overbruggen, dus hij telt mee
+/// voor het advies.
+fn noteer_eerste_stuk(requested_at: std::time::Instant) {
+    let us = requested_at.elapsed().as_micros() as u64;
+    TUSSEN_DONE.fetch_add(1, Ordering::Relaxed);
+    TUSSEN_LATENCY_MAX_US.fetch_max(us, Ordering::Relaxed);
+    tel_laadtijd(us);
+}
+
+/// `telt_mee` = false voor de tweede stap: daar is de startbuffer al verlengd, dus die tijd zegt niets over het advies.
+fn noteer_laadlatentie(requested_at: std::time::Instant, telt_mee: bool) {
     let us = requested_at.elapsed().as_micros() as u64;
     LOAD_DONE.fetch_add(1, Ordering::Relaxed);
     LOAD_LATENCY_SUM_US.fetch_add(us, Ordering::Relaxed);
     LOAD_LATENCY_MAX_US.fetch_max(us, Ordering::Relaxed);
+    if telt_mee { tel_laadtijd(us); }
+}
+
+fn tel_laadtijd(us: u64) {
     let emmer = LAADTIJD_GRENZEN_MS.iter().position(|&g| us <= g * 1000).unwrap_or(LAADTIJD_GRENZEN_MS.len());
     LAADTIJD_EMMERS[emmer].fetch_add(1, Ordering::Relaxed);
 }
@@ -1882,7 +1914,9 @@ impl PlayingVoice {
 
     /// Upgrade from preload to full sample (called when background load completes)
     /// The full sample is already resampled to output rate, so reset rate to 1.0
-    fn upgrade_to_full(&mut self, sample: SampleRef) {
+    /// Geeft de startbuffer terug die de stem losliet; de aanroeper voert hem af via de janitor.
+    #[must_use]
+    fn upgrade_to_full(&mut self, sample: SampleRef) -> Option<Arc<PreloadBuffer>> {
         // De preload-buffer is onset-getrimd (aanloopstilte weggeknipt); de
         // volledige sample NIET. De positie moet dus eerst terug naar de
         // coördinaten van het originele bestand (+ trim_start), en daarna van
@@ -1904,7 +1938,10 @@ impl PlayingVoice {
         if self.position > max_pos {
             self.position = max_pos;
         }
-        self.source = VoiceSampleSource::Full(sample);
+        let oud = match std::mem::replace(&mut self.source, VoiceSampleSource::Full(sample)) {
+            VoiceSampleSource::PreloadOnly { preload, .. } => Some(preload),
+            VoiceSampleSource::Full(_) => None,
+        };
         self.rate = 1.0;
         // Loopt er een staart-decay, dan was de fadesnelheid mogelijk ingekort
         // tot de preload-rand (clamp_release_to_buffer): met de volledige
@@ -1912,6 +1949,30 @@ impl PlayingVoice {
         // oorspronkelijke tempo terugkrijgen — anders sterft een 5 s-staart in
         // ~1,8 s uit ("galm stopt abrupt vroeg"). De clamp blijft daarna staan
         // als vangrail voor het einde van de sample.
+        self.herbereken_decay();
+        oud
+    }
+
+    /// Laden in twee stappen: verder op dezelfde startbuffer, maar een langere. Begin, waarden en samplerate zijn
+    /// gelijk, dus positie en rate blijven staan. Geeft terug wat de stem niet meer nodig heeft.
+    #[must_use]
+    fn upgrade_to_langer(&mut self, langer: Arc<PreloadBuffer>) -> Arc<PreloadBuffer> {
+        match &mut self.source {
+            VoiceSampleSource::PreloadOnly { preload, .. }
+                if preload.trim_start == langer.trim_start
+                    && preload.sample_rate == langer.sample_rate
+                    && preload.attack_data.len() < langer.attack_data.len() =>
+            {
+                let oud = std::mem::replace(preload, langer);
+                self.herbereken_decay();
+                oud
+            }
+            _ => langer,
+        }
+    }
+
+    /// Er is meer opname dan zojuist: een lopende staart-decay krijgt zijn eigen tempo terug.
+    fn herbereken_decay(&mut self) {
         if let Some(end) = self.decay_end_age {
             let rest = end.saturating_sub(self.age_samples).max(8) as f32;
             self.envelope_speed = self.envelope.max(1e-6) / rest;
@@ -2143,13 +2204,13 @@ impl PlayingVoice {
         }
     }
 
-    fn needs_background_load(&self) -> Option<(Arc<std::path::Path>, Option<vpo_sampler::HarmShelf>)> {
+    fn needs_background_load(&self) -> Option<(Arc<std::path::Path>, Option<vpo_sampler::HarmShelf>, LaadStap)> {
         if self.load_requested {
             return None;
         }
         match &self.source {
             VoiceSampleSource::PreloadOnly { preload, needs_full_load } if *needs_full_load => {
-                Some((preload.source_path.clone(), preload.harm_shelf))
+                Some((preload.source_path.clone(), preload.harm_shelf, LaadStap::voor(preload)))
             }
             _ => None,
         }
@@ -3799,7 +3860,35 @@ impl Drop for AudioPlayer {
 // afrondt zijn sample onder een hergebruikte (stop,pipe)-key van het NIEUWE
 // orgel registreert — dat gaf potentieel de verkeerde pijp of de verkeerde
 // samplerate na een snelle orgelwissel.
-type LoadRequest = ((u32, u32), Arc<std::path::Path>, u32, u64, Option<(u32, u32)>, Option<vpo_sampler::HarmShelf>, std::time::Instant);
+type LoadRequest = ((u32, u32), Arc<std::path::Path>, u32, u64, Option<(u32, u32)>, Option<vpo_sampler::HarmShelf>, std::time::Instant, LaadStap);
+
+/// Welk deel van een opname een laadverzoek vraagt.
+#[derive(Clone)]
+enum LaadStap {
+    /// De hele opname in één keer (de gewone manier).
+    Heel,
+    /// Eerst het stuk na deze startbuffer; de hele opname wordt daarna apart gevraagd.
+    Eerste(Arc<PreloadBuffer>),
+    /// De hele opname, terwijl de stem al een verlengde startbuffer heeft.
+    Tweede,
+}
+
+impl LaadStap {
+    /// Alleen een teller erbij: geen allocatie, mag in de callback.
+    #[inline]
+    fn voor(preload: &Arc<PreloadBuffer>) -> Self {
+        if laad_tweestap() && preload.harm_shelf.is_none() { LaadStap::Eerste(preload.clone()) } else { LaadStap::Heel }
+    }
+}
+
+/// Wat een lader teruggeeft aan de audio-thread.
+enum Geladen {
+    Heel(SampleRef),
+    /// Verlengde startbuffer (laden in twee stappen).
+    Langer(Arc<PreloadBuffer>),
+    /// Mislukt: alleen de in-flight-marker opruimen, anders wordt de pijp deze sessie nooit meer bijgeladen.
+    Mislukt,
+}
 
 /// Run the audio thread with cpal
 fn run_audio_thread(
@@ -4069,9 +4158,7 @@ fn run_audio_thread(
         .map(|n| n.clamp(1, 16))
         .unwrap_or_else(|| crate::mengpool::fysieke_kernen().saturating_sub(1).clamp(3, 8));
     let (load_tx, load_rx) = bounded::<LoadRequest>(n_workers * 4);
-    // None = laden mislukt: de render-thread moet dan wél zijn in-flight-marker
-    // opruimen, anders zou die pijp deze sessie nooit meer bijgeladen worden.
-    let (loaded_tx, loaded_rx) = bounded::<((u32, u32), Option<SampleRef>, u64)>(256);
+    let (loaded_tx, loaded_rx) = bounded::<((u32, u32), Geladen, u64)>(256);
 
     // Opruim-kanaal ("janitor"): grote datastructuren die de audio-callback
     // moet loslaten (oude sample-maps bij een orgelwissel, geëvicte samples)
@@ -4134,7 +4221,7 @@ fn run_audio_thread(
                 }
                 'verzoek: while running_bg.load(Ordering::Relaxed) {
                     match load_rx.recv_timeout(std::time::Duration::from_millis(100)) {
-                        Ok((key, path, target_rate, generation, odf_loop, harm_shelf, requested_at)) => {
+                        Ok((key, path, target_rate, generation, odf_loop, harm_shelf, requested_at, stap)) => {
                             // Het verzoek draagt een gedeeld pad (geen allocatie in de callback); hier mag het een
                             // eigen `PathBuf` worden.
                             let path: PathBuf = path.to_path_buf();
@@ -4159,11 +4246,26 @@ fn run_audio_thread(
                                     if let Some((g, weak)) = cache.get(&(path.clone(), afgekapt)) {
                                         if *g == generation {
                                             if let Some(cached) = weak.upgrade() {
-                                                let _ = loaded_tx_clone.send((key, Some(cached), generation));
-                                                noteer_laadlatentie(requested_at);
+                                                let _ = loaded_tx_clone.send((key, Geladen::Heel(cached), generation));
+                                                noteer_laadlatentie(requested_at, !matches!(stap, LaadStap::Tweede));
                                                 continue 'verzoek;
                                             }
                                         }
+                                    }
+                                }
+                            }
+                            // Laden in twee stappen: eerst alleen het stuk na de startbuffer. Is de rest van de
+                            // opname kort, of is de startbuffer niet te verlengen (gecomprimeerd bestand), dan
+                            // meteen de hele opname.
+                            if let LaadStap::Eerste(pre) = &stap {
+                                let over = pre.total_samples.saturating_sub(pre.attack_data.len());
+                                if over > 2 * (pre.sample_rate as usize * TWEESTAP_EXTRA_MS as usize / 1000) {
+                                    if let Ok(mut langer) = vpo_sampler::verleng_preload(pre, TWEESTAP_EXTRA_MS) {
+                                        let rechts = langer.attack_right.as_mut();
+                                        vpo_sampler::Monsters::compacteer_paar_tot(&mut langer.attack_data, rechts, sample_opslag_max());
+                                        let _ = loaded_tx_clone.send((key, Geladen::Langer(Arc::new(langer)), generation));
+                                        noteer_eerste_stuk(requested_at);
+                                        continue 'verzoek;
                                     }
                                 }
                             }
@@ -4207,7 +4309,7 @@ fn run_audio_thread(
                                                     warn!("Failed to resample {:?}: {}", path, e);
                                                     // Faal-marker: render-thread ruimt
                                                     // zijn in-flight-administratie op.
-                                                    let _ = loaded_tx_clone.send((key, None, generation));
+                                                    let _ = loaded_tx_clone.send((key, Geladen::Mislukt, generation));
                                                     continue;
                                                 }
                                             }
@@ -4227,8 +4329,8 @@ fn run_audio_thread(
                                         let rechts = sample_data.right.as_mut().map(|r| r.f32_mut().as_mut_slice());
                                         shelf.apply(sample_data.data.f32_mut(), rechts, rate);
                                         let sample = Arc::new(sample_data);
-                                        let _ = loaded_tx_clone.send((key, Some(sample), generation));
-                                        noteer_laadlatentie(requested_at);
+                                        let _ = loaded_tx_clone.send((key, Geladen::Heel(sample), generation));
+                                        noteer_laadlatentie(requested_at, !matches!(stap, LaadStap::Tweede));
                                         continue;
                                     }
                                     // Stille staart eraf (D7). Een sample met looppunten blijft
@@ -4265,12 +4367,12 @@ fn run_audio_thread(
                                         cache.insert((path.clone(), afgekapt), (generation, Arc::downgrade(&sample)));
                                     }
                                     LOAD_T_CACHE_US.fetch_add(t_c.elapsed().as_micros() as u64, Ordering::Relaxed);
-                                    let _ = loaded_tx_clone.send((key, Some(sample), generation));
-                                    noteer_laadlatentie(requested_at);
+                                    let _ = loaded_tx_clone.send((key, Geladen::Heel(sample), generation));
+                                    noteer_laadlatentie(requested_at, !matches!(stap, LaadStap::Tweede));
                                 }
                                 Err(e) => {
                                     warn!("Failed to background load {:?}: {}", path, e);
-                                    let _ = loaded_tx_clone.send((key, None, generation));
+                                    let _ = loaded_tx_clone.send((key, Geladen::Mislukt, generation));
                                 }
                             }
                         }
@@ -4585,7 +4687,7 @@ fn run_audio_thread(
             let mut integrated = 0;
             while integrated < integrate_budget {
                 match loaded_rx.try_recv() {
-                    Ok((key, sample_opt, generation)) => {
+                    Ok((key, geladen, generation)) => {
                         // Resultaat van vóór een orgelwissel → volledig negeren:
                         // de key kan in het nieuwe orgel een ándere pijp
                         // betekenen, en zijn in-flight-marker (van een eventuele
@@ -4593,10 +4695,45 @@ fn run_audio_thread(
                         if generation != load_generation {
                             continue;
                         }
+                        let sample = match geladen {
+                            Geladen::Heel(sample) => sample,
+                            // Alleen de administratie opruimen, zodat een volgende
+                            // NoteOn het opnieuw mag proberen.
+                            Geladen::Mislukt => {
+                                inflight_loads.remove(&key);
+                                continue;
+                            }
+                            // Eerste stuk van een lading in twee stappen: klinkende
+                            // stemmen gaan door op de langere startbuffer, en de hele
+                            // opname komt in de wachtrij met de ruimte die er nu bij is.
+                            Geladen::Langer(langer) => {
+                                let mut rest = f64::INFINITY;
+                                for voice in voices_clone.write().iter_mut() {
+                                    if voice.stop_id == key.0 && voice.pipe_num == key.1 {
+                                        gc.dispose_preload(voice.upgrade_to_langer(langer.clone()));
+                                        if let Some(r) = voice.preload_rest_frames() { rest = rest.min(r); }
+                                    }
+                                }
+                                let mut onderweg = false;
+                                if rest.is_finite() {
+                                    if let Some(g) = gewenst.get_mut(&key) { *g = rest; }
+                                    let path = langer.source_path.clone();
+                                    let odf_lp = odf_loops_clone.read().get(&*path).copied();
+                                    onderweg = stuur_laadverzoek(&mut pending_loads, (key, path, sample_rate, load_generation, odf_lp, None, std::time::Instant::now(), LaadStap::Tweede));
+                                }
+                                if !onderweg {
+                                    // Geen stem meer, of de wachtrij is vol: dan vraagt de stem het later zelf opnieuw.
+                                    inflight_loads.remove(&key);
+                                    for voice in voices_clone.write().iter_mut() {
+                                        if voice.stop_id == key.0 && voice.pipe_num == key.1 { voice.load_requested = false; }
+                                    }
+                                }
+                                gc.dispose_preload(langer);
+                                integrated += 1;
+                                continue;
+                            }
+                        };
                         inflight_loads.remove(&key);
-                        // None = laden mislukt; alleen de administratie opruimen
-                        // zodat een volgende NoteOn het opnieuw mag proberen.
-                        let Some(sample) = sample_opt else { continue };
                         let size = sample.bytes();
                         if let Some(old) = samples_clone.write().insert(key, sample.clone()) {
                             // Zelfde key opnieuw geladen: oude telling eraf en
@@ -4611,7 +4748,9 @@ fn run_audio_thread(
                         // Upgrade any playing voices using this sample
                         for voice in voices_clone.write().iter_mut() {
                             if voice.stop_id == key.0 && voice.pipe_num == key.1 {
-                                voice.upgrade_to_full(sample.clone());
+                                if let Some(oud) = voice.upgrade_to_full(sample.clone()) {
+                                    gc.dispose_preload(oud);
+                                }
                             }
                         }
                         integrated += 1;
@@ -4859,7 +4998,7 @@ fn run_audio_thread(
                                 } else {
                                     let path = preload.source_path.clone();
                                     let odf_lp = odf_loops_clone.read().get(&*path).copied();
-                                    if stuur_laadverzoek(&mut pending_loads, (key, path, sample_rate, load_generation, odf_lp, preload.harm_shelf, std::time::Instant::now())) {
+                                    if stuur_laadverzoek(&mut pending_loads, (key, path, sample_rate, load_generation, odf_lp, preload.harm_shelf, std::time::Instant::now(), LaadStap::voor(&preload))) {
                                         inflight_loads.insert(key);
                                         voice.mark_load_requested();
                                     }
@@ -5159,11 +5298,11 @@ fn run_audio_thread(
                                             v.position = align_pos as f64;
                                         }
                                         // Stream de volledige release-staart bij (met dedup).
-                                        if let Some((path, shelf)) = v.needs_background_load() {
+                                        if let Some((path, shelf, stap)) = v.needs_background_load() {
                                             let odf_lp = odf_loops_clone.read().get(&*path).copied();
                                             if inflight_loads.contains(&release_key) {
                                                 v.mark_load_requested();
-                                            } else if stuur_laadverzoek(&mut pending_loads, (release_key, path, sample_rate, load_generation, odf_lp, shelf, std::time::Instant::now())) {
+                                            } else if stuur_laadverzoek(&mut pending_loads, (release_key, path, sample_rate, load_generation, odf_lp, shelf, std::time::Instant::now(), stap)) {
                                                 inflight_loads.insert(release_key);
                                                 v.mark_load_requested();
                                             }
@@ -5317,11 +5456,11 @@ fn run_audio_thread(
                                         if align_pos > 0 {
                                             v.position = align_pos as f64;
                                         }
-                                        if let Some((path, shelf)) = v.needs_background_load() {
+                                        if let Some((path, shelf, stap)) = v.needs_background_load() {
                                             let odf_lp = odf_loops_clone.read().get(&*path).copied();
                                             if inflight_loads.contains(&release_key) {
                                                 v.mark_load_requested();
-                                            } else if stuur_laadverzoek(&mut pending_loads, (release_key, path, sample_rate, load_generation, odf_lp, shelf, std::time::Instant::now())) {
+                                            } else if stuur_laadverzoek(&mut pending_loads, (release_key, path, sample_rate, load_generation, odf_lp, shelf, std::time::Instant::now(), stap)) {
                                                 inflight_loads.insert(release_key);
                                                 v.mark_load_requested();
                                             }
@@ -5560,11 +5699,11 @@ fn run_audio_thread(
                                         // hem niet al loslaten.
                                         nv.note_on_count = voice.note_on_count;
                                         // Request background load for new voice (met dedup)
-                                        if let Some((path, shelf)) = nv.needs_background_load() {
+                                        if let Some((path, shelf, stap)) = nv.needs_background_load() {
                                             let odf_lp = odf_loops_clone.read().get(&*path).copied();
                                             if inflight_loads.contains(&key) {
                                                 nv.mark_load_requested();
-                                            } else if stuur_laadverzoek(&mut pending_loads, (key, path, sample_rate, load_generation, odf_lp, shelf, std::time::Instant::now())) {
+                                            } else if stuur_laadverzoek(&mut pending_loads, (key, path, sample_rate, load_generation, odf_lp, shelf, std::time::Instant::now(), stap)) {
                                                 inflight_loads.insert(key);
                                                 nv.mark_load_requested();
                                             }
@@ -6138,13 +6277,13 @@ fn run_audio_thread(
                     // Tot 0.8.91 bleef zo'n stem voorgoed op zijn startbuffer
                     // hangen zolang er geen nieuwe NoteOn op die pijp kwam.
                     if herhaal_budget > 0 {
-                        if let Some((path, shelf)) = voice.needs_background_load() {
+                        if let Some((path, shelf, stap)) = voice.needs_background_load() {
                             let key = (voice.stop_id, voice.pipe_num);
                             if inflight_loads.contains(&key) {
                                 voice.mark_load_requested();
                             } else {
                                 let odf_lp = odf_loops_clone.read().get(&*path).copied();
-                                if stuur_laadverzoek(&mut pending_loads, (key, path, sample_rate, load_generation, odf_lp, shelf, std::time::Instant::now())) {
+                                if stuur_laadverzoek(&mut pending_loads, (key, path, sample_rate, load_generation, odf_lp, shelf, std::time::Instant::now(), stap)) {
                                     inflight_loads.insert(key);
                                     voice.mark_load_requested();
                                     herhaal_budget -= 1;
@@ -7247,3 +7386,90 @@ mod mengloop_stukken_tests;
 #[cfg(test)]
 #[path = "audio_tests/meng_verdeling_tests.rs"]
 mod meng_verdeling_tests;
+
+#[cfg(test)]
+mod tweestap_tests {
+    use super::*;
+
+    fn buffer(len: usize, totaal: usize) -> Arc<PreloadBuffer> {
+        let golf = |f: f64| (0..len).map(|i| ((i as f64) * f).sin() as f32 * 0.3).collect::<Vec<f32>>();
+        Arc::new(PreloadBuffer {
+            attack_data: golf(0.031).into(),
+            attack_right: Some(golf(0.037).into()),
+            sample_rate: 44100,
+            total_samples: totaal,
+            loop_start: Some(150_000),
+            loop_end: Some(170_000),
+            source_path: Arc::from(std::path::Path::new("proef.wav")),
+            channels: 2,
+            bits_per_sample: 16,
+            data_offset: 44,
+            align_table: None,
+            trim_start: 0,
+            smpl_unity_note: None,
+            smpl_pitch_fraction_cents: None,
+            harm_shelf: None,
+        })
+    }
+
+    fn speel(stem: &mut PlayingVoice, n: usize) -> Vec<(u32, u32)> {
+        (0..n).map(|_| { let (l, r) = stem.next_sample(false); (l.to_bits(), r.to_bits()) }).collect()
+    }
+
+    /// Een stem die halverwege op de verlengde startbuffer overstapt, klinkt bit voor bit als een stem die van het
+    /// begin af de lange had. Zonder overstap is er wel verschil: de korte buffer raakt op.
+    #[test]
+    fn overstap_verandert_geen_monster() {
+        let (kort, lang) = (buffer(22_050, 176_400), buffer(66_150, 176_400));
+        for uitklank in [false, true] {
+            let start = |b: &Arc<PreloadBuffer>| {
+                let mut v = PlayingVoice::new_from_preload(b.clone(), 1, 60, 60, 1.0, 48000);
+                v.one_shot = uitklank;
+                v
+            };
+            let mut goed = start(&lang);
+            let verwacht = speel(&mut goed, 40_000);
+
+            let mut stem = start(&kort);
+            let mut uit = speel(&mut stem, 10_000);
+            let voor = stem.preload_rest_frames().unwrap();
+            let los = stem.upgrade_to_langer(lang.clone());
+            assert!(Arc::ptr_eq(&los, &kort));
+            assert!(stem.preload_rest_frames().unwrap() > voor + 47_000.0);
+            uit.extend(speel(&mut stem, 30_000));
+            assert!(uit == verwacht);
+
+            let mut zonder = start(&kort);
+            assert!(speel(&mut zonder, 40_000) != verwacht);
+        }
+    }
+
+    /// Een kortere buffer, of een met een ander begin, wordt niet overgenomen.
+    #[test]
+    fn verkeerde_buffer_wordt_geweigerd() {
+        let (kort, lang) = (buffer(22_050, 176_400), buffer(66_150, 176_400));
+        let mut stem = PlayingVoice::new_from_preload(lang.clone(), 1, 60, 60, 1.0, 48000);
+        assert!(Arc::ptr_eq(&stem.upgrade_to_langer(kort.clone()), &kort));
+        let mut ander = Arc::try_unwrap(buffer(88_200, 176_400)).unwrap_or_else(|_| unreachable!());
+        ander.trim_start = 5;
+        let ander = Arc::new(ander);
+        assert!(Arc::ptr_eq(&stem.upgrade_to_langer(ander.clone()), &ander));
+    }
+
+    /// Een lopende staart-decay die door de korte buffer was versneld, krijgt zijn eigen tempo terug.
+    #[test]
+    fn staart_krijgt_zijn_tempo_terug() {
+        let (kort, lang) = (buffer(22_050, 176_400), buffer(110_250, 176_400));
+        let mut stem = PlayingVoice::new_from_preload(kort, 1, 60, 60, 1.0, 44100);
+        speel(&mut stem, 1000);
+        stem.releasing = true;
+        stem.target_envelope = 0.0;
+        stem.decay_end_age = Some(1000 + 66_150);
+        stem.envelope_speed = 1.0 / 66_150.0;
+        stem.clamp_release_to_buffer();
+        let versneld = stem.envelope_speed;
+        let _ = stem.upgrade_to_langer(lang);
+        assert!(stem.envelope_speed < versneld * 0.5);
+        assert!((stem.envelope_speed - 1.0 / 66_150.0).abs() < 1e-7);
+    }
+}

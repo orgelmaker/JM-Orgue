@@ -438,6 +438,9 @@ pub struct AudioPrefs {
     /// Startbuffer per opname in ms (0.8.92); None = 2000 (oud gedrag).
     #[serde(default)]
     pub preload_ms: Option<u32>,
+    /// Laden in twee stappen: eerst een seconde van elke opname, dan de rest. None = uit (oud gedrag).
+    #[serde(default)]
+    pub laad_tweestap: Option<bool>,
     /// Hoe samples in het geheugen staan (C2): 0 = f32, 1 = 16-bit compact, 2 = ook 24-bit. None = 1.
     #[serde(default)]
     pub sample_opslag: Option<u8>,
@@ -2032,6 +2035,7 @@ impl AppState {
         crate::commands::pas_schijfcache_toe(&app_data_dir, &audio_prefs);
         vpo_sampler::set_staart_drempel(audio_prefs.staart_drempel_db.unwrap_or(vpo_sampler::STAART_AFKAP_STANDAARD_DB));
         crate::audio::set_preload_ms(audio_prefs.preload_ms.unwrap_or(crate::audio::PRELOAD_MS_DEFAULT));
+        crate::audio::set_laad_tweestap(audio_prefs.laad_tweestap.unwrap_or(false));
         let saved_cfg = AudioOutputConfig {
             host_name: audio_prefs.host.clone(),
             device_name: audio_prefs.device.clone(),

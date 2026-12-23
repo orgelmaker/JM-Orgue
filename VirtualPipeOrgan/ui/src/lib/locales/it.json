@@ -325,6 +325,8 @@
     "zwelkast_van_set_lijst": "Valori del set: {lijst}",
     "preload_ms": "Buffer iniziale per registrazione",
     "preload_ms_hint": "Quanta parte di ogni registrazione di canna resta in memoria in anticipo. Più breve = molta meno memoria e caricamento più rapido; il resto viene caricato mentre suoni. Se negli accordi grandi senti una breve ripetizione dell'attacco, scegli un buffer più lungo.",
+    "laad_tweestap": "Carica in due passaggi",
+    "laad_tweestap_hint": "Quando premi un tasto, carica prima un secondo in più di ogni registrazione e solo dopo il resto. Un accordo grande è al sicuro prima, quindi basta un buffer iniziale di 1 s: circa la metà della memoria richiesta da 2 s. Il suono resta identico. Attivandolo, un buffer più lungo passa a 1 s, con effetto dopo aver ricaricato l'organo. I campioni compressi si caricano come prima.",
     "preload_ms_geheugen": "Accanto a ogni scelta c'è la memoria che l'organo caricato richiede in anticipo: una stima per tutte le posizioni di registrazione attivate.",
     "preload_advies": "Consiglio per questo PC: {advies}. Il 98% dei {n} campioni caricati è arrivato entro {p98}; il buffer iniziale deve coprire ampiamente questo tempo.",
     "preload_advies_tekort": "Un buffer iniziale si è esaurito {n} volte prima che arrivasse il campione.",

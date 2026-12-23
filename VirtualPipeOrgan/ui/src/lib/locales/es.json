@@ -325,6 +325,8 @@
     "zwelkast_van_set_lijst": "Valores del set: {lijst}",
     "preload_ms": "Búfer inicial por grabación",
     "preload_ms_hint": "Cuánto de cada grabación de tubo se mantiene en memoria de antemano. Más corto = mucha menos memoria y carga más rápida; el resto se carga mientras toca. Si en acordes grandes oye una breve repetición del ataque, elija un búfer más largo.",
+    "laad_tweestap": "Cargar en dos pasos",
+    "laad_tweestap_hint": "Al pulsar una tecla, cargar primero un segundo más de cada grabación y solo después el resto. Un acorde grande queda asegurado antes, por lo que basta un búfer inicial de 1 s: aproximadamente la mitad de la memoria que piden 2 s. El sonido no cambia. Al activarlo, un búfer más largo pasa a 1 s, lo que surte efecto tras recargar el órgano. Las muestras comprimidas se cargan como antes.",
     "preload_ms_geheugen": "Detrás de cada opción figura la memoria que el órgano cargado necesita de antemano: una estimación para todas las posiciones de grabación activadas.",
     "preload_advies": "Sugerencia para este PC: {advies}. El 98 % de las {n} muestras cargadas llegó en menos de {p98}; el búfer inicial debe cubrir ese tiempo con holgura.",
     "preload_advies_tekort": "Un búfer inicial se agotó {n} veces antes de que llegara la muestra.",

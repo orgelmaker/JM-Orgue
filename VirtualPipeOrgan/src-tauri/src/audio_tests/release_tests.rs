@@ -239,7 +239,7 @@ fn upgrade_to_full_herberekent_de_resterende_decay() {
     // Doe alsof de fade was ingekort tot de preload-rand (~1,8 s).
     rel.envelope_speed = 1.0 / 86_400.0;
 
-    rel.upgrade_to_full(vlakke_sample(480_000));
+    let _ = rel.upgrade_to_full(vlakke_sample(480_000));
 
     let verwacht = 1.0f32 / 240_000.0;
     assert!((rel.envelope_speed - verwacht).abs() < verwacht * 0.05,

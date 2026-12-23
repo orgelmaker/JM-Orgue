@@ -325,6 +325,8 @@
     "zwelkast_van_set_lijst": "Valeurs du set : {lijst}",
     "preload_ms": "Tampon de départ par enregistrement",
     "preload_ms_hint": "Quelle part de chaque enregistrement de tuyau est gardée en mémoire au départ. Plus court = beaucoup moins de mémoire et chargement plus rapide ; le reste se charge pendant le jeu. Si les grands accords laissent entendre une brève répétition de l'attaque, choisissez un tampon plus long.",
+    "laad_tweestap": "Charger en deux étapes",
+    "laad_tweestap_hint": "À l'attaque, charger d'abord une seconde de plus de chaque enregistrement, puis seulement le reste. Un grand accord est ainsi assuré plus tôt, et un tampon de départ de 1 s suffit : environ la moitié de la mémoire que demandent 2 s. Le son reste identique. L'activation ramène un tampon plus long à 1 s, ce qui prend effet après le rechargement de l'orgue. Les échantillons compressés se chargent comme avant.",
     "preload_ms_geheugen": "Derrière chaque choix figure la mémoire que l'orgue chargé demande alors au départ : une estimation pour toutes les positions d'enregistrement activées.",
     "preload_advies": "Conseil pour ce PC : {advies}. 98 % des {n} échantillons chargés sont arrivés en moins de {p98} ; le tampon de départ doit couvrir largement ce délai.",
     "preload_advies_tekort": "Un tampon de départ s’est épuisé {n} fois avant l’arrivée de l’échantillon.",

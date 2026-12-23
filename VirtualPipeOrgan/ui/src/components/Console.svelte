@@ -2462,6 +2462,16 @@
   let preloadReloadHint = false;
   const PRELOAD_KEUZES = [200, 300, 500, 1000, 2000];
   invoke('get_preload_ms').then(v => { preloadMs = Number(v) || 2000; }).catch(() => {});
+  // Laden in twee stappen: eerst een seconde van elke opname, dan de rest. Aanzetten kort een lange startbuffer in tot
+  // 1 s (daar is het voor); wie al korter zat, houdt zijn keuze.
+  let laadTweestap = false;
+  invoke('get_laad_tweestap').then(v => { laadTweestap = !!v; }).catch(() => {});
+  async function zetLaadTweestap(aan) {
+    try {
+      laadTweestap = await invoke('set_laad_tweestap', { aan });
+      if (laadTweestap && preloadMs > 1000) await setPreloadMs(1000);
+    } catch (e) { console.error(e); }
+  }
   // Samples in het geheugen (C2): 0 = 32-bit zoals vroeger, 1 = 16-bit compact (standaard), 2 = ook 24-bit.
   let sampleOpslag = 1;
   let sampleOpslagHint = false;
@@ -9514,6 +9524,13 @@
                   {/if}
                 </p>
               {/if}
+
+              <!-- Laden in twee stappen -->
+              <label class="swell-toggle" style="margin-top: 0.7rem; display: flex; align-items: center; gap: 0.4rem;" title={$t('settings.laad_tweestap_hint')}>
+                <input id="laad-tweestap" type="checkbox" checked={laadTweestap} on:change={(e) => zetLaadTweestap(e.target.checked)} />
+                <span>{$t('settings.laad_tweestap')}</span>
+              </label>
+              <p class="settings-hint" style="margin: 0.2rem 0 0;">{$t('settings.laad_tweestap_hint')}</p>
 
               <!-- Samples in het geheugen (C2) -->
               <div class="audio-select-row" style="margin-top: 0.7rem;" title={$t('settings.sample_opslag_hint')}>
