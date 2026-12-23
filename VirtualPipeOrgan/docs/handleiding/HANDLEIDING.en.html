@@ -107,6 +107,7 @@
 
 <h3>Stops, couplers and tremulants</h3>
 <p>Every division has its own box with its stops. Click a stop knob to draw it; drawn stops turn yellow. The colour of the name shows the family: reeds, for instance, are red, mixtures and quints blue. If the automatic classification is wrong for a single stop, you choose the colour group yourself under Stop order (chapter 7). Each box also holds the <b>tremulant</b> and the <b>couplers</b> (for example &ldquo;Hauptwerk + Schwellwerk&rdquo;); the couplers use the same font size as the stops. A green bar on the right in the header of a division shows the position of the swell box. The divisions appear in the order of the organ's keyboards (I, II, III), not in the order of the file. If the set has effect stops (cymbelstern, nightingale and the like), they appear as clickable buttons in a division of their own, <b>Effect registers</b>.</p>
+<p><b>Several knobs at once.</b> Hold down the mouse button, or use your finger, and sweep across the knobs to switch a whole series on or off. The first knob sets the direction: if it was off, everything you sweep across goes on. You can mix stops and couplers, even across divisions. In Pro you move a knob by dragging it with <kbd>Shift</kbd> held down: a stop within its division, a coupler among the couplers of its keyboard.</p>
 <figure><img src="afbeeldingen/en/07_orgelscherm_registers.jpg" alt="Organ screen with drawn stops"><figcaption>Blower on, a few stops drawn and the coupler Hauptwerk + Schwellwerk on. The setter bar at the bottom.</figcaption></figure>
 
 <h3>The setter bar</h3>
@@ -298,7 +299,7 @@
 <p>If the set provides a crescendo itself, the button <b>From the set</b> appears next to <b>Auto-fill</b>: the steps of the set, limited to the stops this organ has and spread over the chosen number of steps. Nothing changes until you press the button, and <b>Undo</b> restores the steps.</p>
 
 <h3>Stop order</h3>
-<p>Here you decide the order of the stops in each division. Drag a stop by its handle to move it. For each stop you see the pitch and the family (the colour of the name). With the arrows you change the order step by step, and <b>Original</b> restores the order from the organ file. If the automatic classification colours a single stop differently from what you want, you choose the <b>colour group</b> per stop yourself: <b>Foundation</b>, <b>Mutation</b> or <b>Reed</b>. That is purely visual and is stored per organ.</p>
+<p>Here you decide the order of the stops in each division. Drag a stop by its handle to move it. For each stop you see the pitch and the family (the colour of the name). With the arrows you change the order step by step, and <b>Original</b> restores the order from the organ file. If the automatic classification colours a single stop differently from what you want, you choose the <b>colour group</b> per stop yourself: <b>Foundation</b>, <b>Mutation</b> or <b>Reed</b>. That is purely visual and is stored per organ. The visible <b>couplers</b> of a keyboard are in the same list and are moved in the same way; on a touch screen this is how you move them. The order is stored per organ and also applies on the tablet.</p>
 <figure><img src="afbeeldingen/en/12_registersortering.jpg" alt="Stop order tab"><figcaption>The stops per division, in the order in which they appear on the organ screen.</figcaption></figure>
 
 <h3>Routing</h3>
@@ -340,9 +341,10 @@
   <li><b>Polyphony</b> and <b>Calculation cores for mixing</b>: the maximum number of sounding pipes and the number of processor cores the mixing work is spread over. The default choice fits your computer; the load meter shows the effect.</li>
   <li><b>Play stereo samples in stereo</b>: keeps the stereo image of stereo recordings. Off means a mono mix and halves the memory use of such sets.</li>
   <li><b>Start buffer per recording</b>: how much of each pipe recording is in memory straight away: 200 ms, 300 ms, 500 ms, 1 s or 2 s (default). A shorter buffer saves a lot of memory and loading time; the rest is loaded while you play. The choice takes effect after the organ is reloaded. Once enough recordings have loaded, a <b>suggestion</b> for this PC appears below it, based on the measured loading times; <b>Apply</b> adopts it. Nothing changes by itself.</li>
+  <li><b>Load in two steps</b>: when you press a key, JM-Orgue first loads one extra second of each recording and only then the rest. Big chords are safely loaded sooner, and a start buffer of 1 s is enough: about half the memory that 2 s needs after loading. The sound stays the same. It is off by default. Switching it on shortens a longer start buffer to 1 s, which takes effect after the organ is reloaded. If you switch it off again, the start buffer stays as it is. Compressed samples load in one go, as before.</li>
   <li><b>Buffer size</b>: smaller means less latency but is harder on your computer. <b>Apply</b> activates the choice.</li>
 </ul>
-<div class="tip"><b>Tip</b> If you hear a short repeat of the attack of a pipe in big chords, choose a longer start buffer. If you do not hear that but have little memory, 500 ms or 1 s is a good choice. A fast drive (SSD) makes short buffers possible.</div>
+<div class="tip"><b>Tip</b> If you hear a short repeat of the attack of a pipe in big chords, choose a longer start buffer or switch on <b>Load in two steps</b>. If you do not hear that but have little memory, 500 ms or 1 s is a good choice. A fast drive (SSD) makes short buffers possible.</div>
 <figure><img src="afbeeldingen/en/30_audio_1.jpg" alt="Audio output, top"><figcaption>Audio output, at the top: driver, device, test signal, polyphony, calculation cores, stereo samples, start buffer and buffer size.</figcaption></figure>
 
 <h3>More under Audio Output</h3>
@@ -428,7 +430,7 @@
   <tr><td>The keyboard does not react</td><td>At the bottom it says &ldquo;MIDI not connected&rdquo; as long as there is no MIDI device. Check App Settings &rarr; MIDI and the MIDI channel per keyboard under Routing.</td></tr>
   <tr><td>The organ sounds out of tune</td><td>Check that <b>Automatically retune pipes</b> is on, and under Sound choose the temperament &ldquo;Original&rdquo; or the temperament you want.</td></tr>
   <tr><td>Crackling or stuttering</td><td>Lower the polyphony, draw fewer stops, switch the reverb off or choose a larger buffer. A short start buffer needs a fast drive; otherwise choose a longer one.</td></tr>
-  <tr><td>Too little memory</td><td>Choose a shorter start buffer, switch stereo samples off, or switch off listening positions you do not use.</td></tr>
+  <tr><td>Too little memory</td><td>Choose a shorter start buffer, switch stereo samples off, or switch off listening positions you do not use. With <b>Load in two steps</b>, a start buffer of 1 s is usually enough.</td></tr>
   <tr><td>Background sounds or effect stops are not heard on the right speaker</td><td>Under Routing, at &ldquo;Background sounds audio output&rdquo;, choose the same outputs as for the keyboards.</td></tr>
   <tr><td>Pipes stay silent and a notice about WavPack or FLAC appears at the top</td><td>WavPack the program reads by itself; if the notice persists, it concerns files that cannot be read (FLAC, hybrid or multichannel WavPack). Convert the set to plain WAV or ask the maker for an unpacked version.</td></tr>
   <tr><td>The swell pedal does little at the bottom and a lot at the top</td><td>Under Routing, at the swell box, raise the cut-off frequency for a closed box (default 1500&nbsp;Hz) or lower the minimum volume.</td></tr>

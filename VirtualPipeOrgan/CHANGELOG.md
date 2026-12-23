@@ -18,6 +18,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Onder de motorkap
 - **Interface op Svelte 5 en Vite 6.** Aan de bediening verandert niets; alle schermen zijn vergeleken met de vorige versie. Zestien plekken die hun toestand niet zichtbaar meekregen zijn hersteld (onder meer het blok met zwelinstellingen na het aanvinken), en een nieuwe controle in de tests bewaakt dat.
 
+### Handleiding
+- De handleiding beschrijft in alle zeven talen het laden in twee stappen, het vegen over registers en koppels en het verplaatsen van koppels.
+
 ## [1.1.7] - 2026-12-23
 
 ### Orgelbouwer
