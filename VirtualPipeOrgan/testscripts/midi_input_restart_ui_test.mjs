@@ -1,4 +1,5 @@
 // Start the main application twice with an actual browser profile and simulated USB ports.
+import { monteerPlugin } from './svelte_monteer.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,7 +12,7 @@ const { values } = parseArgs({ options: {
 } });
 const { chromium } = await import(values.playwright ? pathToFileURL(path.resolve(values.playwright)).href : 'playwright');
 const { createServer } = await import(pathToFileURL(path.join(ui, 'node_modules/vite/dist/node/index.js')).href);
-const server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'),
+const server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'), plugins: [monteerPlugin],
   logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false } });
 let browser;
 try {
@@ -27,6 +28,7 @@ try {
     await page.route('**/midi-test', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><main></main>' }));
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/midi-test`);
     await page.evaluate(async ports => {
+    const { monteer } = await import('/monteer.js');
       const { mockIPC, mockWindows } = await import('/node_modules/@tauri-apps/api/mocks.js');
       const s = window.fixture = { ports, connections: [], connected: false, scans: 0 };
       mockWindows('main');
@@ -45,7 +47,7 @@ try {
         }
       }, { shouldMockEvents: true });
       const { default: App } = await import('/src/App.svelte');
-      new App({ target: document.querySelector('main') });
+      monteer(App, { target: document.querySelector('main') });
     }, initialPorts);
     await page.waitForFunction(() => window.fixture.scans > 0);
     await page.keyboard.press('F3');

@@ -1,4 +1,6 @@
 <script>
+  // Functies in de opmaak krijgen de toestand die ze lezen als extra argument mee: Svelte ziet anders niet dat het
+  // blok opnieuw getekend moet worden (testscripts/check_svelte_afhankelijkheden.mjs bewaakt dit).
   import { onMount, onDestroy, tick } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   export let organId = '';
@@ -76,7 +78,7 @@
           {:else}
             <label class="range"><span class="sr-only">{control.name}</span><input type="range" aria-label={control.name} min="0" max="1" step="0.01" value={value} disabled={busy} on:input={e => { drafts = { ...drafts, [control.id]: Number(e.target.value) }; }} on:change={e => change(control, e.target.value)}><output>{percent(value)}%</output></label>
           {/if}
-          <div class="control-footer"><small>{sourceName(control)}</small>{#if !linked && !control.automatic}<button type="button" disabled={busy} on:click={() => change(control, control.default_value)}>Beginstand</button>{/if}</div>
+          <div class="control-footer"><small>{sourceName(control, sourceNames, controls)}</small>{#if !linked && !control.automatic}<button type="button" disabled={busy} on:click={() => change(control, control.default_value)}>Beginstand</button>{/if}</div>
         </article>
       {/each}
     </div>

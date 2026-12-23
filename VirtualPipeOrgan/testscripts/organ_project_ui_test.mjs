@@ -1,5 +1,6 @@
 // Headless component test with explicit IPC mocks. This does not pretend to
 // validate the Rust compiler/audio; those require the isolated process test.
+import { monteerPlugin } from './svelte_monteer.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -30,6 +31,7 @@ const report = name => { checks.push(name); console.log(`OK ${name}`); };
 let server, browser, page;
 const pageErrors = [];
 const harness = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Orgelbouwer geïsoleerde componenttest</title><style>#header-host{flex-shrink:0}</style></head><body><main id="app"><div id="header-host"></div><div class="console" id="builder-host"></div></main><script type="module">
+import {monteer} from '/monteer.js';
 import OrganBuilder from '/src/components/OrganBuilder.svelte';
 import Header from '/src/components/Header.svelte';
 import '/src/styles.css';
@@ -64,11 +66,11 @@ window.__TAURI_INTERNALS__ = {invoke:async (command,args) => {
  throw new Error('Onverwachte IPC-opdracht: '+command);
 }};
 let component;
-new Header({target:document.getElementById('header-host'),props:{showTabs:true,organLoaded:true,organName:'Mijn atelierorgel · eigen dispositie uit twee samplesets',activeView:'orgelbouwer',status:{audioRunning:false}}});
+monteer(Header, {target:document.getElementById('header-host'),props:{showTabs:true,organLoaded:true,organName:'Mijn atelierorgel · eigen dispositie uit twee samplesets',activeView:'orgelbouwer',status:{audioRunning:false}}});
 window.__mount = () => {
  if(component)component.$destroy();
  window.__test.dirty=false;window.__test.saving=false;
- component=new OrganBuilder({target:document.getElementById('builder-host'),props:{organInfo:window.__test.organ}});
+ component=monteer(OrganBuilder, {target:document.getElementById('builder-host'),props:{organInfo:window.__test.organ}});
  component.$on('dirty',event=>window.__test.dirty=event.detail);
  component.$on('saving',event=>window.__test.saving=event.detail);
  component.$on('load',event=>{const s=window.__test;s.loadEvents.push({path:event.detail.path,dirty:s.dirty,saving:s.saving});s.organ={id:event.detail.path};component.$set({organInfo:s.organ});});
@@ -80,7 +82,7 @@ window.__allowModeChange = () => component.allowModeChange();
 
 try {
   await fs.writeFile(harnessPath, harness, { flag: 'wx' });
-  server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'),
+  server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'), plugins: [monteerPlugin],
     logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false } });
   await server.listen();
   const address = server.httpServer.address();

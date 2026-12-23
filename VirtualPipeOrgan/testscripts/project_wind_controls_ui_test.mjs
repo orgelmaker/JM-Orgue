@@ -1,6 +1,7 @@
 // The real Svelte component in an owned, headless Chrome, with explicit Tauri
 // mocks. Pneumatic integration, audio and persistence require the separate app
 // background test; this test covers UI routing and asynchronous UI behavior.
+import { monteerPlugin } from './svelte_monteer.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -41,6 +42,7 @@ const sourceNames = {
 const stopNames = { 101: 'Prestant 8′ · Hoofdwerk', 201: 'Gedekt 8′', 202: 'Fluit 4′' };
 const harness = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Isolated source wind controls</title>
 <style>#host{padding:20px;width:100%;box-sizing:border-box;overflow:auto;flex:1;min-height:0}</style></head><body><main id="app"><div id="host"></div></main><script type="module">
+import {monteer} from '/monteer.js';
 import ProjectWindControls from '/src/components/ProjectWindControls.svelte';
 import '/src/styles.css';
 const copy=value=>JSON.parse(JSON.stringify(value));
@@ -82,14 +84,14 @@ window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
  }
  throw new Error('Onverwachte IPC-opdracht: '+command);
 }};
-window.__component=new ProjectWindControls({target:document.getElementById('host'),props:{organId:first,sourceNames,stopNames}});
+window.__component=monteer(ProjectWindControls, {target:document.getElementById('host'),props:{organId:first,sourceNames,stopNames}});
 window.__setOrgan=id=>window.__component.$set({organId:id});
 window.__ready=true;
 </script></body></html>`;
 
 try {
   await fs.writeFile(harnessPath, harness, { flag: 'wx' });
-  server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'),
+  server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'), plugins: [monteerPlugin],
     logLevel: 'error', server: { host: '127.0.0.1', port: 0 } });
   await server.listen();
   browser = await chromium.launch({ executablePath: values.chrome, headless: true });

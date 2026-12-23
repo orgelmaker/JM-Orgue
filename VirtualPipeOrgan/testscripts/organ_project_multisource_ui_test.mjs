@@ -1,6 +1,7 @@
 // Real OrganBuilder + ProjectWindControls, owned headless Chrome and explicit
 // Tauri mocks. Source compilation, sample playback and disk safety are covered
 // by the separate native background tests, never inferred from this harness.
+import { monteerPlugin } from './svelte_monteer.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -27,6 +28,7 @@ const checks = [], pageErrors = [];
 const report = name => { checks.push(name); console.log(`OK ${name}`); };
 let server, browser, page;
 const harness = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Multi-source organ builder</title></head><body><main id="app"><div id="builder" class="console"></div></main><script type="module">
+import {monteer} from '/monteer.js';
 import OrganBuilder from '/src/components/OrganBuilder.svelte';
 import {newOrganProject} from '/src/lib/organProject.js';
 import '/src/styles.css';
@@ -70,7 +72,7 @@ window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
 }};
 let component;
 window.__mount=()=>{
- component?.$destroy();component=new OrganBuilder({target:document.getElementById('builder'),props:{organInfo:window.__test.organ}});
+ component?.$destroy();component=monteer(OrganBuilder, {target:document.getElementById('builder'),props:{organInfo:window.__test.organ}});
  component.$on('dirty',event=>window.__test.dirty=event.detail);
  component.$on('saving',event=>window.__test.saving=event.detail);
  component.$on('load',event=>{const s=window.__test,project=s.storage[event.detail.path];s.loads.push({path:event.detail.path,dirty:s.dirty,saving:s.saving});s.organ={id:event.detail.path,divisions:[{stops:project.stops.map(stop=>({id:'project_'+stop.id,name:stop.name||catalogs[project.sources.find(source=>source.id===stop.source_id).path].stops[0].name}))}]};component.$set({organInfo:s.organ});});
@@ -79,7 +81,7 @@ window.__mount=()=>{
 
 try {
   await fs.writeFile(harnessPath, harness, { flag: 'wx' });
-  server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'), logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false } });
+  server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'), plugins: [monteerPlugin], logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false } });
   await server.listen();
   browser = await chromium.launch({ executablePath: values.chrome, headless: true });
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });

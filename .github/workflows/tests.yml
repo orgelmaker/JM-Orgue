@@ -85,6 +85,9 @@ jobs:
       - name: Bovenbalk-labels per taal (lengtebewaking)
         run: python testscripts/check_bovenbalk_lengte.py
 
+      - name: Functies in de opmaak (volgt Svelte alle toestand?)
+        run: node testscripts/check_svelte_afhankelijkheden.mjs
+
       - name: Klavar-geometrie controleren
         run: node testscripts/klavar_layout_test.mjs
 

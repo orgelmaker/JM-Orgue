@@ -1,5 +1,6 @@
 // Test the secondary register window and the main console's mode switching.
 // Production components run in headless Chromium with Tauri mocks and a synthetic organ.
+import { monteerPlugin } from './svelte_monteer.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -12,7 +13,7 @@ const { values } = parseArgs({ options: {
 } });
 const { chromium } = await import(values.playwright ? pathToFileURL(path.resolve(values.playwright)).href : 'playwright');
 const { createServer } = await import(pathToFileURL(path.join(ui, 'node_modules/vite/dist/node/index.js')).href);
-const server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'),
+const server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'), plugins: [monteerPlugin],
   logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false } });
 let browser;
 try {
@@ -25,6 +26,7 @@ try {
   await page.route('**/panel-test', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><main></main>' }));
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/panel-test#panel&n=2`);
   await page.evaluate(async () => {
+    const { monteer } = await import('/monteer.js');
     const [{ mockIPC, mockWindows }, { listen, emit }, { savePanelState }, { default: Panel }] = await Promise.all([
       import('/node_modules/@tauri-apps/api/mocks.js'), import('/node_modules/@tauri-apps/api/event.js'),
       import('/src/lib/panelState.js'), import('/src/components/PanelApp.svelte'),
@@ -114,11 +116,11 @@ try {
     });
     await listen('jm-orgue:refresh-midi-inputs', () => state.midiRefreshes++);
     savePanelState(organ.id, 2, { showHeader: true, divisions: ['Manuaal'] });
-    const panel = new Panel({ target: document.querySelector('main') });
+    const panel = monteer(Panel, { target: document.querySelector('main') });
     state.mountMainConsole = async () => {
       panel.$destroy();
       const { default: Console } = await import('/src/components/Console.svelte');
-      const console = new Console({ target: document.querySelector('main'),
+      const console = monteer(Console, { target: document.querySelector('main'),
         props: { organInfo: organ, activeView: 'orgel', showOrganBrowser: false, simpleMode: false } });
       state.setConsoleMode = simpleMode => console.$set({ simpleMode });
       state.openBuilder = () => console.$set({ simpleMode: false, activeView: 'consolebouwer' });

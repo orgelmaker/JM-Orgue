@@ -1,4 +1,6 @@
 <script>
+  // Functies in de opmaak krijgen de toestand die ze lezen als extra argument mee: Svelte ziet anders niet dat het
+  // blok opnieuw getekend moet worden (testscripts/check_svelte_afhankelijkheden.mjs bewaakt dit).
   import { createEventDispatcher, onMount, onDestroy, tick } from 'svelte';
   import { nogTeDownloaden, teUpdaten, waaromNiet, normPad } from '../lib/aanbod.js';
   import { bestandsNaam, speeltNu, afspeelStappen } from '../lib/midiSpeler.js';
@@ -6813,8 +6815,8 @@
                   class:learning={miscLerenDoel === 'listening_position'}
                   style="padding: 0.1rem 0.4rem; font-size: 0.7rem;"
                   on:click={() => leerMiscCc('listening_position')}
-                  title={miscBindingTekst('listening_position') || $t('toolbar.midi_learn')}
-                >{miscLerenDoel === 'listening_position' ? '…' : (miscBindingTekst('listening_position') ? '●' : '↻')}</button>{/if}
+                  title={miscBindingTekst('listening_position', miscCcBindings) || $t('toolbar.midi_learn')}
+                >{miscLerenDoel === 'listening_position' ? '…' : (miscBindingTekst('listening_position', miscCcBindings) ? '●' : '↻')}</button>{/if}
               </div>
             {/if}
             <!-- Perspectief-knoppen (0.8.83): heeft de set meerdere
@@ -7303,10 +7305,10 @@
             {#each displayOrgan.divisions.filter(d => !d.__toy_division) as division}
               {@const tremDivIdx = displayOrgan.divisions.findIndex(d => d.name === division.name)}
               {@const tremLos = (division.stops.some(s => s.has_tremulant) || tremLfoEnabled[division.name]) && !placedTremulants.has(division.name)}
-              {#if isSwellEnabled(division.name) || tremLos}
+              {#if isSwellEnabled(division.name, swellEnabled) || tremLos}
                 <div class="console-auxiliary-group">
                   <span>{division.display_name || division.name}</span>
-                  {#if isSwellEnabled(division.name)}
+                  {#if isSwellEnabled(division.name, swellEnabled)}
                     <label use:midiLearn={{ disabled: simpleMode, onTrigger: () => learnSwellPedal(division.name) }}>
                       {$t('a11y.swell_pedal')}
                       <input type="range" min="0" max="100" value={Math.round((divisionVolumes[division.name] ?? 1) * 100)}
@@ -7348,7 +7350,7 @@
                    title={simpleMode ? undefined : $t('settings.midi_learn_division')}
                    class:learning={learningDivision === division.name}>
                 <div class="division-name">{division.display_name || division.name}</div>
-                {#if isSwellEnabled(division.name)}
+                {#if isSwellEnabled(division.name, swellEnabled)}
                   <!-- Zweltrede inleren vanuit het orgelscherm (0.9.12): rechtsklik
                        op de ledstrook — of 2 seconden vasthouden op touch —
                        opent dezelfde "trede dicht / trede open"-dialoog die
@@ -7429,7 +7431,7 @@
                 {/if}
                 <!-- Koppelknoppen (alleen zichtbare) -->
                 {#if displayOrgan.couplers}
-                  {#each displayOrgan.couplers.filter(c => couplerPlacement === 'division' && c.display_in_division === division.name && isCouplerVisible(c.id)) as coupler}
+                  {#each displayOrgan.couplers.filter(c => couplerPlacement === 'division' && c.display_in_division === division.name && isCouplerVisible(c.id, visibleCouplers)) as coupler}
                     <button
                       class="stop-knob coupler coupler-knob"
                       style={knopHoogteStijl}
@@ -8151,8 +8153,8 @@
                   class:learning={miscLerenDoel === 'background_gain'}
                   style="padding: 0.1rem 0.4rem; font-size: 0.7rem;"
                   on:click={() => leerMiscCc('background_gain')}
-                  title={miscBindingTekst('background_gain') || $t('toolbar.midi_learn')}
-                >{miscLerenDoel === 'background_gain' ? '…' : (miscBindingTekst('background_gain') ? '●' : '↻')}</button>
+                  title={miscBindingTekst('background_gain', miscCcBindings) || $t('toolbar.midi_learn')}
+                >{miscLerenDoel === 'background_gain' ? '…' : (miscBindingTekst('background_gain', miscCcBindings) ? '●' : '↻')}</button>
               </label>
               {#if heeftBlower || heeftToetsklikken || heeftRegisterKlikken}
                 <p class="settings-hint" style="margin: 0.5rem 0 0.1rem;">{$t('background.volume_split_hint')}</p>
@@ -8652,12 +8654,12 @@
                     <label class="swell-toggle" title={$t('swell.toggle_title')}>
                       <input
                         type="checkbox"
-                        checked={isSwellEnabled(division.name)}
+                        checked={isSwellEnabled(division.name, swellEnabled)}
                         on:change={() => toggleSwellEnabled(division.name)}
                       />
                       <span class="swell-toggle-label">{$t('settings.swell_box')}</span>
                     </label>
-                    {#if isSwellEnabled(division.name)}
+                    {#if isSwellEnabled(division.name, swellEnabled)}
                       <button
                         class="btn btn-secondary midi-learn-btn swell-learn-btn"
                         class:learning={learningSwellDivision === division.name}
@@ -8737,18 +8739,18 @@
                         <div class="swell-config-row">
                           <span class="swell-config-label">{$t('swell.min_volume')}</span>
                           <input type="range" min="-30" max="-5" step="1"
-                            value={getSwellMinDb(division.name)}
+                            value={getSwellMinDb(division.name, swellMinDb)}
                             on:input={(e) => { swellMinDb[division.name] = parseInt(e.target.value); swellMinDb = swellMinDb; updateSwellConfig(division.name); }}
                           />
-                          <span class="swell-config-value">{getSwellMinDb(division.name)} dB</span>
+                          <span class="swell-config-value">{getSwellMinDb(division.name, swellMinDb)} dB</span>
                         </div>
                         <div class="swell-config-row">
                           <span class="swell-config-label">{$t('swell.filter_closed')}</span>
                           <input type="range" min="200" max="5000" step="50"
-                            value={getSwellFilterCutoff(division.name)}
+                            value={getSwellFilterCutoff(division.name, swellFilterCutoff)}
                             on:input={(e) => { swellFilterCutoff[division.name] = parseInt(e.target.value); swellFilterCutoff = swellFilterCutoff; updateSwellConfig(division.name); }}
                           />
-                          <span class="swell-config-value">{getSwellFilterCutoff(division.name)} Hz</span>
+                          <span class="swell-config-value">{getSwellFilterCutoff(division.name, swellFilterCutoff)} Hz</span>
                         </div>
                       </div>
                     {/if}
@@ -8775,10 +8777,10 @@
                       <div class="swell-config-row">
                         <span class="swell-config-label">{$t('settings.pan')}</span>
                         <input type="range" min="-100" max="100" step="5"
-                          value={getDivisionPan(division.name)}
+                          value={getDivisionPan(division.name, divisionPans)}
                           on:input={(e) => onPanChange(division.name, parseInt(e.target.value))}
                         />
-                        <span class="swell-config-value">{formatPan(getDivisionPan(division.name), $t)}</span>
+                        <span class="swell-config-value">{formatPan(getDivisionPan(division.name, divisionPans), $t)}</span>
                       </div>
                       {#if audioChannelCount >= 2}
                         {@const divChannels = Array.isArray(divisionOutputChannels[division.name]) ? divisionOutputChannels[division.name] : []}
@@ -8810,7 +8812,7 @@
                         <div class="swell-config-row" title={$t('ccis.division_title')}>
                           <span class="swell-config-label">{$t('ccis.short_label')}</span>
                           <label class="swell-toggle" style="flex:1;">
-                            <input type="checkbox" checked={getDivisionCcis(division.name)} on:change={() => toggleDivisionCcis(division.name)} />
+                            <input type="checkbox" checked={getDivisionCcis(division.name, divisionCcis)} on:change={() => toggleDivisionCcis(division.name)} />
                             <span>{$t('ccis.enable_on_division')}</span>
                           </label>
                         </div>
@@ -8971,7 +8973,7 @@
                       <label class="coupler-check">
                         <input
                           type="checkbox"
-                          checked={isCouplerVisible(coupler.id)}
+                          checked={isCouplerVisible(coupler.id, visibleCouplers)}
                           on:change={() => toggleCouplerVisibility(coupler.id)}
                         />
                         <span class="division-label">{coupler.name.replace(/\n/g, ' ')}</span>
@@ -9042,8 +9044,8 @@
                   <tbody>
                     {#each midiBindingRows as row (`${row.preset_num}-${row.idx}`)}
                       <tr>
-                        <td class="midi-bindings-doel" title={midiActionLabel(row.preset_num, $t)}>
-                          {midiActionLabel(row.preset_num, $t)}{row.idx > 0 ? ` (${row.idx + 1})` : ''}
+                        <td class="midi-bindings-doel" title={midiActionLabel(row.preset_num, $t, midiActions, displayOrgan, rangsFmt)}>
+                          {midiActionLabel(row.preset_num, $t, midiActions, displayOrgan, rangsFmt)}{row.idx > 0 ? ` (${row.idx + 1})` : ''}
                         </td>
                         <td>
                           <select value={row.trigger_type} on:change={(e) => updateBindingRow(row, { type: e.target.value })}>
@@ -9919,7 +9921,7 @@
             <!-- Sampleset: aanloop-stilte bijsnijden -->
             <div class="settings-block" class:inst-verborgen={instTabAlg !== 'sampleset' && instTabAlg !== 'alles'}>
               <h3 class="settings-block-title" id="sec-settings-sampleset_title">{$t('settings.sampleset_title')}</h3>
-              {#if !samplesetDir()}
+              {#if !samplesetDir(organInfo)}
                 <p style="font-size:0.75rem; color:var(--text-muted);">{$t('settings.sampleset_no_organ')}</p>
               {:else}
                 <p style="font-size:0.72rem; color:var(--text-muted); line-height:1.4; margin:0 0 0.5rem;">{$t('settings.sampleset_desc')}</p>
@@ -9967,7 +9969,7 @@
             <!-- Sampleset: loops detecteren + inbakken -->
             <div class="settings-block" class:inst-verborgen={instTabAlg !== 'sampleset' && instTabAlg !== 'alles'}>
               <h3 class="settings-block-title" id="sec-settings-loops_title">{$t('settings.loops_title')}</h3>
-              {#if !samplesetDir()}
+              {#if !samplesetDir(organInfo)}
                 <p style="font-size:0.75rem; color:var(--text-muted);">{$t('settings.sampleset_no_organ')}</p>
               {:else}
                 <p style="font-size:0.72rem; color:var(--text-muted); line-height:1.4; margin:0 0 0.5rem;">

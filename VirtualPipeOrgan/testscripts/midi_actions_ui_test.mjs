@@ -1,5 +1,6 @@
 // Isolated, headless SetzerBar test. MIDI IPC is mocked; Rust queue/persistence
 // and real MIDI injection are verified separately by the app background probe.
+import { monteerPlugin } from './svelte_monteer.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -19,6 +20,7 @@ const fileName = `.midi-actions-test-${randomUUID()}.html`, harnessPath = path.j
 const checks = [], errors = [];
 let server, browser;
 const harness = `<!doctype html><html><head><meta charset="utf-8"><title>Isolated wide MIDI actions</title></head><body><main id="app"><div id="bar"></div><div id="surface" style="overflow:auto;min-height:0;flex:1"></div></main><script type="module">
+import {monteer} from '/monteer.js';
 import SetzerBar from '/src/components/SetzerBar.svelte';
 import ConsoleSurface from '/src/components/ConsoleSurface.svelte';
 import {defaultConsoleLayout} from '/src/lib/consoleLayout.js';
@@ -38,17 +40,17 @@ window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
 window.__organ={id:'C:/fixtures/Large.jmorgan',divisions:[{name:'Manual',stops}],couplers:Array.from({length:512},(_,i)=>({
  id:i===0?'coupler-first':i===511?'coupler-last':'coupler-'+i,name:i===0?'First':i===511?'Last':'Coupler '+i,midi_action_code:262144+i,active:false})),
  schakelaars:{pistons:[{index:0,naam:'Piston',midi_action_code:262656}]}};
-window.__component=new SetzerBar({target:document.getElementById('bar'),props:{organInfo:window.__organ,consumeMidiTriggers:true}});
+window.__component=monteer(SetzerBar, {target:document.getElementById('bar'),props:{organInfo:window.__organ,consumeMidiTriggers:true}});
 window.__component.$on('externalAction',event=>window.__test.external.push(event.detail.actionCode));
 window.__layout=defaultConsoleLayout(window.__organ);
-window.__surface=new ConsoleSurface({target:document.getElementById('surface'),props:{organInfo:window.__organ,layout:window.__layout,switcher:true}});
+window.__surface=monteer(ConsoleSurface, {target:document.getElementById('surface'),props:{organInfo:window.__organ,layout:window.__layout,switcher:true}});
 window.__surface.$on('pageChange',event=>window.__surface.$set({pageId:event.detail.pageId}));
 window.__surface.$on('toggle',event=>window.__test.surfaceToggles.push(event.detail));
 window.__test.ready=true;
 </script></body></html>`;
 try {
   await fs.writeFile(harnessPath, harness, { flag: 'wx' });
-  server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'), logLevel: 'error', server: {host:'127.0.0.1',port:0} });
+  server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'), plugins: [monteerPlugin], logLevel: 'error', server: {host:'127.0.0.1',port:0} });
   await server.listen();
   browser = await chromium.launch({ executablePath: values.chrome, headless: true });
   const page = await browser.newPage({viewport:{width:1440,height:900}});

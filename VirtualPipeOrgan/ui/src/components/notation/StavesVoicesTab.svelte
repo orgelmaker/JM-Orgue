@@ -1,4 +1,6 @@
 <script>
+  // Functies in de opmaak krijgen de toestand die ze lezen als extra argument mee: Svelte ziet anders niet dat het
+  // blok opnieuw getekend moet worden (testscripts/check_svelte_afhankelijkheden.mjs bewaakt dit).
   // Tabblad Balken & stemmen (0.7.85): per balk de divisie-routering en de
   // hand (klavar), plus maatsoort, toonsoort, raster en akkoord-speling.
   // Stemmen per balk komen in een volgende versie.
@@ -76,7 +78,7 @@
         <button class="btn btn-ghost btn-sm" disabled={leerKanaalBezig != null} on:click={() => doe('learnChannel', layer)} title={$t('notation.learn_channel_title')}>
           {leerKanaalBezig === layer.id ? $t('notation.learn_channel_waiting') : $t('notation.learn_channel')}
         </button>
-        {#if bronTekst(layer, $t)}<span class="bron">{bronTekst(layer, $t)}</span>{/if}
+        {#if bronTekst(layer, $t, routering)}<span class="bron">{bronTekst(layer, $t, routering)}</span>{/if}
       </span>
       <span class="divs" title={$t('notation.layer_divisions_title')}>
         {#each divisions as div}

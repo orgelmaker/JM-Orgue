@@ -1,4 +1,6 @@
 <script>
+  // Functies in de opmaak krijgen de toestand die ze lezen als extra argument mee: Svelte ziet anders niet dat het
+  // blok opnieuw getekend moet worden (testscripts/check_svelte_afhankelijkheden.mjs bewaakt dit).
   // Equalizergrafiek (0.7.79): de samengestelde curve 20 Hz–20 kHz met
   // genummerde, sleepbare punten. Rekent met eqCurve.js (bewezen gelijk aan de
   // audiothread). Kent Tauri niet: de eigenaar krijgt `change` (detail
@@ -228,7 +230,7 @@
       {@const cy = puntY(b)}
       <g class="eq-punt" class:gekozen={i === selected} class:bandUit={!b.enabled}
         on:pointerdown={(e) => puntDown(e, i)} on:wheel|nonpassive={(e) => wiel(e, i)}
-        role="button" tabindex="-1" aria-label={$t('eq.aria_band').replace('{n}', i + 1).replace('{info}', fmtTip(b))}>
+        role="button" tabindex="-1" aria-label={$t('eq.aria_band').replace('{n}', i + 1).replace('{info}', fmtTip(b, unit))}>
         <circle class="eq-hit" {cx} {cy} r="18" />
         <circle class="eq-bol" {cx} {cy} r="9" />
         <text x={cx} y={cy + 3.5} class="eq-nr" text-anchor="middle">{i + 1}</text>

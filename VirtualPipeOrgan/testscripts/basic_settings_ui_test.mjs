@@ -1,4 +1,5 @@
 // Real Svelte controls in headless Chromium, with synthetic audio and MIDI devices.
+import { monteerPlugin } from './svelte_monteer.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,7 +12,7 @@ const { values } = parseArgs({ options: {
 } });
 const { chromium } = await import(values.playwright ? pathToFileURL(path.resolve(values.playwright)).href : 'playwright');
 const { createServer } = await import(pathToFileURL(path.join(ui, 'node_modules/vite/dist/node/index.js')).href);
-const server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'),
+const server = await createServer({ root: ui, configFile: path.join(ui, 'vite.config.js'), plugins: [monteerPlugin],
   logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false } });
 let browser;
 try {
@@ -24,6 +25,7 @@ try {
   await page.route('**/basic-test', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><main></main>' }));
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/basic-test`);
   await page.evaluate(async () => {
+    const { monteer } = await import('/monteer.js');
     const [{ mockIPC }, { default: BasicSettings }] = await Promise.all([
       import('/node_modules/@tauri-apps/api/mocks.js'), import('/src/components/BasicSettings.svelte'),
     ]);
@@ -39,7 +41,7 @@ try {
     });
     state.mount = (withOrgan = true) => {
       state.component?.$destroy();
-      const component = state.component = new BasicSettings({ target: document.querySelector('main'), props: {
+      const component = state.component = monteer(BasicSettings, { target: document.querySelector('main'), props: {
         organInfo: withOrgan ? structuredClone(organ) : null,
         audioDevices: [{ name: 'Speakers' }, { name: 'Hoofdtelefoon' }],
         selectedAudioDevice: state.output, audioRunning: true, testChannel: 2,
