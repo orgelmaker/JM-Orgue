@@ -419,6 +419,8 @@
     "pitch_offset": "Toonhoogte-correctie",
     "pitch_offset_title": "Alle pijpen samen een paar cent omhoog of omlaag — bedoeld voor samplesets met een afwijkende base-pitch die niet in de orgeldefinitie staat. Een halve toon = 100 cent.",
     "pitch_offset_reset": "Nul",
+    "natuurlijke_uitklank": "Natuurlijke uitklank bij korte noten",
+    "natuurlijke_uitklank_hint": "Aan: na een korte noot klinkt de galm in de opnamen zachter, maar sterft hij even rustig uit als na een lange noot, zoals in een echte ruimte. Uit: de galm van korte noten wordt snel weggedraaid. Werkt meteen.",
     "uitklank": "Nagalm inkorten",
     "uitklank_off": "Uit",
     "uitklank_off_title": "Uit: de opnamen spelen voluit, met de volledige nagalm van de ruimte.",

@@ -419,6 +419,8 @@
     "pitch_offset": "Corrección de afinación",
     "pitch_offset_title": "Desplazar todos los tubos unos pocos cents arriba o abajo — para samplesets con un diapasón no incluido en la definición del órgano. Un semitono = 100 cents.",
     "pitch_offset_reset": "Cero",
+    "natuurlijke_uitklank": "Extinción natural tras notas cortas",
+    "natuurlijke_uitklank_hint": "Activado: tras una nota corta, la reverberación de las grabaciones suena más suave, pero se apaga con la misma calma que tras una nota larga, como en un espacio real. Desactivado: la reverberación de las notas cortas se desvanece rápidamente. Efecto inmediato.",
     "uitklank": "Acortar la reverberación",
     "uitklank_off": "Desactivado",
     "uitklank_off_title": "Desactivado: las grabaciones suenan completas, con toda la reverberación de la sala.",

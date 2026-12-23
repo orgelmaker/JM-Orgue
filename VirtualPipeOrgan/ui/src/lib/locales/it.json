@@ -419,6 +419,8 @@
     "pitch_offset": "Correzione intonazione",
     "pitch_offset_title": "Sposta tutte le canne di qualche cent verso l’alto o il basso — per samplesets con un’intonazione base assente dalla definizione dell’organo. Un semitono = 100 cent.",
     "pitch_offset_reset": "Zero",
+    "natuurlijke_uitklank": "Decadimento naturale dopo le note brevi",
+    "natuurlijke_uitklank_hint": "Attivo: dopo una nota breve il riverbero delle registrazioni è più debole, ma si spegne con la stessa dolcezza di una nota lunga, come in un ambiente reale. Disattivo: il riverbero delle note brevi viene sfumato rapidamente. Effetto immediato.",
     "uitklank": "Accorcia il riverbero",
     "uitklank_off": "Disattivato",
     "uitklank_off_title": "Disattivato: le registrazioni suonano per intero, con tutto il riverbero dell’ambiente.",

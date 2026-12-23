@@ -419,6 +419,8 @@
     "pitch_offset": "Korekta wysokości",
     "pitch_offset_title": "Przesuń wszystkie piły o kilka centów w górę lub w dół — dla samplesetów z nietypową wysokością bazową, której nie ma w definicji organów. Półton = 100 centów.",
     "pitch_offset_reset": "Zero",
+    "natuurlijke_uitklank": "Naturalne wybrzmiewanie po krótkich nutach",
+    "natuurlijke_uitklank_hint": "Wł.: po krótkiej nucie pogłos w nagraniach jest cichszy, ale wygasa równie spokojnie jak po długiej, jak w prawdziwym wnętrzu. Wył.: pogłos krótkich nut jest szybko wyciszany. Działa od razu.",
     "uitklank": "Skróć pogłos",
     "uitklank_off": "Wył.",
     "uitklank_off_title": "Wyłączone: nagrania brzmią w całości, z pełnym pogłosem pomieszczenia.",

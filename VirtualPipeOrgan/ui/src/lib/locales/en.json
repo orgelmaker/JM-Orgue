@@ -419,6 +419,8 @@
     "pitch_offset": "Pitch correction",
     "pitch_offset_title": "Shift all pipes a few cents up or down — for samplesets with a base pitch that is not in the organ definition. One semitone = 100 cents.",
     "pitch_offset_reset": "Zero",
+    "natuurlijke_uitklank": "Natural decay after short notes",
+    "natuurlijke_uitklank_hint": "On: after a short note the reverberation in the recordings is softer but dies away as gently as after a long note, as in a real room. Off: the reverberation of short notes is faded out quickly. Takes effect at once.",
     "uitklank": "Shorten reverb tail",
     "uitklank_off": "Off",
     "uitklank_off_title": "Off: the recordings play in full, with the complete reverberation of the room.",

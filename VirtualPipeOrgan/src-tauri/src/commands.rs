@@ -590,9 +590,9 @@ pub fn get_zwelkast_voorstel(state: State<AppState>) -> Vec<crate::zwelkast_set:
 }
 
 /// Zet één vlag (`niveaus_van_set`, `overgangen_van_set`, `koppels_volgen_set`,
-/// `staart_afkap`, `zwelkast_van_set`, `koppels_klavier`, `windwerk_van_set`, `tremulant_golf_van_set` of `galm_stereo`)
+/// `staart_afkap`, `zwelkast_van_set`, `koppels_klavier`, `windwerk_van_set`, `tremulant_golf_van_set`, `galm_stereo` of `natuurlijke_uitklank`)
 /// voor het geladen orgel. De importers lezen ze bij het laden, dus de wijziging
-/// werkt na een herlaad. Wordt meteen in de opgeslagen instellingen van het orgel
+/// werkt na een herlaad; de natuurlijke uitklank werkt meteen. Wordt meteen in de opgeslagen instellingen van het orgel
 /// gezet als die al bestaan; een orgel zonder opgeslagen instellingen bewaart ze
 /// bij de eerstvolgende gewone opslag (we maken hier geen instellingen aan: dat
 /// zou het orgel ten onrechte als "bestaand" laten tellen).
@@ -601,6 +601,7 @@ pub fn set_orgel_vlag(state: State<AppState>, naam: String, aan: bool) -> Result
     let huidig = *state.orgel_vlaggen.read();
     let nieuw = huidig.met(&naam, aan).ok_or_else(|| format!("Onbekende vlag: {}", naam))?;
     *state.orgel_vlaggen.write() = nieuw;
+    crate::audio::zet_natuurlijke_uitklank(nieuw.natuurlijke_uitklank);
     if let Some(id) = state.current_organ_id.read().clone() {
         let bewaard = {
             let mut lib = state.organ_library.write();
@@ -797,6 +798,7 @@ fn zet_orgelvlaggen_voor(state: &AppState, path: &str) {
     let vlaggen = crate::orgelvlaggen::OrgelVlaggen::bepaal(saved_settings_for(state, path).as_ref(), forceer);
     vlaggen.zet_importers();
     *state.orgel_vlaggen.write() = vlaggen;
+    crate::audio::zet_natuurlijke_uitklank(vlaggen.natuurlijke_uitklank);
     info!(
         "Gedrag van de set voor dit orgel: {}{}",
         vlaggen.logregel(),
@@ -12302,6 +12304,7 @@ pub fn do_save_organ_settings(state: &AppState, presets: HashMap<String, PresetD
         windwerk_van_set: None,
         tremulant_golf_van_set: None,
         galm_stereo: None,
+        natuurlijke_uitklank: None,
         niet_geladen_registers: state.niet_geladen_registers.read().clone(),
         listening_position: Some(*state.listening_position.read()),
         background_gain: Some(*state.background_gain.read()),

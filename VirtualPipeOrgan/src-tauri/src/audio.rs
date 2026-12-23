@@ -1375,6 +1375,14 @@ pub fn uitklank_ms() -> u32 {
     UITKLANK_MS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Natuurlijke uitklank (vlag `natuurlijke_uitklank`, per orgel): na een korte noot klinkt de galm zachter maar
+/// sterft hij even snel uit als na een lange, in plaats van actief te worden weggedraaid.
+static NATUURLIJKE_UITKLANK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn zet_natuurlijke_uitklank(aan: bool) {
+    NATUURLIJKE_UITKLANK.store(aan, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// De afbouwtijd van een uitklankstem. `kort` is de afbouw die een korte noot al krijgt; `grens_ms` is de
 /// ingestelde uitklanklengte (0 = uit). De kortste van de twee geldt; zonder grens blijft alles zoals het was.
 #[inline]
@@ -1818,6 +1826,11 @@ pub(crate) struct PlayingVoice {
     /// `upgrade_to_full` om de fadesnelheid opnieuw te berekenen wanneer de
     /// volledige sample halverwege de decay binnenkomt.
     decay_end_age: Option<u64>,
+    /// Vermenigvuldiging van de omhullende per uitvoerframe bij een natuurlijk uitstervende staart; 0 = de
+    /// gewone rechte afbouw. Staat hij gezet terwijl `pending_decay_frames` nog loopt, dan wacht hij op de infade.
+    env_mul: f32,
+    /// Lengte van de loslaat-opname in uitvoerframes, voor de geschatte luidheid van de staart; 0 = onbekend.
+    staart_frames: f32,
 }
 
 impl PlayingVoice {
@@ -1864,6 +1877,8 @@ impl PlayingVoice {
             persp_slot: 0,
             pending_decay_frames: None,
             decay_end_age: None,
+            env_mul: 0.0,
+            staart_frames: 0.0,
         }
     }
 
@@ -1909,6 +1924,8 @@ impl PlayingVoice {
             persp_slot: 0,
             pending_decay_frames: None,
             decay_end_age: None,
+            env_mul: 0.0,
+            staart_frames: 0.0,
         }
     }
 
@@ -2021,6 +2038,8 @@ impl PlayingVoice {
             persp_slot: 0,
             pending_decay_frames: None,
             decay_end_age: None,
+            env_mul: 0.0,
+            staart_frames: 0.0,
         }
     }
 
@@ -2091,6 +2110,7 @@ impl PlayingVoice {
 
     fn release(&mut self) {
         self.releasing = true;
+        self.env_mul = 0.0;
         self.target_envelope = 0.0;
         self.envelope_speed = 0.0005;
         self.clamp_release_to_buffer();
@@ -2173,6 +2193,7 @@ impl PlayingVoice {
         // verleiden de zojuist opgelegde fade weer te verlengen.
         self.pending_decay_frames = None;
         self.decay_end_age = None;
+        self.env_mul = 0.0;
         let frames = (ms.max(1.0) * 0.001 * sample_rate as f32).max(8.0);
         // Vanaf het HUIDIGE niveau in `frames` samples naar 0 (envelope kan al
         // lager staan, bv. bij een zachte staccato-noot).
@@ -2183,6 +2204,7 @@ impl PlayingVoice {
     /// Slow release for tremulant crossfade (fade out over ~140ms)
     fn crossfade_release(&mut self) {
         self.releasing = true;
+        self.env_mul = 0.0;
         self.target_envelope = 0.0;
         self.envelope_speed = 0.00015; // Match crossfade speed
         self.clamp_release_to_buffer();
@@ -2246,12 +2268,22 @@ impl PlayingVoice {
         }
     }
 
+    /// Eén stap omlaag: recht naar het doel, of bij een natuurlijk uitstervende staart met een vaste factor.
+    #[inline(always)]
+    fn env_omlaag(&self) -> f32 {
+        if self.env_mul > 0.0 && self.releasing {
+            self.envelope * self.env_mul
+        } else {
+            (self.envelope - self.envelope_speed).max(self.target_envelope)
+        }
+    }
+
     fn next_sample(&mut self, licht: bool) -> (f32, f32) {
         // Update envelope
         if self.envelope < self.target_envelope {
             self.envelope = (self.envelope + self.envelope_speed).min(self.target_envelope);
         } else if self.envelope > self.target_envelope {
-            self.envelope = (self.envelope - self.envelope_speed).max(self.target_envelope);
+            self.envelope = self.env_omlaag();
         }
 
         // Geschaalde release van een korte noot: de infade is klaar (het
@@ -2261,11 +2293,13 @@ impl PlayingVoice {
         if let Some(frames) = self.pending_decay_frames {
             if !self.releasing && self.envelope >= self.target_envelope {
                 self.pending_decay_frames = None;
-                self.decay_end_age = Some(self.age_samples + frames as u64);
                 self.releasing = true;
                 self.target_envelope = 0.0;
-                self.envelope_speed = self.envelope.max(1e-6) / (frames as f32).max(8.0);
-                self.clamp_release_to_buffer();
+                if self.env_mul == 0.0 {
+                    self.decay_end_age = Some(self.age_samples + frames as u64);
+                    self.envelope_speed = self.envelope.max(1e-6) / (frames as f32).max(8.0);
+                    self.clamp_release_to_buffer();
+                }
             }
         }
 
@@ -2496,7 +2530,7 @@ impl PlayingVoice {
             if self.envelope < self.target_envelope {
                 self.envelope = (self.envelope + self.envelope_speed).min(self.target_envelope);
             } else if self.envelope > self.target_envelope {
-                self.envelope = (self.envelope - self.envelope_speed).max(self.target_envelope);
+                self.envelope = self.env_omlaag();
             }
             let no_loop = self.releasing || self.one_shot;
             if g.preload && !g.volledige_loop && !no_loop && !self.preload_wrapped
@@ -2662,6 +2696,65 @@ fn crossfade_in_with_decay(voice: &mut PlayingVoice, level: f32, fade_ms: f32, d
     voice.pending_decay_frames = Some((d * ratio).max(8.0) as u32);
 }
 
+/// Hoe een losgelaten pijp uitklinkt: invoer voor [`start_uitklank`].
+#[derive(Clone, Copy)]
+struct Uitklank {
+    /// Omhullende van de speelstem bij het loslaten.
+    niveau: f32,
+    note_ms: f32,
+    midi_note: u8,
+    /// Lengte van de gekozen loslaat-opname in seconden.
+    release_secs: f32,
+    /// Toetsduur waarvoor de opname bedoeld is (MaxKeyPressTime); None = na een lang aangehouden toon.
+    opname_ms: Option<i32>,
+    fade_ms: f32,
+    /// Nagalm inkorten (0 = uit).
+    grens_ms: u32,
+    natuurlijk: bool,
+}
+
+/// Aandeel van de volle galm (amplitude) dat na `note_ms` in de ruimte is opgebouwd. In een ruimte met
+/// nagalmtijd T groeit de galmenergie als 1 − 10^(−6t/T), en na het loslaten sterft zij altijd even snel uit.
+/// De lengte van de loslaat-opname dient als schatting van T. Is de opname zelf na een korte toets gemaakt,
+/// dan zit een deel van dat effect er al in; dat gaat eraf.
+fn galmopbouw(note_ms: f32, release_secs: f32, opname_ms: Option<i32>) -> f32 {
+    let t60_ms = release_secs.clamp(0.2, 8.0) * 1000.0;
+    let energie = |ms: f32| 1.0 - 10f32.powf(-6.0 * ms.max(0.0) / t60_ms);
+    let vol = match opname_ms {
+        Some(ms) if ms > 0 => energie(ms as f32),
+        _ => 1.0,
+    };
+    (energie(note_ms) / vol.max(1e-6)).clamp(0.0, 1.0).sqrt()
+}
+
+/// Start de infade van een loslaat-stem en legt vast hoe hij uitsterft.
+fn start_uitklank(rv: &mut PlayingVoice, u: Uitklank, sample_rate: u32) {
+    let (gain, kort) = scaled_release_params(u.note_ms, u.midi_note, u.release_secs);
+    if !u.natuurlijk {
+        let level = (u.niveau * gain).clamp(0.05, 1.0);
+        // Korte noot: staart actief afbouwen; infade en afbouw gecombineerd zoals GOSoundFader. Een lange noot
+        // krijgt een échte crossfade: de release komt op terwijl de speelnoot uitfadet, met DEZELFDE duur (anders
+        // een niveausprong bij elk loslaten; gemeten: +4 dB, |dx| ×4). Nagalm inkorten: de kortste afbouw geldt.
+        match begrens_uitklank(kort, u.grens_ms) {
+            Some(ms) => crossfade_in_with_decay(rv, level, u.fade_ms, ms, sample_rate),
+            None => crossfade_in(rv, level, u.fade_ms, sample_rate),
+        }
+        return;
+    }
+    let level = (u.niveau * gain.min(galmopbouw(u.note_ms, u.release_secs, u.opname_ms))).clamp(0.05, 1.0);
+    crossfade_in(rv, level, u.fade_ms, sample_rate);
+    rv.staart_frames = u.release_secs * sample_rate as f32;
+    // Nagalm inkorten: de opname daalt zelf al 60 dB over haar lengte; alleen wat daar nog bij moet om binnen de
+    // grens op −60 dB te komen, wordt als vaste demping per frame toegevoegd.
+    let opname_ms = u.release_secs * 1000.0;
+    if u.grens_ms > 0 && (u.grens_ms as f32) < opname_ms {
+        let g = u.grens_ms as f32;
+        let frames = (sample_rate as f32 * 0.001 * g * opname_ms / (opname_ms - g)).max(8.0);
+        rv.env_mul = 10f32.powf(-3.0 / frames);
+        rv.pending_decay_frames = Some(frames.min(u32::MAX as f32) as u32);
+    }
+}
+
 /// De langste toetsduur-release (max_ms ≥ 0) van een pijp, voor als de
 /// standaard-release niet geladen is (0.9.40): een aanslagbestand zonder
 /// cue-marker levert geen eigen release-segment op.
@@ -2672,6 +2765,15 @@ fn langste_getimede_release(
 ) -> Option<u32> {
     let zoek = |vp: u32| meta.get(&(stop_id, vp))
         .and_then(|l| l.iter().rev().find(|(m, _)| *m >= 0).map(|(_, k)| *k));
+    zoek(vpipe).or_else(|| zoek(vpipe & !TREM_FLAG))
+}
+
+/// Toetsduur waarvoor de gekozen loslaat-opname bedoeld is; None bij de standaard-release (na een lange toon).
+fn opname_toetsduur(meta: &std::collections::HashMap<(u32, u32), Vec<(i32, u32)>>, release_key: (u32, u32)) -> Option<i32> {
+    let (stop_id, key) = release_key;
+    let vpipe = key & !RELEASE_PIPE_FLAG & !(0x7 << 24);
+    let zoek = |vp: u32| meta.get(&(stop_id, vp))
+        .and_then(|l| l.iter().find(|(m, k)| *k == key && *m > 0).map(|(m, _)| *m));
     zoek(vpipe).or_else(|| zoek(vpipe & !TREM_FLAG))
 }
 
@@ -3004,6 +3106,10 @@ fn budget_release_voices_met(voices: &mut Vec<PlayingVoice>, sample_rate: u32, c
     // nieuwe stem eerst onhoorbaar een staart plaats, zodat klinkende pijpen
     // pas als allerlaatste gestolen worden. Die klep blijft wél aan de kap
     // gekoppeld — hij hoort vlak onder de harde kap te werken, bij elke kap.
+    if NATUURLIJKE_UITKLANK.load(Ordering::Relaxed) {
+        budget_zachtste_staart(voices, sample_rate, cap, count);
+        return;
+    }
     let budget = (cap / 3).max(MAX_RELEASE_VOICES).min(MAX_RELEASE_VOICE_BUDGET);
     let soft_limit = cap * 4 / 5;
     if count < budget && voices.len() < soft_limit {
@@ -3028,6 +3134,36 @@ fn budget_release_voices_met(voices: &mut Vec<PlayingVoice>, sample_rate: u32, c
         // 250 ms, zoals GrandOrgue's polyfonie-limiter (die gebruikt 370 ms):
         // kort genoeg om CPU te winnen, lang genoeg om onhoorbaar te blijven.
         voices[i].release_ms(250.0, sample_rate);
+    }
+}
+
+/// Staartbudget bij natuurlijke uitklank: niet de oudste maar de ZACHTSTE staart maakt plaats, en over 600 ms in
+/// plaats van 250. Zo verdwijnt wat onder de rest al wegvalt, en blijft een lange basstaart staan. Het budget is de
+/// helft van de kap (met dezelfde vaste bovengrens), want staarten van korte noten blijven nu langer klinken.
+fn budget_zachtste_staart(voices: &mut [PlayingVoice], sample_rate: u32, cap: usize, count: usize) {
+    let budget = (cap / 2).clamp(MAX_RELEASE_VOICES, MAX_RELEASE_VOICE_BUDGET);
+    if count < budget && voices.len() < cap * 4 / 5 {
+        return;
+    }
+    let min_age = (sample_rate as u64 / 50).max(1);
+    let mut zachtste: Option<(usize, f32)> = None;
+    for (i, v) in voices.iter().enumerate() {
+        if !v.one_shot || (v.releasing && v.env_mul == 0.0) || v.pending_decay_frames.is_some()
+            || v.age_samples < min_age || v.envelope < v.target_envelope
+        {
+            continue;
+        }
+        // Geschatte luidheid: omhullende × verloop van de opname. (1−x)^5 benadert −60 dB over de lengte en kost
+        // drie vermenigvuldigingen; dit loopt bij elke stemstart over alle stemmen.
+        let rest = if v.staart_frames > 0.0 { (1.0 - v.age_samples as f32 / v.staart_frames).max(0.0) } else { 1.0 };
+        let r2 = rest * rest;
+        let luid = v.envelope * r2 * r2 * rest;
+        if zachtste.is_none_or(|(_, l)| luid < l) {
+            zachtste = Some((i, luid));
+        }
+    }
+    if let Some((i, _)) = zachtste {
+        voices[i].release_ms(600.0, sample_rate);
     }
 }
 
@@ -4655,6 +4791,7 @@ fn run_audio_thread(
             let frames_now = data.len() / channels.max(1);
             // Nagalm inkorten: één keer per callback lezen (0 = uit).
             let uitklank_grens_ms = UITKLANK_MS.load(Ordering::Relaxed);
+            let natuurlijke_uitklank = NATUURLIJKE_UITKLANK.load(Ordering::Relaxed);
             RENDER_FRAMES_NOW.store(frames_now as u32, Ordering::Relaxed);
             // Stemstarts (NoteOn-fan-out, release-spawns van NoteOff én van
             // ReleaseStop): het dure werk, elk met voice-scans onder de
@@ -5261,9 +5398,6 @@ fn run_audio_thread(
                                     let rel_secs = rel_pre.as_ref()
                                         .map(|p| p.total_samples as f32 / (p.sample_rate.max(1)) as f32)
                                         .unwrap_or(2.0);
-                                    let (stacc_gain, stacc_decay) =
-                                        scaled_release_params(note_ms, voice.midi_note, rel_secs);
-                                    let level = (voice.envelope * stacc_gain).clamp(0.05, 1.0);
                                     // Fase-uitlijning (GrandOrgue-stijl, fase B):
                                     // start de release op de positie waarvan de
                                     // golfvorm aansluit op de stervende stem —
@@ -5316,30 +5450,17 @@ fn run_audio_thread(
                                     rv.persp_slot = voice.persp_slot;
                                     rv.verschuiving = voice.verschuiving;
                                     rv.erf_wind(&*voice, true);
-                                    // Nagalm inkorten: de uitklank dooft binnen de ingestelde tijd uit.
-                                    let stacc_decay = begrens_uitklank(stacc_decay, uitklank_grens_ms);
-                                    if let Some(decay_ms) = stacc_decay {
-                                        // Korte noot: staart actief afbouwen — de galm
-                                        // in de opname is nog niet volledig opgebouwd.
-                                        // Infade én afbouw combineren zoals
-                                        // GOSoundFader: eerst complementair opkomen
-                                        // met de uitfadende speelnoot (tot het
-                                        // snijpunt), daarna uitsterven. Instant op
-                                        // vol niveau starten gaf een niveaubult.
-                                        crossfade_in_with_decay(
-                                            &mut rv, level, fade_ms,
-                                            decay_ms, sample_rate,
-                                        );
-                                    } else {
-                                        // Échte crossfade: de release komt op terwijl
-                                        // de speelnoot uitfadet, met DEZELFDE duur.
-                                        // Startte de release instant op vol niveau
-                                        // (het oude gedrag), dan telden beide even
-                                        // samen op — een niveausprong van enkele dB
-                                        // bij élk loslaten, hoorbaar als tik/bump
-                                        // (gemeten op Friesach: +4 dB, |dx| ×4).
-                                        crossfade_in(&mut rv, level, fade_ms, sample_rate);
-                                    }
+                                    // Niveau, infade en uitsterven, ook bij een korte noot en bij Nagalm inkorten.
+                                    start_uitklank(&mut rv, Uitklank {
+                                        niveau: voice.envelope,
+                                        note_ms,
+                                        midi_note: voice.midi_note,
+                                        release_secs: rel_secs,
+                                        opname_ms: opname_toetsduur(&release_meta, release_key),
+                                        fade_ms,
+                                        grens_ms: uitklank_grens_ms,
+                                        natuurlijk: natuurlijke_uitklank,
+                                    }, sample_rate);
                                     release_spawn_scratch.push(rv);
                                 }
                                 // Loslaten: het ventiel gaat dicht, de lade krijgt een
@@ -5429,9 +5550,6 @@ fn run_audio_thread(
                                     let rel_secs = rel_pre.as_ref()
                                         .map(|p| p.total_samples as f32 / (p.sample_rate.max(1)) as f32)
                                         .unwrap_or(2.0);
-                                    let (stacc_gain, stacc_decay) =
-                                        scaled_release_params(note_ms, voice.midi_note, rel_secs);
-                                    let level = (voice.envelope * stacc_gain).clamp(0.05, 1.0);
                                     // Fase-uitlijning — zie NoteOff.
                                     let align_pos: u64 = rel_pre.as_ref()
                                         .and_then(|p| p.align_table.as_ref())
@@ -5472,19 +5590,17 @@ fn run_audio_thread(
                                     rv.persp_slot = voice.persp_slot;
                                     rv.verschuiving = voice.verschuiving;
                                     rv.erf_wind(&*voice, true);
-                                    // Nagalm inkorten: de uitklank dooft binnen de ingestelde tijd uit.
-                                    let stacc_decay = begrens_uitklank(stacc_decay, uitklank_grens_ms);
-                                    if let Some(decay_ms) = stacc_decay {
-                                        // Infade + afbouw gecombineerd — zie NoteOff.
-                                        crossfade_in_with_decay(
-                                            &mut rv, level, fade_ms,
-                                            decay_ms, sample_rate,
-                                        );
-                                    } else {
-                                        // Zie NoteOff: complementaire crossfade i.p.v.
-                                        // instant vol niveau (anders een niveausprong).
-                                        crossfade_in(&mut rv, level, fade_ms, sample_rate);
-                                    }
+                                    // Niveau, infade en uitsterven, ook bij een korte noot en bij Nagalm inkorten.
+                                    start_uitklank(&mut rv, Uitklank {
+                                        niveau: voice.envelope,
+                                        note_ms,
+                                        midi_note: voice.midi_note,
+                                        release_secs: rel_secs,
+                                        opname_ms: opname_toetsduur(&release_meta, release_key),
+                                        fade_ms,
+                                        grens_ms: uitklank_grens_ms,
+                                        natuurlijk: natuurlijke_uitklank,
+                                    }, sample_rate);
                                     spawns.push(rv);
                                     spawned.insert(vpipe & !TREM_FLAG);
                                 }

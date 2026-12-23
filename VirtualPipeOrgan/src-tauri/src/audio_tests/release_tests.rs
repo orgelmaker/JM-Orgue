@@ -389,3 +389,101 @@ fn uitklank_dooft_binnen_de_ingestelde_tijd_geleidelijk_uit() {
     assert!((0.3..0.7).contains(&niveau_half), "geen geleidelijke afbouw: halverwege {:.3}", niveau_half);
     assert!(!vrij.is_finished() && vrij.envelope > 0.99, "zonder grens moet de opname doorspelen");
 }
+
+fn loslaat(note_ms: f32, natuurlijk: bool, grens_ms: u32, opname_ms: Option<i32>) -> Uitklank {
+    Uitklank { niveau: 1.0, note_ms, midi_note: 60, release_secs: 4.0, opname_ms, fade_ms: release_fade_ms(60), grens_ms, natuurlijk }
+}
+
+/// Omhullende van een loslaat-stem per 10 ms (vlakke opname: alleen wat de engine toevoegt).
+fn verloop(u: Uitklank, secs: f32) -> Vec<f32> {
+    let sr = 48_000u32;
+    let mut v = PlayingVoice::new_from_sample(vlakke_sample(480_000), 1, 100 | RELEASE_PIPE_FLAG, 60, 1.0);
+    v.one_shot = true;
+    start_uitklank(&mut v, u, sr);
+    (0..(secs * sr as f32) as usize).map(|_| v.next_sample(false).0).step_by(480).collect()
+}
+
+/// Zonder de vlag loopt de uitklank bit voor bit zoals vóór deze instelling.
+#[test]
+fn zonder_natuurlijke_uitklank_verandert_er_niets() {
+    let sr = 48_000u32;
+    for note_ms in [20.0f32, 90.0, 180.0, 239.0, 281.0, 900.0] {
+        for grens in [0u32, 1500] {
+            let u = loslaat(note_ms, false, grens, Some(150));
+            let (gain, kort) = scaled_release_params(note_ms, 60, 4.0);
+            let mut oud = PlayingVoice::new_from_sample(vlakke_sample(480_000), 1, 100 | RELEASE_PIPE_FLAG, 60, 1.0);
+            oud.one_shot = true;
+            match begrens_uitklank(kort, grens) {
+                Some(ms) => crossfade_in_with_decay(&mut oud, gain.clamp(0.05, 1.0), u.fade_ms, ms, sr),
+                None => crossfade_in(&mut oud, gain.clamp(0.05, 1.0), u.fade_ms, sr),
+            }
+            let verwacht: Vec<u32> = (0..3 * sr).map(|_| oud.next_sample(false).0.to_bits()).step_by(480).collect();
+            let nu: Vec<u32> = verloop(u, 3.0).iter().map(|x| x.to_bits()).collect();
+            assert_eq!(nu, verwacht, "{note_ms} ms, grens {grens}");
+        }
+    }
+}
+
+/// Natuurlijk: na de infade blijft de verhouding tot de opname gelijk (dus geen extra uitdoven, hoe kort de noot
+/// ook is), en het niveau loopt zonder sprong mee met de nootduur. De oude regel doet beide niet.
+#[test]
+fn natuurlijke_uitklank_sterft_na_elke_nootduur_even_snel_uit() {
+    let mut vorige = 0.0f32;
+    for ms in (10..=1200).step_by(10) {
+        let v = verloop(loslaat(ms as f32, true, 0, None), 3.0);
+        let (na_infade, eind) = (v[30], v[290]);
+        assert_eq!(na_infade, eind, "{ms} ms: de staart wordt nog weggedraaid");
+        assert!(na_infade >= vorige, "{ms} ms: zachter dan een kortere noot");
+        if vorige > 0.0 && ms > 50 {
+            assert!(20.0 * (na_infade / vorige).log10() < 1.6, "{ms} ms: sprong in niveau");
+        }
+        vorige = na_infade;
+    }
+    assert!(vorige > 0.98, "een lange noot hoort de volle galm te krijgen: {vorige}");
+    let oud = |ms: f32| verloop(loslaat(ms, false, 0, None), 3.0)[290];
+    assert!(oud(100.0) < 0.01, "tegenproef: de oude regel hoort hier al stil te zijn");
+    assert!(oud(281.0) - oud(279.0) > 0.4, "tegenproef: de oude regel hoort een harde grens te hebben");
+}
+
+/// Een opname die zelf na een korte toets gemaakt is, bevat al minder galm: die wordt niet nog eens verzwakt.
+#[test]
+fn opname_na_een_korte_toets_wordt_niet_dubbel_verzwakt() {
+    assert!((galmopbouw(150.0, 4.0, Some(150)) - 1.0).abs() < 1e-6);
+    assert!(galmopbouw(75.0, 4.0, Some(150)) > galmopbouw(75.0, 4.0, None));
+    assert!(galmopbouw(300.0, 4.0, Some(150)) <= 1.0);
+    let meta = std::collections::HashMap::from([((1u32, 5u32), vec![(150, 5 | RELEASE_PIPE_FLAG | (1 << 24)), (-1, 5 | RELEASE_PIPE_FLAG)])]);
+    assert_eq!(opname_toetsduur(&meta, (1, 5 | RELEASE_PIPE_FLAG | (1 << 24))), Some(150));
+    assert_eq!(opname_toetsduur(&meta, (1, 5 | RELEASE_PIPE_FLAG)), None);
+}
+
+/// Nagalm inkorten bij natuurlijke uitklank: opname (−60 dB over 4 s) plus demping komt op de grens op −60 dB uit,
+/// en daalt in dB overal even snel. Een grens langer dan de opname doet niets.
+#[test]
+fn nagalm_inkorten_volgt_bij_natuurlijke_uitklank_een_rechte_lijn_in_db() {
+    let v = verloop(loslaat(5000.0, true, 1000, None), 1.6);
+    let db = |i: usize| 20.0 * v[i].log10() - 60.0 * (i as f32 * 0.01) / 4.0;
+    let (a, b, c) = (db(20), db(60), db(100));
+    assert!((a - b - 24.0).abs() < 1.0 && (b - c - 24.0).abs() < 1.0, "niet recht in dB: {a} {b} {c}");
+    assert!((c + 60.0).abs() < 8.0, "op de grens {c} dB");
+    let lang = verloop(loslaat(5000.0, true, 6000, None), 3.0);
+    assert_eq!(lang[30], lang[290]);
+}
+
+/// Bij een vol budget wijkt de zachtste staart, niet de oudste: een lange bas blijft staan.
+#[test]
+fn bij_natuurlijke_uitklank_wijkt_de_zachtste_staart() {
+    let sr = 48_000u32;
+    let cap = 1024usize;
+    let mut voices: Vec<PlayingVoice> = (0..512).map(|_| { let mut v = staart(48_000); v.staart_frames = 192_000.0; v }).collect();
+    voices[7].age_samples = 96_000; // oudste, maar met een opname van 20 s nog luid
+    voices[7].staart_frames = 960_000.0;
+    voices[9].age_samples = 72_000; // korte opname, bijna uit
+    voices[9].staart_frames = 80_000.0;
+    budget_zachtste_staart(&mut voices, sr, cap, 512);
+    let weg: Vec<usize> = (0..512).filter(|&i| voices[i].releasing).collect();
+    assert_eq!(weg, vec![9]);
+    budget_zachtste_staart(&mut voices, sr, cap, 512);
+    assert_eq!(voices.iter().filter(|v| v.releasing).count(), 2, "elke nieuwe stem hoort een volgende staart te laten wijken");
+    budget_zachtste_staart(&mut voices, sr, cap, 511);
+    assert_eq!(voices.iter().filter(|v| v.releasing).count(), 2, "onder het budget hoeft niets te wijken");
+}

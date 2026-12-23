@@ -419,6 +419,8 @@
     "pitch_offset": "Correction de hauteur",
     "pitch_offset_title": "Décaler tous les tuyaux de quelques cents vers le haut ou le bas — pour les samplesets dont le diapason n’est pas dans la définition de l’orgue. Un demi-ton = 100 cents.",
     "pitch_offset_reset": "Zéro",
+    "natuurlijke_uitklank": "Extinction naturelle après les notes courtes",
+    "natuurlijke_uitklank_hint": "Activé : après une note courte, la réverbération des enregistrements est plus faible mais s’éteint aussi doucement qu’après une note longue, comme dans un vrai lieu. Désactivé : la réverbération des notes courtes est rapidement atténuée. Effet immédiat.",
     "uitklank": "Raccourcir la réverbération",
     "uitklank_off": "Désactivé",
     "uitklank_off_title": "Désactivé : les enregistrements sont joués en entier, avec toute la réverbération du lieu.",

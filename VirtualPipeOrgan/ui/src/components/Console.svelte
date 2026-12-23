@@ -7759,6 +7759,14 @@
                 {/if}
               {/if}
 
+              <!-- Natuurlijke uitklank: hoe de galm in de opnamen na korte noten uitsterft. Werkt meteen, per orgel. -->
+              <label class="swell-toggle" style="margin-top:0.75rem;" title={$t('settings.natuurlijke_uitklank_hint')}>
+                <input type="checkbox" data-testid="natuurlijke-uitklank" checked={orgelVlaggen.natuurlijke_uitklank}
+                  on:change={(e) => zetOrgelVlag('natuurlijke_uitklank', e.target.checked)} />
+                <span class="swell-toggle-label">{$t('settings.natuurlijke_uitklank')}</span>
+              </label>
+              <p class="settings-hint" style="margin: 0.2rem 0 0;">{$t('settings.natuurlijke_uitklank_hint')}</p>
+
               <!-- Nagalm inkorten: uitklanklengte van de loslaat-opnamen. Uit = de opname speelt voluit. -->
               <div class="swell-config-row" style="margin-top:0.75rem;" title={$t('settings.uitklank_title')}>
                 <span class="swell-config-label">{$t('settings.uitklank')}</span>

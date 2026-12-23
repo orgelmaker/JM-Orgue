@@ -4,6 +4,11 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
+## [Onuitgebracht]
+
+### Klank
+- **Natuurlijke uitklank bij korte noten.** Bij staccato viel de galm in de opnamen soms ineens weg, en noten van bijna dezelfde lengte konden verschillend uitklinken. Nu klinkt de galm na een korte noot zachter, maar sterft hij even rustig uit als na een lange, zoals in een echte ruimte. Bij heel veel klinkende staarten maakt voortaan de zachtste plaats in plaats van de oudste. Nagalm inkorten dooft in deze stand gelijkmatig uit, zonder hoorbaar einde. Per orgel in te stellen onder Orgel-instellingen → Klank, bij Nagalm, en meteen te horen. Nieuwe orgels beginnen met de instelling aan; een orgel met opgeslagen instellingen klinkt zoals het klonk tot je hem aanzet.
+
 ## [1.1.7] - 2026-12-23
 
 ### Bediening
