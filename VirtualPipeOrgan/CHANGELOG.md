@@ -6,6 +6,8 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+## [1.1.7] - 2026-12-23
+
 ### Orgelbouwer
 - **Meteen op druk.** Een orgel met eigen windwerk begint met draaiende ventilator en gevulde balgen. Bij sommige sets klonk een toon de eerste seconden na het laden te zacht.
 - **Paden in een project.** Paden in een opgeslagen project gebruiken overal hetzelfde scheidingsteken. Een project teruglezen gaf eerder een ander pad dan er was opgeslagen.
@@ -18,6 +20,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ### Bediening
 - **MIDI-registers werken overal.** Registers, koppels en pistons die je via MIDI bedient, reageren ook als het Orgel-tabblad niet open is, bijvoorbeeld tijdens de instelwizard. Presets en SET werken alleen met de setzerbalk in beeld.
+
+### Handleiding
+- De handleiding beschrijft in alle zeven talen de WAV-opname, de galm in stereo, MIDI zonder setzerbalk en het orgel dat meteen op druk begint.
 
 ## [1.1.6] - 2026-12-22
 
