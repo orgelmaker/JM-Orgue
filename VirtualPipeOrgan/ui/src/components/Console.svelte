@@ -5946,10 +5946,16 @@
     if (d.overIdx === null || Number.isNaN(d.overIdx) || d.overIdx === d.fromIdx) return;
     reorderStop(d.div, d.fromIdx, d.overIdx);
   }
+  // De tremulantknop van een werk is een groep van één: hij veegt mee, maar heeft geen eigen volgorde.
+  const TREM_GROEP = 'tremulant:';
   // De knoppen van een groep zoals ze op het scherm staan: de registers van een divisie, of (sleutel 'koppels:…')
   // de zichtbare koppels van een klavier. Vegen, verslepen en de sorteerlijst werken hiermee voor beide gelijk.
   function knoppenVan(groep) {
     const organ = displayOrgan || organInfo || demoOrgan;
+    if (groep.startsWith(TREM_GROEP)) {
+      const divisie = organ?.divisions?.find(d => TREM_GROEP + d.name === groep);
+      return divisie ? [{ id: groep, active: tremActive[divisie.name] === true, tremulantVan: divisie }] : [];
+    }
     if (!isKoppelSleutel(groep)) return organ?.divisions?.find(d => d.name === groep)?.stops || [];
     return koppelsVanGroep(organ?.couplers, visibleCouplers, groep.slice(koppelSleutel('').length), couplerPlacement, stopOrder);
   }
@@ -6045,7 +6051,7 @@
     knobDrag = knobDrag; // reactieve update voor de visuele feedback
   }
 
-  function knopStaatAan(groep, knop) { return !!(isKoppelSleutel(groep) ? knop.active : knop.drawn); }
+  function knopStaatAan(groep, knop) { return !!(isKoppelSleutel(groep) || knop.tremulantVan ? knop.active : knop.drawn); }
 
   // Zet een register of koppel in de gevraagde stand (één keer per sleep). De
   // stand wordt uit de huidige orgeldata gelezen; de opdracht draait hem om.
@@ -6053,7 +6059,10 @@
     const knop = knoppenVan(groep)[idx];
     if (!knobDrag || !knop || knobDrag.painted.has(knop.id)) return;
     knobDrag.painted.add(knop.id);
-    if (knopStaatAan(groep, knop) !== knobDrag.target) dispatch(isKoppelSleutel(groep) ? 'toggleCoupler' : 'toggleStop', knop.id);
+    if (knopStaatAan(groep, knop) === knobDrag.target) return;
+    if (knop.tremulantVan) setTremActive(knop.tremulantVan, knobDrag.target);
+    else if (knop.__toy) zetToy(knop.__toy_name, knobDrag.target);
+    else dispatch(isKoppelSleutel(groep) ? 'toggleCoupler' : 'toggleStop', knop.id);
   }
 
   function knobPointerUp(e) {
@@ -7430,7 +7439,10 @@
                     style={knopHoogteStijl}
                     class:engaged={tremActive[division.name] === true}
                     class:has-midi={tremDivIdx >= 0 && tremLfoMidiBindings[ACTION_TREM_LFO_BASE + tremDivIdx] > 0}
-                    on:click={() => setTremActive(division, tremActive[division.name] !== true)}
+                    data-knob-div={TREM_GROEP + division.name}
+                    data-knob-idx={0}
+                    on:pointerdown={(e) => knobPointerDown(e, TREM_GROEP + division.name, 0)}
+                    on:click={() => { if (!knobDragJustEnded) setTremActive(division, tremActive[division.name] !== true); }}
                     use:midiLearn={{ disabled: simpleMode, onTrigger: () => { if (tremDivIdx >= 0) learnTremulantLfo(tremDivIdx); } }}
                     aria-label="{$t('stops.tremulant')} {division.name} — {tremActive[division.name] === true ? $t('stops.drawn') : $t('stops.not_drawn')}"
                     aria-pressed={tremActive[division.name] === true}
@@ -7774,12 +7786,14 @@
               {/if}
 
               <!-- Natuurlijke uitklank: hoe de galm in de opnamen na korte noten uitsterft. Werkt meteen, per orgel. -->
+              {#if orgelVlaggen}
               <label class="swell-toggle" style="margin-top:0.75rem;" title={$t('settings.natuurlijke_uitklank_hint')}>
                 <input type="checkbox" data-testid="natuurlijke-uitklank" checked={orgelVlaggen.natuurlijke_uitklank}
                   on:change={(e) => zetOrgelVlag('natuurlijke_uitklank', e.target.checked)} />
                 <span class="swell-toggle-label">{$t('settings.natuurlijke_uitklank')}</span>
               </label>
               <p class="settings-hint" style="margin: 0.2rem 0 0;">{$t('settings.natuurlijke_uitklank_hint')}</p>
+              {/if}
 
               <!-- Nagalm inkorten: uitklanklengte van de loslaat-opnamen. Uit = de opname speelt voluit. -->
               <div class="swell-config-row" style="margin-top:0.75rem;" title={$t('settings.uitklank_title')}>

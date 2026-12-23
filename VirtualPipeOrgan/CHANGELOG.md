@@ -13,6 +13,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 - **Galm per bron.** Bij elke bron kies je wat er met de opgenomen galm gebeurt: behouden, inkorten (0,3 tot 8 seconden) of zo droog mogelijk. Dat werkt op de galm na het loslaten van een toets; de ruimte die tijdens het aanhouden meeklinkt, zit in de toon zelf en blijft. Bestaande projecten klinken als voorheen.
 - **Eén galm over het hele orgel.** Kies in de Orgelbouwer een impulsrespons (WAV) en de sterkte. De keuze staat in het projectbestand en geldt na Opslaan en laden. Regel je de galm daarna bij onder Klank, dan blijft dat staan tot je de ruimte in de Orgelbouwer wijzigt. Een project met een van beide keuzes opent niet in oudere versies.
 
+### Bediening
+- **De tremulant veegt mee.** Veeg je over de registers, dan gaat de tremulantknop mee aan of uit, net als de koppels. Ook de effectknoppen gaan mee; die reageerden niet op vegen.
+
 ## [1.1.7] - 2026-12-23
 
 ### Bediening

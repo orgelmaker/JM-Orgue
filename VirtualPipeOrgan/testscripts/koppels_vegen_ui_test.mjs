@@ -1,4 +1,5 @@
 // Koppelknoppen gedragen zich als registerknoppen: vegen zet ze aan of uit, Shift+slepen verplaatst ze.
+// De tremulantknop en de effectknoppen vegen mee.
 // Gebruik: node testscripts/koppels_vegen_ui_test.mjs --playwright <pad naar index.mjs> (of PLAYWRIGHT_MODULE)
 import { monteerPlugin } from './svelte_monteer.mjs';
 import assert from 'node:assert/strict';
@@ -22,21 +23,24 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: true });
   const errors = [];
   page.on('pageerror', e => { if (!/ResizeObserver/.test(e)) errors.push(String(e)); });
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(4000);
   await page.route('**/koppel-test', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><main style="height:100vh"></main>' }));
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/koppel-test`);
   await page.evaluate(async () => {
     const [{ monteer }, { mockIPC, mockWindows }, { default: Console }] = await Promise.all([import('/monteer.js'),
       import('/node_modules/@tauri-apps/api/mocks.js'), import('/src/components/Console.svelte'), import('/src/styles.css')]);
     const stop = id => ({ id, name: 'Register ' + id, pitch: "8'", drawn: false, midi_action_code: 1000 + +id.slice(1),
-      internal_stop_id: +id.slice(1), groep: 'grond', familie: 'principaal' });
+      internal_stop_id: +id.slice(1), groep: 'grond', familie: 'principaal',
+      has_tremulant: true });
     const koppel = (id, name, type, i) => ({ id, name, coupler_type: type, active: false, source_division: 'Manuaal',
       target_division: 'Pedaal', display_in_division: 'Manuaal', midi_action_code: 500 + i });
-    const s = window.fixture = { gewisseld: [], organ: { id: 'koppel-orgel', name: 'Proef', has_real_samples: true,
+    const s = window.fixture = { gewisseld: [], opdrachten: [], organ: { id: 'koppel-orgel', name: 'Proef', has_real_samples: true,
       divisions: [{ name: 'Manuaal', display_name: 'Manuaal', stops: ['r1', 'r2', 'r3'].map(stop) }],
+      background_sounds: [{ name: 'Vogel', kind: 'toy' }, { name: 'Klokje', kind: 'toy' }],
       couplers: [koppel('k1', 'Koppel een', 'unison', 1), koppel('k2', 'Koppel twee', 'super', 2), koppel('k3', 'Koppel drie', 'sub', 3)] } };
     mockWindows('main');
-    mockIPC(async command => {
+    mockIPC(async (command, args) => {
+      if (command === 'set_toy_active') { s.opdrachten.push(['effect', args.name, args.active]); return; }
       if (command === 'get_organ_info') return structuredClone(s.organ);
       if (/^(get_|list_).*(s|bindings|mappings|devices)$/.test(command)) return [];
       throw Error('Niet in deze proef: ' + command);
@@ -51,6 +55,7 @@ try {
         s.gewisseld.push(detail); const x = lijst().find(k => k.id === detail); x[veld] = !x[veld];
         c.$set({ organInfo: structuredClone(s.organ) });
       };
+      c.$on('setTremulant', ({ detail }) => s.opdrachten.push(['tremulant', detail.division, detail.active]));
       c.$on('toggleCoupler', wissel(() => s.organ.couplers, 'active'));
       c.$on('toggleStop', wissel(() => s.organ.divisions[0].stops, 'drawn'));
     };
@@ -70,6 +75,7 @@ try {
   };
   const gewisseld = () => page.evaluate(() => window.fixture.gewisseld.splice(0));
   const volgorde = () => page.locator('.coupler-knob, .coupler-bar-btn').evaluateAll(l => l.map(x => x.textContent.trim().split(' ').pop()));
+  let effecten = 0;
   for (const plaatsing of ['bar', 'division']) {
     await page.evaluate(p => {
       localStorage.clear();
@@ -104,8 +110,37 @@ try {
     assert.deepEqual(await gewisseld(), ['k2', 'k3', 'k1'], 'vegen met de vinger');
     await sleep('Register r1', ['Register r3']);
     assert.deepEqual(await gewisseld(), ['r1', 'r2', 'r3'], 'registers werken als voorheen');
+    // De tremulant veegt mee, in beide richtingen; een gewone klik schakelt één keer.
+    const opdrachten = () => page.evaluate(() => window.fixture.opdrachten.splice(0));
+    const trem = page.locator('.stop-knob.tremulant');
+    await opdrachten();
+    await trem.click();
+    await trem.click();
+    assert.deepEqual(await opdrachten(), [['tremulant', 'Manuaal', true], ['tremulant', 'Manuaal', false]], 'klik op de tremulant');
+    await sleep('Register r3', ['Register r2']);
+    await gewisseld();
+    await sleep('Register r3', ['Tremulant']);
+    assert((await gewisseld()).includes('r3'));
+    assert.deepEqual(await opdrachten(), [['tremulant', 'Manuaal', true]], 'vegen vanaf een register zet de tremulant aan');
+    assert.equal(await trem.getAttribute('aria-pressed'), 'true');
+    await page.keyboard.down('Shift');
+    await sleep('Tremulant', ['Register r1']);
+    await page.keyboard.up('Shift');
+    assert.deepEqual([await gewisseld(), await opdrachten()], [[], []], 'Shift+slepen van de tremulant doet niets');
+    await sleep('Tremulant', ['Register r3']);
+    assert.deepEqual(await opdrachten(), [['tremulant', 'Manuaal', false]], 'vegen vanaf de tremulant zet uit');
+    assert((await gewisseld()).includes('r3'));
+    if (await knop('Vogel').count()) {
+      await sleep('Vogel', ['Klokje']);
+      assert.deepEqual(await opdrachten(), [['effect', 'Vogel', true], ['effect', 'Klokje', true]], 'effectknoppen vegen');
+      assert.deepEqual(await gewisseld(), [], 'effectknop is geen register');
+      effecten += 1;
+      await sleep('Klokje', ['Vogel']);
+      await opdrachten();
+    }
     console.log('OK', plaatsing);
   }
+  assert(effecten > 0, 'effectknoppen niet in beeld');
   await page.evaluate(() => window.fixture.c.$set({ activeView: 'orgel-instellingen' }));
   await page.locator('.instellingen-nav-knop').last().click();
   const rijen = page.locator('.sort-row[data-sort-div="koppels:Manuaal"]');
