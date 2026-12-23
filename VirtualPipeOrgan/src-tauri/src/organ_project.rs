@@ -36,6 +36,9 @@ fn next_division() -> u32 {
     4
 }
 
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
 fn is_zero_f32(value: &f32) -> bool {
     *value == 0.0
 }
@@ -78,6 +81,18 @@ pub struct OrganProject {
     /// een project zonder eigen koppels leesbaar blijft voor oudere versies.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_couplers: Vec<ProjectCustomCoupler>,
+    /// Eén galm uit een impulsrespons over het hele samengestelde orgel. Zonder galm staat het veld niet in het bestand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<ProjectRoom>,
+}
+
+/// De gezamenlijke ruimte van een project: een impulsrespons (WAV) en haar aandeel in de klank.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectRoom {
+    pub ir_path: String,
+    /// Aandeel galm in procenten, 0 tot 100.
+    pub mix: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -98,6 +113,10 @@ pub struct ProjectSource {
     /// zodat een project zonder volumecorrectie hetzelfde bestand blijft.
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub gain_db: f32,
+    /// Opgenomen galm van deze bron inkorten: de uitklank dooft binnen dit aantal ms uit. Nul = behouden, en wordt
+    /// niet weggeschreven.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub tail_ms: u32,
     #[serde(default)]
     pub perspective: Option<String>,
     #[serde(default)]
@@ -200,6 +219,8 @@ pub struct SourceTuning {
     pub target_a4_hz: f64,
     pub cents: f32,
     pub force_tempered: bool,
+    /// Opgenomen galm inkorten (ms); 0 = behouden.
+    pub tail_ms: u32,
     /// Volgnummer van de bron in het project (voor meldingen en de toonhoogtemeting per bron).
     pub source_index: usize,
 }
@@ -338,6 +359,11 @@ pub fn validate_project(project: &OrganProject) -> Result<(), String> {
     if project.couplers.len() > 512 {
         return Err("Deze versie ondersteunt hoogstens 512 eigen koppels".into());
     }
+    if let Some(room) = &project.room {
+        if room.ir_path.is_empty() || !room.mix.is_finite() || !(0.0..=100.0).contains(&room.mix) {
+            return Err("De gezamenlijke galm heeft een impulsrespons nodig en een aandeel van 0 tot 100 procent".into());
+        }
+    }
     let mut source_ids = HashSet::new();
     for source in &project.sources {
         if !uuid(&source.id) || !source_ids.insert(source.id.to_ascii_lowercase()) {
@@ -357,6 +383,9 @@ pub fn validate_project(project: &OrganProject) -> Result<(), String> {
         }
         if !source.gain_db.is_finite() || !(-40.0..=20.0).contains(&source.gain_db) {
             return Err("Bronvolume moet tussen -40 en +20 dB liggen".into());
+        }
+        if source.tail_ms != 0 && !(crate::audio::UITKLANK_MS_MIN..=crate::audio::UITKLANK_MS_MAX).contains(&source.tail_ms) {
+            return Err("De ingekorte galm van een bron moet tussen 0,2 en 8 seconden liggen".into());
         }
         if source
             .perspective
@@ -620,7 +649,7 @@ pub fn inspect_source(path: &str, package_root: Option<&str>) -> Result<SourceCa
             }
         })
         .collect();
-    let mut warnings = vec!["Opgenomen galm blijft behouden; bronstemming verandert geen opnameakoestiek. De opgegeven A-referentie wordt niet automatisch gemeten.".into()];
+    let mut warnings = vec!["Opgenomen galm blijft behouden tenzij je haar per bron inkort; bronstemming verandert geen opnameakoestiek. De opgegeven A-referentie wordt niet automatisch gemeten.".into()];
     warnings.extend(parsed.warnings);
     if let Some(wind) = parsed.report.windwerk.as_ref().filter(|wind| !wind.is_leeg()) {
         warnings.push(format!("Bronwindnetwerk: {} compartimenten en {} verbindingen. De bronparameters worden met het afzonderlijke JM-Orgue-windmodel gesimuleerd.", wind.laden.len(), wind.verbindingen.len()));
@@ -726,6 +755,9 @@ fn resolve_project_paths(project: &mut OrganProject, parent: &Path) {
         for resource in &mut source.resources {
             resource.path = text_path(&absolute_path(Path::new(&resource.path), parent));
         }
+    }
+    if let Some(room) = &mut project.room {
+        room.ir_path = text_path(&absolute_path(Path::new(&room.ir_path), parent));
     }
 }
 
@@ -1364,6 +1396,7 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
                 target_a4_hz: project.target_a4_hz,
                 cents: source.tuning_cents,
                 force_tempered: false,
+                tail_ms: source.tail_ms,
                 source_index: project.sources.iter().position(|s| s.id == source.id).unwrap_or(0),
             },
         );
@@ -1589,6 +1622,12 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
 pub fn save_project(path: &str, mut project: OrganProject) -> Result<OrganProject, String> {
     let parent = project_parent(path)?;
     resolve_project_paths(&mut project, &parent);
+    if let Some(room) = &mut project.room {
+        room.ir_path = text_path(&canonical_file(Path::new(&room.ir_path))
+            .map_err(|_| format!("De impulsrespons voor de gezamenlijke galm ontbreekt: {}", room.ir_path))?);
+        vpo_audio::ConvolutionReverb::galm_uit_wav(Path::new(&room.ir_path), vpo_audio::ConvolutionReverb::aanbevolen_partitie(), 48_000, false)
+            .map_err(|e| format!("De impulsrespons voor de gezamenlijke galm is niet te gebruiken: {e}"))?;
+    }
     let compiled = compile_project(path, &project)?;
     for source in &mut project.sources {
         source.resources = compiled
@@ -1640,6 +1679,11 @@ pub fn save_project(path: &str, mut project: OrganProject) -> Result<OrganProjec
             if let Some(rel) = relative(Path::new(&stamp.path)) {
                 stamp.path = rel;
             }
+        }
+    }
+    if let Some(room) = &mut stored.room {
+        if let Some(rel) = relative(Path::new(&room.ir_path)) {
+            room.ir_path = rel;
         }
     }
     let data =
@@ -1796,7 +1840,7 @@ mod tests {
                 id: source_id.clone(), path: catalog.path, fingerprint: catalog.fingerprint,
                 package_root: None, reference_a4_hz: 400.0 + f64::from(index),
                 tuning_policy: if index % 2 == 0 { TuningPolicy::Normalize } else { TuningPolicy::Original },
-                tuning_cents: index as f32 / 2.0, gain_db: 0.0, perspective: None, resources: Vec::new(),
+                tuning_cents: index as f32 / 2.0, gain_db: 0.0, tail_ms: 0, perspective: None, resources: Vec::new(),
             });
             let stop_id = project.next_stop_id;
             project.next_stop_id += 1;
@@ -1821,6 +1865,7 @@ mod tests {
                         tuning_policy: TuningPolicy::Normalize,
                         tuning_cents: 0.0,
                         gain_db: 0.0,
+                        tail_ms: 0,
                         perspective: None,
                         resources: Vec::new(),
                     }
@@ -1867,6 +1912,7 @@ mod tests {
                 ],
                 couplers: vec![],
                 custom_couplers: vec![],
+                room: None,
             }
         }
     }
@@ -2405,6 +2451,48 @@ mod tests {
         let mut fout = project;
         fout.sources[0].gain_db = 40.0;
         assert!(save_project(&fixture.path(), fout).is_err());
+    }
+
+    /// Galm inkorten geldt voor de registers van die ene bron; de gezamenlijke galm reist als pad naast het project
+    /// mee. Zonder beide blijft het projectbestand zoals het was.
+    #[test]
+    fn galm_per_bron_en_gezamenlijke_ruimte_worden_bewaard() {
+        let fixture = Fixture::new();
+        let project = fixture.project();
+        save_project(&fixture.path(), project.clone()).unwrap();
+        let kaal: serde_json::Value = serde_json::from_slice(&fs::read(fixture.path()).unwrap()).unwrap();
+        assert!(kaal.get("room").is_none() && kaal["sources"][0].get("tail_ms").is_none());
+
+        let ir = Path::new(&fixture.path()).parent().unwrap().join("ruimte.wav");
+        let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut w = hound::WavWriter::create(&ir, spec).unwrap();
+        for i in 0..4800 { w.write_sample((20_000.0 * (-(i as f32) / 600.0).exp()) as i16).unwrap(); }
+        w.finalize().unwrap();
+
+        let mut droog = project.clone();
+        droog.sources[0].tail_ms = 200;
+        droog.room = Some(ProjectRoom { ir_path: text_path(&ir), mix: 35.0 });
+        let saved = save_project(&fixture.path(), droog.clone()).unwrap();
+        let stored: serde_json::Value = serde_json::from_slice(&fs::read(fixture.path()).unwrap()).unwrap();
+        assert_eq!(stored["room"]["ir_path"], "ruimte.wav", "naast het project hoort het pad relatief te zijn");
+        let terug = load_project(&fixture.path()).unwrap();
+        assert!(Path::new(&terug.room.as_ref().unwrap().ir_path).is_file());
+        assert_eq!(terug.room.unwrap().mix, 35.0);
+        let compiled = compile_project(&fixture.path(), &saved).unwrap();
+        for stop in &saved.stops {
+            let verwacht = if stop.source_id == saved.sources[0].id { 200 } else { 0 };
+            assert_eq!(compiled.per_stop_tuning[&stop.id].tail_ms, verwacht);
+        }
+
+        let mut fout = droog.clone();
+        fout.sources[0].tail_ms = 50;
+        assert!(save_project(&fixture.path(), fout).is_err());
+        let mut fout = droog.clone();
+        fout.room.as_mut().unwrap().mix = 101.0;
+        assert!(save_project(&fixture.path(), fout).is_err());
+        let mut weg = droog;
+        weg.room.as_mut().unwrap().ir_path = "bestaat-niet.wav".into();
+        assert!(save_project(&fixture.path(), weg).unwrap_err().contains("ontbreekt"));
     }
 
     #[test]

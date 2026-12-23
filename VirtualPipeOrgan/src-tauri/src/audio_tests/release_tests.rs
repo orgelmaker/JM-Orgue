@@ -469,6 +469,20 @@ fn nagalm_inkorten_volgt_bij_natuurlijke_uitklank_een_rechte_lijn_in_db() {
     assert_eq!(lang[30], lang[290]);
 }
 
+/// Galm per projectbron: alleen de registers van die bron, en samen met de instelling van het orgel telt de kortste.
+#[test]
+fn galm_van_een_projectbron_geldt_alleen_voor_die_bron() {
+    let p = ProjectSourcePitch::new(false, 440.0, 440.0, 0.0, false).unwrap();
+    let bronnen = HashMap::from([(1u32, p.met_uitklank(200)), (2u32, p)]);
+    assert_eq!(uitklank_voor(1, 0, false, &bronnen), (200, true));
+    assert_eq!(uitklank_voor(2, 0, false, &bronnen), (0, false));
+    assert_eq!(uitklank_voor(9, 1500, true, &bronnen), (1500, true));
+    assert_eq!(uitklank_voor(1, 1500, false, &bronnen), (200, true));
+    // Zo droog mogelijk: 200 ms na het loslaten is er vrijwel niets meer over.
+    let v = verloop(loslaat(5000.0, true, 200, None), 0.6);
+    assert!(v[40] < 0.002, "na 400 ms nog {}", v[40]);
+}
+
 /// Bij een vol budget wijkt de zachtste staart, niet de oudste: een lange bas blijft staan.
 #[test]
 fn bij_natuurlijke_uitklank_wijkt_de_zachtste_staart() {

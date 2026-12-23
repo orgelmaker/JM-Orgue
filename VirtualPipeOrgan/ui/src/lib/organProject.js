@@ -61,6 +61,15 @@ export function addProjectDivision(project) {
   return next;
 }
 
+// Opgenomen galm van een bron: 0 = behouden, 200 ms = zo droog mogelijk, daartussen ingekort.
+export const DROOG_MS = 200;
+export const galmStand = source => !source.tail_ms ? 'keep' : source.tail_ms === DROOG_MS ? 'dry' : 'short';
+export const galmVoorStand = stand => stand === 'dry' ? DROOG_MS : stand === 'short' ? 1000 : 0;
+export function galmUitSeconden(waarde) {
+  const ms = Math.round(Number(waarde) * 10) * 100;
+  return Number.isFinite(ms) ? Math.min(8000, Math.max(300, ms)) : 1000;
+}
+
 export function organProjectError(project, catalogs = null) {
   if (!project || project.schema_version !== ORGAN_PROJECT_VERSION) return 'Dit projectformaat wordt niet ondersteund.';
   if (!project.name?.trim()) return 'Geef het orgel een naam.';
@@ -78,6 +87,7 @@ export function organProjectError(project, catalogs = null) {
     if (!Number.isFinite(source.reference_a4_hz) || source.reference_a4_hz < 300 || source.reference_a4_hz > 550) return 'Controleer de referentietoonhoogte van iedere bron (300–550 Hz).';
     if (!Number.isFinite(source.tuning_cents) || source.tuning_cents < -1200 || source.tuning_cents > 1200) return 'Controleer de broncorrecties (−1200 tot +1200 cent).';
     if (source.gain_db != null && (!Number.isFinite(source.gain_db) || source.gain_db < -40 || source.gain_db > 20)) return 'Controleer het volume van iedere bron (−40 tot +20 dB).';
+    if (source.tail_ms && (!Number.isInteger(source.tail_ms) || source.tail_ms < 200 || source.tail_ms > 8000)) return 'Controleer de ingekorte galm van iedere bron (0,2 tot 8 seconden).';
     if (!['original', 'normalize', 'auto'].includes(source.tuning_policy)) return 'Kies een stembeleid per bron.';
     if (catalogs) {
       const catalog = catalogs[source.id];
@@ -86,6 +96,7 @@ export function organProjectError(project, catalogs = null) {
       if (project.stops.some(stop => stop.source_id === source.id && !catalog.stops.some(item => item.id === stop.source_stop_id))) return 'Een geselecteerd register ontbreekt in de bron.';
     }
   }
+  if (project.room && (!project.room.ir_path || !Number.isFinite(project.room.mix) || project.room.mix < 0 || project.room.mix > 100)) return 'Controleer de gezamenlijke galm (0 tot 100%).';
   const names = new Set(), channels = new Set();
   for (const division of project.divisions) {
     const name = division.name.trim().toLocaleLowerCase();

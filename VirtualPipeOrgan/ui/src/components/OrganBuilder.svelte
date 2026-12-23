@@ -8,7 +8,7 @@
   import ProjectWindControls from './ProjectWindControls.svelte';
   import { newOrganProject, cloneOrganProject, chooseProjectStop, withoutProjectSource,
     addProjectDivision, organProjectError, sameOrganProjectPath, ORGAN_PROJECT_MAX_SOURCES,
-    organProjectSourceLabel } from '../lib/organProject.js';
+    organProjectSourceLabel, galmStand, galmVoorStand, galmUitSeconden } from '../lib/organProject.js';
 
   export let organInfo = null;
   const dispatch = createEventDispatcher();
@@ -135,6 +135,15 @@
       } else apply();
     } catch (e) { if (alive) error = describeError(e); }
     finally { if (alive) busy = false; }
+  }
+  // Eén galm over het hele orgel: een impulsrespons (WAV), bewaard in het project.
+  async function chooseRoom() {
+    if (busy) return;
+    try {
+      const { open } = await import('@tauri-apps/plugin-dialog');
+      const path = await open({ title: 'Kies een impulsrespons', multiple: false, filters: [{ name: 'WAV-bestand', extensions: ['wav'] }] });
+      if (path && alive) editProject({ room: { ir_path: String(path), mix: project.room?.mix ?? 30 } });
+    } catch (e) { if (alive) error = describeError(e); }
   }
   async function choosePackageRoot(index) {
     if (busy) return;
@@ -323,6 +332,11 @@
             <label title="Maakt alle registers uit deze sampleset harder of zachter">Volume (dB)<input type="number" aria-label="Volume van deze bron in dB" min="-40" max="20" step="0.5" value={source.gain_db ?? 0} disabled={locked} on:input={e => editSource(source.id, { gain_db: Number(e.target.value) })}></label>
           </div>
           <p class="field-hint tuning-hint">{source.tuning_policy === 'auto' ? 'Elke pijp wordt op zijn gemeten toonhoogte bijgestemd naar de gezamenlijke concerttoonhoogte, zodat bronnen onderling zuiver zijn. Bewust zwevende stemmen houden hun zweving.' : source.tuning_policy === 'normalize' ? 'De algemene toonhoogte verschuift; het karakter van de stemming en celestezweving blijven behouden. Vul de echte bronreferentie in: zonder de juiste waarde blijven bronnen onderling verschillen.' : 'De oorspronkelijke toonhoogte en stemming blijven behouden. Verschillende bronnen kunnen daardoor onderling zweven.'}</p>
+          <div class="source-room">
+            <label title="De galm die in de opnamen van deze bron zit, na het loslaten van een toets">Opgenomen galm<select aria-label="Opgenomen galm van deze bron" value={galmStand(source)} disabled={locked} on:change={e => editSource(source.id, { tail_ms: galmVoorStand(e.target.value) })}><option value="keep">Behouden</option><option value="short">Inkorten</option><option value="dry">Zo droog mogelijk</option></select></label>
+            {#if galmStand(source) === 'short'}<label>Uitgeklonken na (s)<input type="number" aria-label="Galm van deze bron in seconden" min="0.3" max="8" step="0.1" value={source.tail_ms / 1000} disabled={locked} on:change={e => { const ms = galmUitSeconden(e.target.value); e.target.value = ms / 1000; editSource(source.id, { tail_ms: ms }); }}></label>{/if}
+          </div>
+          {#if galmStand(source) !== 'keep'}<p class="field-hint tuning-hint">Kort de galm na het loslaten in. De ruimte die tijdens het aanhouden meeklinkt, zit in de toon zelf en blijft hoorbaar.</p>{/if}
           {#if perspectives(catalog).length}<label class="perspective">Opnamepositie<select value={source.perspective || ''} disabled={locked} on:change={e => editSource(source.id, { perspective: e.target.value || null })}><option value="">Standaardpositie per register</option>{#each perspectives(catalog) as perspective}<option value={perspective}>{perspective}</option>{/each}</select></label>{/if}
           {#if sourceErrors[source.id]}<div class="source-error" role="alert">{sourceErrors[source.id]} <button type="button" on:click={() => saveDiagnostic(sourceErrors[source.id])}>Log opslaan…</button></div>{/if}
           {#if catalog?.warnings?.length}<details class="source-warnings"><summary>{catalog.warnings.length} aandachtspunt{catalog.warnings.length === 1 ? '' : 'en'} bij deze bron</summary><ul>{#each catalog.warnings as warning}<li>{warning}</li>{/each}</ul></details>{/if}
@@ -331,7 +345,17 @@
     {/each}
   </div>
 
-  <div class="acoustics-note"><span aria-hidden="true">◌</span><p><strong>Luister ook naar de ruimte.</strong> Droge of directe opnamen combineren het best. Opgenomen galm blijft hoorbaar; deze versie gebruikt één gezamenlijke galmregeling. Gebruik ‘Pakketmap’ alleen als een bron losse klankpakketten nodig heeft.</p></div>
+  <div class="acoustics-note"><span aria-hidden="true">◌</span><p><strong>Luister ook naar de ruimte.</strong> Droge of directe opnamen combineren het best. Kort per bron de opgenomen galm in en geef het hele orgel daarna één gezamenlijke ruimte. Gebruik ‘Pakketmap’ alleen als een bron losse klankpakketten nodig heeft.</p></div>
+
+  <div class="room-card" data-testid="organ-project-room">
+    <div class="room-title"><h2>Galm over het hele orgel</h2><span class="field-hint">{project.room ? 'Na het laden kun je de galm bijregelen bij Orgel-instellingen, Klank.' : 'Kies een impulsrespons (WAV) van een kerk of zaal. Zonder keuze blijft de galm staan zoals bij Orgel-instellingen, Klank.'}</span></div>
+    {#if project.room}
+      <span class="room-name" title={project.room.ir_path}>{shortPath(project.room.ir_path)}</span>
+      <label class="room-mix">Sterkte ({Math.round(project.room.mix)}%)<input type="range" aria-label="Sterkte van de gezamenlijke galm" min="0" max="100" step="1" value={project.room.mix} disabled={locked} on:input={e => editProject({ room: { ...project.room, mix: Number(e.target.value) } })}></label>
+    {/if}
+    <button type="button" class="btn btn-secondary btn-sm" disabled={locked} on:click={chooseRoom}>{project.room ? 'Andere ruimte…' : 'Kies ruimte…'}</button>
+    {#if project.room}<button type="button" class="btn btn-ghost btn-sm" disabled={locked} on:click={() => editProject({ room: null })}>Verwijderen</button>{/if}
+  </div>
 
   {#if loaded}<ProjectWindControls organId={organInfo.id}
     sourceNames={Object.fromEntries(project.sources.map((source, index) => [source.id, `${organProjectSourceLabel(index)} · ${sourceName(source.id, catalogs)}`]))}
@@ -396,7 +420,7 @@
   .source-letter{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--primary);font:500 19px/1 Georgia,serif;flex-shrink:0}
   .source-count{font-size:10px;color:var(--text-muted);white-space:nowrap}.source-path{font-size:10px;color:var(--text-muted);overflow-wrap:anywhere;line-height:1.5;margin:12px 0}.empty-description{font-size:12px;color:var(--text-secondary);line-height:1.7;max-width:400px;min-height:34px;margin:15px 0}
   .source-buttons{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.source-buttons .remove{margin-left:auto;font-size:20px;color:var(--text-muted);padding:0 7px;min-width:26px}
-  .source-tuning{display:grid;grid-template-columns:minmax(120px,2fr) minmax(75px,1fr) minmax(65px,.8fr) minmax(65px,.8fr);gap:10px;border-top:1px solid var(--stop-porcelain-border);padding-top:14px}.tuning-hint{margin:8px 0 0}.perspective{max-width:300px;margin-top:12px}
+  .source-tuning{display:grid;grid-template-columns:minmax(120px,2fr) minmax(75px,1fr) minmax(65px,.8fr) minmax(65px,.8fr);gap:10px;border-top:1px solid var(--stop-porcelain-border);padding-top:14px}.source-room{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.room-card{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 17px;margin:0 0 18px;background:var(--bg-panel);border:1px solid var(--stop-porcelain-border);border-radius:8px}.room-title{flex:1;min-width:220px}.room-title h2{margin:0 0 3px}.room-name{font-size:12px;overflow-wrap:anywhere;max-width:220px}.room-mix{width:180px}.room-mix input[type=range]{padding:0;border:0;min-height:4px;height:4px;margin:12px 0;border-radius:2px;background:var(--stop-porcelain-border)}.tuning-hint{margin:8px 0 0}.perspective{max-width:300px;margin-top:12px}
   .source-error{font-size:11px;color:var(--error);border-left:3px solid var(--error);padding-left:8px;line-height:1.5;margin-top:12px}.source-warnings{font-size:11px;line-height:1.6;color:var(--text-secondary);margin-top:12px}.source-warnings summary{cursor:pointer}.source-warnings ul{padding-left:17px}
   .acoustics-note{display:flex;gap:12px;align-items:center;padding:13px 17px;margin:18px 0;background:var(--accent-soft-hover);border:1px solid var(--stop-porcelain-border);border-radius:8px;color:var(--text-secondary)}.acoustics-note>span{font:400 28px/1 Georgia,serif;color:var(--primary)}.acoustics-note p{margin:0;font-size:11px;line-height:1.7}.acoustics-note strong{font-weight:600}
   .project-workspace{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(330px,1fr);gap:18px;align-items:start}.register-panel,.instrument-panel{min-width:0;border:1px solid var(--stop-porcelain-border);background:var(--bg-panel);border-radius:10px;padding:16px}

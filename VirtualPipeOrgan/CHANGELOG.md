@@ -9,6 +9,10 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Klank
 - **Natuurlijke uitklank bij korte noten.** Bij staccato viel de galm in de opnamen soms ineens weg, en noten van bijna dezelfde lengte konden verschillend uitklinken. Nu klinkt de galm na een korte noot zachter, maar sterft hij even rustig uit als na een lange, zoals in een echte ruimte. Bij heel veel klinkende staarten maakt voortaan de zachtste plaats in plaats van de oudste. Nagalm inkorten dooft in deze stand gelijkmatig uit, zonder hoorbaar einde. Per orgel in te stellen onder Orgel-instellingen → Klank, bij Nagalm, en meteen te horen. Nieuwe orgels beginnen met de instelling aan; een orgel met opgeslagen instellingen klinkt zoals het klonk tot je hem aanzet.
 
+### Orgelbouwer
+- **Galm per bron.** Bij elke bron kies je wat er met de opgenomen galm gebeurt: behouden, inkorten (0,3 tot 8 seconden) of zo droog mogelijk. Dat werkt op de galm na het loslaten van een toets; de ruimte die tijdens het aanhouden meeklinkt, zit in de toon zelf en blijft. Bestaande projecten klinken als voorheen.
+- **Eén galm over het hele orgel.** Kies in de Orgelbouwer een impulsrespons (WAV) en de sterkte. De keuze staat in het projectbestand en geldt na Opslaan en laden. Regel je de galm daarna bij onder Klank, dan blijft dat staan tot je de ruimte in de Orgelbouwer wijzigt. Een project met een van beide keuzes opent niet in oudere versies.
+
 ## [1.1.7] - 2026-12-23
 
 ### Bediening

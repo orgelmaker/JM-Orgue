@@ -465,6 +465,9 @@ pub struct OrganSettings {
     /// Reverb instellingen (algoritmisch of IR)
     #[serde(default)]
     pub reverb: Option<ReverbSettingsSaved>,
+    /// De gezamenlijke galm van het Orgelbouwer-project die het laatst is toegepast.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_galm: Option<crate::organ_project::ProjectRoom>,
     /// Parametric EQ instellingen
     #[serde(default)]
     pub eq: Option<EqSettingsSaved>,

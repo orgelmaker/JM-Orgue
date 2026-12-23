@@ -4088,17 +4088,17 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
     // Compile and validate every source before changing the running organ's
     // state. Project files reference sources; they never write to those sources.
     let is_project = path.to_lowercase().ends_with(".jmorgan");
-    let (mut compiled_project, project_divisions, project_eigen_koppels) = if is_project {
-        let (compiled, divisions, eigen) = project_import(state, || {
+    let (mut compiled_project, project_divisions, project_eigen_koppels, project_galm) = if is_project {
+        let (compiled, divisions, eigen, galm) = project_import(state, || {
             let mut project = crate::organ_project::load_project(path)?;
             apply_saved_package_roots(state, &mut project, path);
             let compiled = crate::organ_project::compile_project(path, &project)?;
             // Eigen koppels reizen mee in het projectbestand; hier al uitlezen, vóór de orgelwissel.
             let eigen = eigen_koppels_uit_project(&project);
-            Ok((compiled, project.divisions, eigen))
+            Ok((compiled, project.divisions, eigen, project.room))
         })?;
-        (Some(compiled), divisions, eigen)
-    } else { (None, Vec::new(), Vec::new()) };
+        (Some(compiled), divisions, eigen, galm)
+    } else { (None, Vec::new(), Vec::new(), None) };
     // Registers van bronnen met "Automatisch gelijkstemmen": register -> volgnummer van de bron.
     let project_auto_bron: std::collections::HashMap<u32, usize> = compiled_project.as_ref()
         .map(|p| p.per_stop_tuning.iter()
@@ -4120,7 +4120,7 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
                 // Automatisch gelijkstemmen: per pijp via de hertemper-tabel (A440),
                 // daarna naar de projectreferentie.
                 matches!(pitch.policy, crate::organ_project::TuningPolicy::Auto),
-            ).map(|value| (stop, value))
+            ).map(|value| (stop, value.met_uitklank(pitch.tail_ms)))
         }).collect::<Result<_, String>>()).transpose()?.unwrap_or_default();
 
     // Gedrag van de set voor DIT orgel (E1/D3/F7/D7/E5), vóór het parsen.
@@ -5362,6 +5362,8 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
     state.set_active_couplers(Vec::new());
     reset_organ_scoped_state(state);
     state.send_audio_command(AudioCommand::RegisterProjectTuning(std::sync::Arc::new(project_tuning)));
+    *state.project_galm.write() = project_galm;
+    *state.project_galm_toegepast.write() = instellingen_uit_bibliotheek(state, path).and_then(|s| s.project_galm);
     // Perspectieven + lagen-samenvatting van dít orgel (altijd zetten, ook
     // leeg — vervangt die van het vorige orgel).
     *state.perspectives.write() = persp;
@@ -9253,6 +9255,35 @@ pub fn persist_reverb_config(state: State<AppState>, reverb_type: String, preset
     Ok(())
 }
 
+/// De gezamenlijke galm uit het geladen Orgelbouwer-project, als die nog niet is toegepast; anders None.
+///
+/// Het project geeft de beginstand: is de galm in het project gewijzigd sinds de vorige keer, dan geldt die. Wat de
+/// gebruiker daarna bij Klank bijstelt, wint tot het project zelf weer verandert. `project_galm` in de instellingen
+/// van het orgel onthoudt wat er het laatst is toegepast. Is de galm uit het project gehaald, dan is `ir_path` leeg.
+#[tauri::command]
+pub fn neem_project_galm(state: State<AppState>) -> Option<crate::organ_project::ProjectRoom> {
+    neem_project_galm_inner(&state)
+}
+
+pub fn neem_project_galm_inner(state: &AppState) -> Option<crate::organ_project::ProjectRoom> {
+    let organ_id = state.current_organ_id.read().clone()?;
+    if !crate::organ_project::is_project_path(Path::new(&organ_id)) { return None; }
+    // Pas hier als toegepast noteren: een opslag tijdens het laden mag de nieuwe galm niet overslaan.
+    let project = state.project_galm.read().clone();
+    let mut toegepast = state.project_galm_toegepast.write();
+    let nieuw = te_nemen_galm(project.as_ref(), toegepast.as_ref());
+    *toegepast = project;
+    nieuw
+}
+
+fn te_nemen_galm(project: Option<&crate::organ_project::ProjectRoom>, toegepast: Option<&crate::organ_project::ProjectRoom>) -> Option<crate::organ_project::ProjectRoom> {
+    match (project, toegepast) {
+        (Some(p), t) if t != Some(p) => Some(p.clone()),
+        (None, Some(_)) => Some(crate::organ_project::ProjectRoom { ir_path: String::new(), mix: 0.0 }),
+        _ => None,
+    }
+}
+
 /// Switch between convolution and algorithmic reverb
 #[tauri::command]
 pub fn set_reverb_type(state: State<AppState>, algorithmic: bool) -> Result<(), String> {
@@ -12305,6 +12336,7 @@ pub fn do_save_organ_settings(state: &AppState, presets: HashMap<String, PresetD
         tremulant_golf_van_set: None,
         galm_stereo: None,
         natuurlijke_uitklank: None,
+        project_galm: state.project_galm_toegepast.read().clone(),
         niet_geladen_registers: state.niet_geladen_registers.read().clone(),
         listening_position: Some(*state.listening_position.read()),
         background_gain: Some(*state.background_gain.read()),
@@ -13791,3 +13823,21 @@ mod setmap_vervangen_tests;
 #[cfg(test)]
 #[path = "commands_tests/project_midi_bindings_tests.rs"]
 mod project_midi_bindings_tests;
+
+#[cfg(test)]
+mod project_galm_tests {
+    use super::te_nemen_galm;
+    use crate::organ_project::ProjectRoom;
+
+    /// Het project geeft de beginstand; eigen bijstelling bij Klank blijft staan tot het project verandert.
+    #[test]
+    fn galm_uit_het_project_wordt_een_keer_toegepast() {
+        let a = ProjectRoom { ir_path: "C:/kerk.wav".into(), mix: 30.0 };
+        let b = ProjectRoom { mix: 50.0, ..a.clone() };
+        assert_eq!(te_nemen_galm(Some(&a), None), Some(a.clone()));
+        assert_eq!(te_nemen_galm(Some(&a), Some(&a)), None);
+        assert_eq!(te_nemen_galm(Some(&b), Some(&a)), Some(b));
+        assert_eq!(te_nemen_galm(None, Some(&a)).unwrap().ir_path, "");
+        assert_eq!(te_nemen_galm(None, None), None);
+    }
+}

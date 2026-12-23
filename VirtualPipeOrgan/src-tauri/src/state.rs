@@ -1771,6 +1771,10 @@ pub struct AppState {
     /// Reverb-configuratie van het huidige orgel (type/mix/preset/rt60/...), runtime-spiegel
     /// voor per-orgel opslag. Door de frontend gezet via persist_reverb_config.
     pub reverb_settings: Arc<RwLock<Option<ReverbSettingsSaved>>>,
+    /// Gezamenlijke galm uit het geladen Orgelbouwer-project (zie `commands::neem_project_galm`).
+    pub project_galm: Arc<RwLock<Option<crate::organ_project::ProjectRoom>>>,
+    /// De projectgalm die de interface het laatst heeft overgenomen; gaat mee in de instellingen van het orgel.
+    pub project_galm_toegepast: Arc<RwLock<Option<crate::organ_project::ProjectRoom>>>,
     /// Parametric-EQ-configuratie van het huidige orgel, runtime-spiegel voor per-orgel opslag.
     /// Door de frontend gezet via set_parametric_eq.
     pub eq_settings: Arc<RwLock<Option<EqSettingsSaved>>>,
@@ -2286,6 +2290,8 @@ impl AppState {
             master_volume_db: Arc::new(RwLock::new(None)),
             temperament_settings: Arc::new(RwLock::new(None)),
             reverb_settings: Arc::new(RwLock::new(None)),
+            project_galm: Arc::new(RwLock::new(None)),
+            project_galm_toegepast: Arc::new(RwLock::new(None)),
             eq_settings: Arc::new(RwLock::new(None)),
             output_eq_badge: Arc::new(RwLock::new((false, None))),
             division_pans: Arc::new(RwLock::new(std::collections::HashMap::new())),

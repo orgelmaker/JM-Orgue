@@ -201,6 +201,32 @@ try {
   assert.equal(await page.evaluate(path => window.__test.storage[path].name, projectPath), 'Naam voor de volgende speelsessie');
   assert.equal(await page.evaluate(() => window.__test.dirty), false);
   report('wisselen naar Normaal beschermt het concept bij annuleren en schrijffout, en gaat door na opslaan');
+  // Galm: per bron inkorten, en één ruimte over het hele orgel.
+  const bewaard = () => page.evaluate(path => window.__test.storage[path], projectPath);
+  const bewaar = async () => {
+    await page.getByTestId('organ-project-save').click();
+    await page.waitForFunction(() => !window.__test.saving && !window.__test.dirty);
+    return bewaard();
+  };
+  assert.equal(await sourceA.getByLabel('Opgenomen galm van deze bron').inputValue(), 'keep');
+  await sourceA.getByLabel('Opgenomen galm van deze bron').selectOption('dry');
+  await sourceB.getByLabel('Opgenomen galm van deze bron').selectOption('short');
+  await sourceB.getByLabel('Galm van deze bron in seconden').fill('2.5');
+  await sourceB.getByLabel('Galm van deze bron in seconden').blur();
+  await queueDialog('C:/fixture/Ruimtes/Kerk.wav');
+  await page.getByRole('button', { name: 'Kies ruimte…', exact: true }).click();
+  await page.getByLabel('Sterkte van de gezamenlijke galm').fill('45');
+  let galm = await bewaar();
+  assert.deepEqual([galm.sources[0].tail_ms, galm.sources[1].tail_ms, galm.room], [200, 2500, { ir_path: 'C:/fixture/Ruimtes/Kerk.wav', mix: 45 }]);
+  await page.screenshot({ path: path.join(output, 'orgelbouwer-galm.png'), fullPage: false });
+  await sourceB.getByLabel('Galm van deze bron in seconden').fill('99');
+  await sourceB.getByLabel('Galm van deze bron in seconden').blur();
+  assert.equal(await sourceB.getByLabel('Galm van deze bron in seconden').inputValue(), '8');
+  await sourceA.getByLabel('Opgenomen galm van deze bron').selectOption('keep');
+  await page.getByTestId('organ-project-room').getByRole('button', { name: 'Verwijderen', exact: true }).click();
+  galm = await bewaar();
+  assert.deepEqual([galm.sources[0].tail_ms, galm.sources[1].tail_ms, galm.room], [0, 8000, null]);
+  report('galm per bron inkorten en één ruimte over het hele orgel kiezen, bijregelen en verwijderen');
   assert.deepEqual(pageErrors, []);
   await page.locator('.organ-builder').evaluate(element => element.scrollTop = 0);
   await page.screenshot({ path: path.join(output, 'orgelbouwer-project.png') });

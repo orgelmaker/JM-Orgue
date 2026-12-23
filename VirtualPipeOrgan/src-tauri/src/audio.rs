@@ -1444,6 +1444,8 @@ pub struct KeyboardClickBuffer {
 pub struct ProjectSourcePitch {
     ratio: f64,
     force_tempered: bool,
+    /// Opgenomen galm van deze bron inkorten (ms); 0 = behouden.
+    uitklank_ms: u32,
 }
 
 impl ProjectSourcePitch {
@@ -1468,7 +1470,12 @@ impl ProjectSourcePitch {
         if !ratio.is_finite() || !(0.125..=8.0).contains(&ratio) {
             return Err("Bronstemming valt buiten het ondersteunde bereik".into());
         }
-        Ok(Self { ratio, force_tempered })
+        Ok(Self { ratio, force_tempered, uitklank_ms: 0 })
+    }
+
+    pub fn met_uitklank(mut self, ms: u32) -> Self {
+        self.uitklank_ms = ms;
+        self
     }
 }
 
@@ -2694,6 +2701,17 @@ fn crossfade_in_with_decay(voice: &mut PlayingVoice, level: f32, fade_ms: f32, d
     crossfade_in(voice, level, fade_ms, sample_rate);
     voice.target_envelope = level * ratio;
     voice.pending_decay_frames = Some((d * ratio).max(8.0) as u32);
+}
+
+/// Grens voor de uitklank van één register: de instelling van het orgel en die van de projectbron, de kortste geldt.
+/// Een bron met een eigen grens sterft altijd natuurlijk uit (tweede waarde).
+#[inline]
+fn uitklank_voor(stop_id: u32, orgel_ms: u32, natuurlijk: bool, bronnen: &HashMap<u32, ProjectSourcePitch>) -> (u32, bool) {
+    match bronnen.get(&stop_id).map_or(0, |b| b.uitklank_ms) {
+        0 => (orgel_ms, natuurlijk),
+        bron if orgel_ms == 0 => (bron, true),
+        bron => (bron.min(orgel_ms), true),
+    }
 }
 
 /// Hoe een losgelaten pijp uitklinkt: invoer voor [`start_uitklank`].
@@ -5303,6 +5321,7 @@ fn run_audio_thread(
                         // pijp (base_pipe): één NoteOff laat alle lagen van
                         // die toets los, elk met de release van zijn eigen laag
                         // (release_spawn_scratch: één release-voice per laag).
+                        let (grens_ms, natuurlijk) = uitklank_voor(stop_id, uitklank_grens_ms, natuurlijke_uitklank, &project_tuning_clone.read());
                         let mut voices_lock = voices_clone.write();
                         for voice in voices_lock.iter_mut() {
                             // One-shot-voices (Percussive: klok) klinken uit en
@@ -5458,8 +5477,8 @@ fn run_audio_thread(
                                         release_secs: rel_secs,
                                         opname_ms: opname_toetsduur(&release_meta, release_key),
                                         fade_ms,
-                                        grens_ms: uitklank_grens_ms,
-                                        natuurlijk: natuurlijke_uitklank,
+                                        grens_ms,
+                                        natuurlijk,
                                     }, sample_rate);
                                     release_spawn_scratch.push(rv);
                                 }
@@ -5494,6 +5513,7 @@ fn run_audio_thread(
                     AudioCommand::ReleaseStop { stop_id } => {
                         crate::rt_toezicht::plek(12);
                         pulsen.wis_stop(stop_id);
+                        let (grens_ms, natuurlijk) = uitklank_voor(stop_id, uitklank_grens_ms, natuurlijke_uitklank, &project_tuning_clone.read());
                         // Alle klinkende pijpen van dit register loslaten, met
                         // dezelfde release-sample-logica als NoteOff (opgenomen
                         // kerkakoestiek per pijp, maximaal één per pijp).
@@ -5598,8 +5618,8 @@ fn run_audio_thread(
                                         release_secs: rel_secs,
                                         opname_ms: opname_toetsduur(&release_meta, release_key),
                                         fade_ms,
-                                        grens_ms: uitklank_grens_ms,
-                                        natuurlijk: natuurlijke_uitklank,
+                                        grens_ms,
+                                        natuurlijk,
                                     }, sample_rate);
                                     spawns.push(rv);
                                     spawned.insert(vpipe & !TREM_FLAG);

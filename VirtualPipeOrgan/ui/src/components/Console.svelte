@@ -3877,6 +3877,20 @@
         reverb = (organInfo?.release_pipes || 0) > 0 ? 0 : 30;
         reverbIrPath = null; reverbIrLoaded = false; reverbIrName = '';
       }
+      // Gezamenlijke galm uit een Orgelbouwer-project: alleen als die in het project nieuw of gewijzigd is.
+      if (pushToBackend && organInfo?.id?.toLowerCase().endsWith('.jmorgan')) {
+        const ruimte = await invokeVoorHerstel('neem_project_galm');
+        if (!isCurrent()) return;
+        if (ruimte) {
+          reverbType = 'convolution';
+          reverb = ruimte.mix;
+          reverbIrPath = ruimte.ir_path || null;
+          reverbIrLoaded = false;
+          reverbIrName = ruimte.ir_path ? ruimte.ir_path.split(/[/\\]/).pop() : '';
+          persistReverbConfig();
+          dispatch('refreshMidiMappings'); // autosave in App
+        }
+      }
       if (pushToBackend) await doeHerstel(applyReverbToBackend);
 
       // ===== Per-divisie DSP (pan, zwel-config, tremulant, wind-groep) per orgel uit backend =====
