@@ -6,6 +6,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+### Orgelbouwer
+- **Eigen windwerk ook bij kleine balgen.** Sommige gecomprimeerde sets laten hun balgen na het vullen zo lang wachten dat de windladen stilvallen; zo'n bron speelde met het gewone windmodel. JM-Orgue laat de balgen dan meteen leveren en gebruikt toch het windwerk van de set. Het staat in het importverslag. Sets die al met hun eigen windwerk speelden, veranderen niet.
+
 ## [1.1.7] - 2026-12-23
 
 ### Orgelbouwer

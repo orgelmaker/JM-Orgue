@@ -1514,15 +1514,26 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
     // controllergegevens, ...) weigerde tot 0.9.66 het hele project. Nu valt alleen die
     // bron terug op het gewone windmodel van JM-Orgue; de andere bronnen houden hun netwerk.
     let mut wind_kept = Vec::new();
+    let mut wind_korte_wacht = Vec::new();
+    let keur = |source: &crate::windwerk_set::ProjectWindSource, own: &[_]| {
+        crate::windwerk_set::compile_project_wind(std::slice::from_ref(source), own)
+            .and_then(|plan| crate::windwerk_set::proefdraai(&plan))
+    };
     for source in wind_sources {
         if wind_rejected.contains_key(&source.source_id) {
             continue;
         }
         let own: Vec<_> = wind_pipes.iter().filter(|pipe| pipe.source_id == source.source_id).cloned().collect();
-        match crate::windwerk_set::compile_project_wind(std::slice::from_ref(&source), &own)
-            .and_then(|plan| crate::windwerk_set::proefdraai(&plan)) {
-            Ok(()) => wind_kept.push(source),
-            Err(reason) => { wind_rejected.insert(source.source_id.clone(), reason); }
+        let Err(reason) = keur(&source, &own) else {
+            wind_kept.push(source);
+            continue;
+        };
+        match crate::windwerk_set::met_korte_wachttijd(&source).filter(|kort| keur(kort, &own).is_ok()) {
+            Some(kort) => {
+                wind_korte_wacht.push((kort.source_id.clone(), reason));
+                wind_kept.push(kort);
+            }
+            None => { wind_rejected.insert(source.source_id.clone(), reason); }
         }
     }
     wind_pipes.retain(|pipe| !wind_rejected.contains_key(&pipe.source_id));
@@ -1551,6 +1562,12 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
         tracing::warn!("Orgelproject: bronwindnetwerk van '{name}' niet gebruikt: {reason}");
         import_report.melding(vpo_sampler::Ernst::Waarschuwing, "Bronwindnetwerk", format!(
             "Het eigen windnetwerk van '{name}' wordt niet gebruikt ({reason}). De registers van deze bron spelen met het gewone windmodel van JM-Orgue."));
+    }
+    for (source_id, reason) in &wind_korte_wacht {
+        let name = parsed.get(source_id).map(|value| value.definition.organ.church_name.clone()).unwrap_or_default();
+        tracing::info!("Orgelproject: balgen van '{name}' met korte wachttijd: {reason}");
+        import_report.melding(vpo_sampler::Ernst::Info, "Bronwindnetwerk", format!(
+            "De balgen van '{name}' leveren met de wachttijd uit de set te weinig wind ({reason}). JM-Orgue laat ze meteen na het vullen leveren; het eigen windnetwerk blijft in gebruik."));
     }
     if let Some(plan) = &wind {
         for warning in &plan.warnings {

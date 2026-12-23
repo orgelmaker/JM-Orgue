@@ -1165,6 +1165,24 @@ pub fn begin_op_druk(plan: &mut ProjectWindPlan) -> Result<(), String> {
     Ok(())
 }
 
+/// Sommige gecomprimeerde sets hebben kleine balgen die na het vullen zo lang wachten dat ze samen het lekverlies van
+/// de set niet eens aanvullen; de laden vallen dan steeds stil. Dit kort die wachttijd in tot een honderdste. Alleen
+/// bedoeld voor een bron die anders afgekeurd wordt. Geeft None als er geen wachttijd is om in te korten.
+pub fn met_korte_wachttijd(bron: &ProjectWindSource) -> Option<ProjectWindSource> {
+    use vpo_sampler::windwerk::WindContinuousLinkModel;
+    if !bron.windwerk.gecomprimeerd { return None; }
+    let mut kort = bron.clone();
+    let mut ingekort = false;
+    // Een vertraging met een voorwaarde hoort bij een balg; de opstart van de balgen heeft er geen en blijft zoals hij is.
+    for link in kort.windwerk.automation.cc_links.iter_mut().filter(|link| link.condition.is_some()) {
+        if let WindContinuousLinkModel::Willis { milliseconds_per_step } = &mut link.model {
+            *milliseconds_per_step *= 0.01;
+            ingekort = true;
+        }
+    }
+    ingekort.then_some(kort)
+}
+
 /// Proefdraai buiten de audio-thread, voordat een bronwindnetwerk gebruikt wordt: 20 s zonder spelen, alle kleppen in
 /// hun beginstand. Een windlade met pijpen moet dan haar druk houden (minstens 95 %). Loopt ze leeg, dan voeden de
 /// automatische kleppen het netwerk niet zoals de set bedoelt, en valt een toon na de aanslag weg; dan is het netwerk
@@ -2005,6 +2023,22 @@ mod tests {
         let plan = compile_project_wind(&[source], &[pipe(1, "A")]).unwrap();
         let fout = proefdraai(&plan).unwrap_err();
         assert!(fout.contains("Lade") && fout.contains("loopt zonder spelen leeg"), "{fout}");
+    }
+
+    #[test]
+    fn only_a_conditional_delay_of_a_compact_source_is_shortened() {
+        use vpo_sampler::windwerk::{WindContinuousLinkModel, WindControlConditionDef};
+        let willis = |ms| WindContinuousLinkModel::Willis { milliseconds_per_step: ms };
+        let mut bron = timed_source(willis(1_700.0));
+        assert!(met_korte_wachttijd(&bron).is_none(), "leesbare bron");
+        bron.windwerk.gecomprimeerd = true;
+        assert!(met_korte_wachttijd(&bron).is_none(), "opstartvertraging zonder voorwaarde");
+        let mut wacht = bron.windwerk.automation.cc_links[0].clone();
+        wacht.condition = Some(WindControlConditionDef { switch_id: 9, engaged: false, reevaluate: true });
+        bron.windwerk.automation.cc_links.push(wacht);
+        let kort = met_korte_wachttijd(&bron).unwrap();
+        assert_eq!(kort.windwerk.automation.cc_links[0].model, willis(1_700.0));
+        assert_eq!(kort.windwerk.automation.cc_links[1].model, willis(17.0));
     }
 
     fn timed_source(model: vpo_sampler::windwerk::WindContinuousLinkModel) -> ProjectWindSource {
