@@ -151,8 +151,6 @@ jobs:
             VirtualPipeOrgan/target/release/bundle/nsis/*.exe.sig
             VirtualPipeOrgan/target/release/bundle/msi/*.msi
             VirtualPipeOrgan/target/release/bundle/msi/*.msi.sig
-            VirtualPipeOrgan/target/release/bundle/nsis/JM-Orgue-setup.exe
-            VirtualPipeOrgan/target/release/bundle/msi/JM-Orgue.msi
             VirtualPipeOrgan/target/release/jm-midimon.exe
 
       - name: Upload artifacts (manual run)
@@ -243,7 +241,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             VirtualPipeOrgan/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-            VirtualPipeOrgan/target/universal-apple-darwin/release/bundle/dmg/JM-Orgue.dmg
 
       - name: Upload macOS-updatebestanden to release
         if: github.event_name == 'release'
@@ -388,8 +385,6 @@ jobs:
             VirtualPipeOrgan/target/release/bundle/deb/*.deb
             VirtualPipeOrgan/target/release/bundle/appimage/*.AppImage
             VirtualPipeOrgan/target/release/bundle/appimage/*.AppImage.sig
-            VirtualPipeOrgan/target/release/bundle/deb/JM-Orgue.deb
-            VirtualPipeOrgan/target/release/bundle/appimage/JM-Orgue.AppImage
 
       - name: Upload artifacts (manual run)
         if: github.event_name == 'workflow_dispatch'
