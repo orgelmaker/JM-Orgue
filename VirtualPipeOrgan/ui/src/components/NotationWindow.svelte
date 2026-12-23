@@ -2991,8 +2991,8 @@
   @media print {
     @page { size: A4 portrait; margin: 12mm; }
     /* Stemkleuren (0.7.86) alleen op het scherm: afdrukken in zwart. */
-    .osmd-host svg [fill]:not([fill="none"]) { fill: #000 !important; }
-    .osmd-host svg [stroke]:not([stroke="none"]) { stroke: #000 !important; }
+    .osmd-host :global(svg [fill]:not([fill="none"])) { fill: #000 !important; }
+    .osmd-host :global(svg [stroke]:not([stroke="none"])) { stroke: #000 !important; }
     .notation-toolbar, .notation-staves, .notation-hint, .notation-busy, .notation-error,
     .tab-inhoud, .notation-selection-overlay, .osmd-host.verborgen {
       display: none !important;

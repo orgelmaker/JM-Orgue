@@ -4,28 +4,14 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
-## [Nog niet uitgebracht]
-
-### Orgelbouwer
-- **Eigen windwerk ook bij kleine balgen.** Sommige gecomprimeerde sets laten hun balgen na het vullen zo lang wachten dat de windladen stilvallen; zo'n bron speelde met het gewone windmodel. JM-Orgue laat de balgen dan meteen leveren en gebruikt toch het windwerk van de set. Het staat in het importverslag. Sets die al met hun eigen windwerk speelden, veranderen niet.
-
-### Geheugen
-- **Laden in twee stappen (instelling, standaard uit).** Bij een aanslag leest JM-Orgue eerst een extra seconde van elke opname en pas daarna de rest. Grote akkoorden zijn zo eerder veilig geladen, en de startbuffer kan van 2 naar 1 seconde: ongeveer de helft van het geheugen na het laden. Aanzetten kort een langere startbuffer in tot 1 seconde, na herladen van het orgel. De klank blijft gelijk; gecomprimeerde samples laden zoals voorheen.
+## [1.1.7] - 2026-12-23
 
 ### Bediening
 - **Koppels werken als registers.** Je veegt ze met muis of vinger aan en uit, ook samen met registers, en met Shift+slepen zet je ze binnen hun klavier op een andere plek. Dat geldt in de koppelbalk en tussen de registers. Op een aanraakscherm verplaats je ze via Instellingen, Registersortering. De volgorde wordt per orgel bewaard en geldt ook op de tablet. Zonder eigen volgorde blijft alles staan zoals het stond.
+- **MIDI-registers werken overal.** Registers, koppels en pistons die je via MIDI bedient, reageren ook als het Orgel-tabblad niet open is, bijvoorbeeld tijdens de instelwizard. Presets en SET werken alleen met de setzerbalk in beeld.
 
-### Onder de motorkap
-- **Interface op Svelte 5 en Vite 6.** Aan de bediening verandert niets; alle schermen zijn vergeleken met de vorige versie. Zestien plekken die hun toestand niet zichtbaar meekregen zijn hersteld (onder meer het blok met zwelinstellingen na het aanvinken), en een nieuwe controle in de tests bewaakt dat.
-
-### Handleiding
-- De handleiding beschrijft in alle zeven talen het laden in twee stappen, het vegen over registers en koppels en het verplaatsen van koppels.
-
-## [1.1.7] - 2026-12-23
-
-### Orgelbouwer
-- **Meteen op druk.** Een orgel met eigen windwerk begint met draaiende ventilator en gevulde balgen. Bij sommige sets klonk een toon de eerste seconden na het laden te zacht.
-- **Paden in een project.** Paden in een opgeslagen project gebruiken overal hetzelfde scheidingsteken. Een project teruglezen gaf eerder een ander pad dan er was opgeslagen.
+### Geheugen
+- **Laden in twee stappen (instelling, standaard uit).** Bij een aanslag leest JM-Orgue eerst een extra seconde van elke opname en pas daarna de rest. Grote akkoorden zijn zo eerder veilig geladen, en de startbuffer kan van 2 naar 1 seconde: ongeveer de helft van het geheugen na het laden. Aanzetten kort een langere startbuffer in tot 1 seconde, na herladen van het orgel. De klank blijft gelijk; gecomprimeerde samples laden zoals voorheen.
 
 ### Opname
 - **Opnemen als WAV.** Naast de opnameknop wissel je tussen MP3 en WAV. WAV is 24-bit stereo zonder verlies, in de samplerate van de uitgang. De keuze wordt onthouden.
@@ -33,11 +19,19 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Klank
 - **Galm in stereo.** Een impulsrespons met twee kanalen geeft een eigen galm voor links en rechts; de ruimte klinkt daardoor breder. Per orgel in te stellen bij Gedrag van de set; voor een orgel met opgeslagen instellingen staat het uit. Een mono impulsrespons klinkt als voorheen.
 
-### Bediening
-- **MIDI-registers werken overal.** Registers, koppels en pistons die je via MIDI bedient, reageren ook als het Orgel-tabblad niet open is, bijvoorbeeld tijdens de instelwizard. Presets en SET werken alleen met de setzerbalk in beeld.
+### Orgelbouwer
+- **Eigen windwerk ook bij kleine balgen.** Sommige gecomprimeerde sets laten hun balgen na het vullen zo lang wachten dat de windladen stilvallen; zo'n bron speelde met het gewone windmodel. JM-Orgue laat de balgen dan meteen leveren en gebruikt toch het windwerk van de set. Het staat in het importverslag. Sets die al met hun eigen windwerk speelden, veranderen niet.
+- **Meteen op druk.** Een orgel met eigen windwerk begint met draaiende ventilator en gevulde balgen. Bij sommige sets klonk een toon de eerste seconden na het laden te zacht.
+- **Paden in een project.** Paden in een opgeslagen project gebruiken overal hetzelfde scheidingsteken. Een project teruglezen gaf eerder een ander pad dan er was opgeslagen.
+
+### Noteren
+- **Zwart afdrukken.** Gekleurde stemmen staan alleen op het scherm in kleur; op papier en in de PDF zijn noten en stokken weer zwart.
+
+### Onder de motorkap
+- **Interface op Svelte 5 en Vite 6.** Aan de bediening verandert niets; alle schermen zijn vergeleken met de vorige versie. Zestien plekken die hun toestand niet zichtbaar meekregen zijn hersteld (onder meer het blok met zwelinstellingen na het aanvinken), en een nieuwe controle in de tests bewaakt dat.
 
 ### Handleiding
-- De handleiding beschrijft in alle zeven talen de WAV-opname, de galm in stereo, MIDI zonder setzerbalk en het orgel dat meteen op druk begint.
+- De handleiding beschrijft in alle zeven talen de WAV-opname, de galm in stereo, MIDI zonder setzerbalk, het orgel dat meteen op druk begint, het laden in twee stappen en het vegen en verplaatsen van registers en koppels.
 
 ## [1.1.6] - 2026-12-22
 
