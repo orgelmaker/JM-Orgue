@@ -449,6 +449,8 @@ body {
 .console-auxiliary { margin: 12px 0; }
 .console-auxiliary-group { padding: 8px 12px; background: var(--bg-panel); border-radius: 6px; }
 .console-auxiliary-group > span { font-weight: 500; }
+/* Zijwaarts vegen schakelt, op en neer scrollt; net als de registerknoppen. */
+.console-auxiliary-group button { touch-action: pan-y; }
 .console-auxiliary-group label { display: flex; align-items: center; gap: 8px; }
 .console-auxiliary-group input[type=range] { width: 120px; }
 .console-auxiliary-group button[aria-pressed=true] { background: var(--primary); color: var(--text-on-primary); }

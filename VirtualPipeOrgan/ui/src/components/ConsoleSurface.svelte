@@ -1,7 +1,7 @@
 <script>
   import { createEventDispatcher, onMount } from 'svelte';
   import ConsoleControl from './ConsoleControl.svelte';
-  import { boundedConsoleElement, consoleTargetMap } from '../lib/consoleLayout.js';
+  import { bordSleutel, boundedConsoleElement, consoleTargetMap } from '../lib/consoleLayout.js';
   import { snapConsoleElement } from '../lib/consoleSnap.js';
   import { t } from '../lib/i18n.js';
   export let layout = null;
@@ -35,7 +35,13 @@
     observer.observe(viewport);
     return () => observer.disconnect();
   });
+  function veegGroep(element, bekend, ontwerpen, stil) {
+    return !ontwerpen && !stil && element.kind !== 'label' && bekend.has(`${element.kind}:${element.target_id}`)
+      ? bordSleutel(element.kind, element.target_id) : null;
+  }
   function start(event, element, mode = 'move') {
+    const groep = veegGroep(element, targets, editing, inert);
+    if (groep) { dispatch('knobdown', { event, groep }); return; }
     if (!editing || event.button !== 0) return;
     if (event.target.closest('button') == null) return;
     event.preventDefault();
@@ -130,6 +136,7 @@
           {@const shown = transient?.id === element.id ? transient : element}
           <div class="console-element" class:is-label={element.kind === 'label'} class:anchor={editing && anchorIds.includes(element.id)} style="left:{shown.x}px;top:{shown.y}px;width:{shown.width}px;height:{shown.height}px;font-size:{Math.max(12, Math.min(17, element.width / 8))}px">
             <ConsoleControl {element} target={targets.get(`${element.kind}:${element.target_id}`)} {editing} {inert}
+              veegGroep={veegGroep(element, targets, editing, inert)}
               selected={selectedId === element.id} on:activate={() => activate(element)} on:learn={() => learn(element)}
               on:pointerdown={(e) => start(e.detail, element)} on:keydown={(e) => key(e.detail, element)} />
             {#if editing && selectedId === element.id}

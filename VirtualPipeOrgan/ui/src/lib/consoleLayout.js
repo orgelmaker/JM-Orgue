@@ -111,6 +111,10 @@ export function consoleTargets(organInfo) {
   return result;
 }
 
+// Sleutel waarmee een knop op het eigen bord meedoet aan vegen: elke knop is een groep van één.
+export const BORD_GROEP = 'bord:';
+export const bordSleutel = (kind, id) => `${BORD_GROEP}${kind}:${id}`;
+
 export function consoleTargetMap(organInfo) {
   return new Map(consoleTargets(organInfo).map(t => [`${t.kind}:${t.id}`, t]));
 }

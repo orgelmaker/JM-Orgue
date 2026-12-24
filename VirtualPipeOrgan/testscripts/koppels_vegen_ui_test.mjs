@@ -1,5 +1,5 @@
 // Koppelknoppen gedragen zich als registerknoppen: vegen zet ze aan of uit, Shift+slepen verplaatst ze.
-// De tremulantknop en de effectknoppen vegen mee.
+// De tremulantknop en de effectknoppen vegen mee. Op een eigen bord uit de Consolebouwer werkt vegen net zo.
 // Gebruik: node testscripts/koppels_vegen_ui_test.mjs --playwright <pad naar index.mjs> (of PLAYWRIGHT_MODULE)
 import { monteerPlugin } from './svelte_monteer.mjs';
 import assert from 'node:assert/strict';
@@ -34,13 +34,15 @@ try {
       has_tremulant: true });
     const koppel = (id, name, type, i) => ({ id, name, coupler_type: type, active: false, source_division: 'Manuaal',
       target_division: 'Pedaal', display_in_division: 'Manuaal', midi_action_code: 500 + i });
-    const s = window.fixture = { gewisseld: [], opdrachten: [], organ: { id: 'koppel-orgel', name: 'Proef', has_real_samples: true,
+    const s = window.fixture = { gewisseld: [], opdrachten: [], klikken: [], organ: { id: 'koppel-orgel', name: 'Proef', has_real_samples: true,
       divisions: [{ name: 'Manuaal', display_name: 'Manuaal', stops: ['r1', 'r2', 'r3'].map(stop) }],
       background_sounds: [{ name: 'Vogel', kind: 'toy' }, { name: 'Klokje', kind: 'toy' }],
       couplers: [koppel('k1', 'Koppel een', 'unison', 1), koppel('k2', 'Koppel twee', 'super', 2), koppel('k3', 'Koppel drie', 'sub', 3)] } };
     mockWindows('main');
     mockIPC(async (command, args) => {
       if (command === 'set_toy_active') { s.opdrachten.push(['effect', args.name, args.active]); return; }
+      if (command === 'get_console_layout') return structuredClone(s.bord ?? null);
+      if (command === 'play_stop_click_now') { s.klikken.push(args.internalStopId); return; }
       if (command === 'get_organ_info') return structuredClone(s.organ);
       if (/^(get_|list_).*(s|bindings|mappings|devices)$/.test(command)) return [];
       throw Error('Niet in deze proef: ' + command);
@@ -141,6 +143,76 @@ try {
     console.log('OK', plaatsing);
   }
   assert(effecten > 0, 'effectknoppen niet in beeld');
+
+  // Eigen bord: registers, tremulant en koppels, ook een koppel die in de koppelbalk verborgen is (k3).
+  const bewaard = await page.evaluate(() => ({ ...localStorage }));
+  for (const metTremulant of [true, false]) {
+    await page.evaluate(async metTremulant => {
+      const { defaultConsoleLayout, consoleLayoutError } = await import('/src/lib/consoleLayout.js');
+      const s = window.fixture;
+      s.bord = defaultConsoleLayout(s.organ, { name: 'Eigen bord' });
+      if (!metTremulant) for (const p of s.bord.pages) p.elements = p.elements.filter(e => e.kind !== 'tremulant');
+      if (consoleLayoutError(s.bord)) throw Error('proefbord ongeldig: ' + consoleLayoutError(s.bord));
+      localStorage.clear();
+      localStorage.setItem('jm-orgue-visible-couplers', '{"k1":true,"k2":true,"k3":false}');
+      s.maak(); s.opdrachten.length = 0; s.klikken.length = 0;
+    }, metTremulant);
+    const bordKnop = naam => page.locator('.console-surface button').filter({ hasText: naam }).first();
+    await bordKnop('Koppel een').waitFor();
+    const plek = async naam => {
+      await bordKnop(naam).scrollIntoViewIfNeeded();
+      const b = await bordKnop(naam).boundingBox();
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    };
+    const veeg = async (...namen) => {
+      await page.mouse.move(...await plek(namen[0]));
+      await page.mouse.down();
+      for (const n of namen.slice(1)) await page.mouse.move(...await plek(n), { steps: 12 });
+      await page.mouse.up();
+      await page.waitForTimeout(60);
+    };
+    const opdrachten = () => page.evaluate(() => window.fixture.opdrachten.splice(0));
+    const klikken = () => page.evaluate(() => window.fixture.klikken.splice(0));
+    await bordKnop('Register r2').click();
+    assert.deepEqual([await gewisseld(), await klikken()], [['r2'], [2]], 'bord: een klik schakelt één keer, met registerklik');
+    await veeg('Register r1', 'Register r3');
+    assert.deepEqual(await gewisseld(), ['r1', 'r3'], 'bord: vegen zet aan wat nog uit stond');
+    await veeg('Register r3', 'Register r1');
+    assert.deepEqual((await gewisseld()).sort(), ['r1', 'r2', 'r3'], 'bord: terugvegen zet uit');
+    await veeg('Koppel een', 'Koppel drie');
+    assert.deepEqual(await gewisseld(), ['k1', 'k2', 'k3'], 'bord: koppels vegen, ook een in de koppelbalk verborgen koppel');
+    await bordKnop('Tremulant').click();
+    await bordKnop('Tremulant').click();
+    assert.deepEqual(await opdrachten(), [['tremulant', 'Manuaal', true], ['tremulant', 'Manuaal', false]], 'bord: klik op de tremulant');
+    await veeg('Register r1', 'Tremulant');
+    assert((await gewisseld()).includes('r1'));
+    assert.deepEqual(await opdrachten(), [['tremulant', 'Manuaal', true]], 'bord: van register naar tremulant');
+    await page.keyboard.down('Shift');
+    await veeg('Register r1', 'Register r3');
+    await page.keyboard.up('Shift');
+    assert.deepEqual([await gewisseld(), await opdrachten()], [[], []], 'bord: Shift+slepen schakelt en verplaatst niets');
+    assert.equal(await page.evaluate(() => localStorage.getItem('jm-orgue-stop-order-koppel-orgel')), null);
+    await veeg('Vogel', 'Klokje');
+    assert.deepEqual(await opdrachten(), [['effect', 'Vogel', true], ['effect', 'Klokje', true]], 'bord: effectknoppen onder het bord');
+    await veeg('Klokje', 'Vogel');
+    await opdrachten(); await klikken();
+    // Vinger: zijwaarts over de koppels.
+    const cdp = await page.context().newCDPSession(page);
+    const [a, b] = [await plek('Koppel een'), await plek('Koppel drie')];
+    const stappen = 24, vinger = (type, i) => cdp.send('Input.dispatchTouchEvent', { type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: a[0] + (b[0] - a[0]) * i / stappen, y: a[1] + (b[1] - a[1]) * i / stappen }] });
+    await vinger('touchStart', 0);
+    for (let i = 1; i <= stappen; i++) await vinger('touchMove', i);
+    await vinger('touchEnd');
+    await page.waitForTimeout(60);
+    assert.deepEqual(await gewisseld(), ['k1', 'k2', 'k3'], 'bord: vegen met de vinger zet de koppels weer uit');
+    console.log('OK eigen bord', metTremulant ? 'met tremulant op het bord' : 'met tremulant onder het bord');
+  }
+  await page.evaluate(oud => {
+    localStorage.clear();
+    for (const [k, v] of Object.entries(oud)) localStorage.setItem(k, v);
+    window.fixture.bord = null; window.fixture.maak();
+  }, bewaard);
   await page.evaluate(() => window.fixture.c.$set({ activeView: 'orgel-instellingen' }));
   await page.locator('.instellingen-nav-knop').last().click();
   const rijen = page.locator('.sort-row[data-sort-div="koppels:Manuaal"]');

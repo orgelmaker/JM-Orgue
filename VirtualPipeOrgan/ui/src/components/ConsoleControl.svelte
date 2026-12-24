@@ -8,6 +8,8 @@
   export let editing = false;
   export let selected = false;
   export let inert = false;
+  // Orgelscherm: sleutel om over deze knop te kunnen vegen; null in de ontwerper en het voorbeeld.
+  export let veegGroep = null;
   const dispatch = createEventDispatcher();
   // Treden: de vorm is een SVG (pianopedaal). Elk exemplaar heeft eigen verloop-ID's nodig.
   $: trede = /^(trede|spoon)-/.test(element.appearance || '');
@@ -48,6 +50,7 @@
   <button type="button" class="console-control {element.appearance}" class:trede class:active class:editing class:selected class:missing
     class:reed={target?.group === 'tong'} class:coupler={element.kind === 'coupler'}
     disabled={!editing && (missing || inert)} aria-label={description} aria-pressed={editing ? selected : active}
+    data-knob-div={veegGroep} data-knob-idx={veegGroep ? 0 : null} class:veegbaar={!!veegGroep}
     use:playLearn={!editing && !inert && !missing}
     title={missing ? $t('console_builder.missing_control') : `${label} ${pitch}`.trim()}
     on:click={() => dispatch('activate')} on:pointerdown={(event) => dispatch('pointerdown', event)}
@@ -83,6 +86,8 @@
   .console-control:focus-visible,.console-label:focus-visible{outline:3px solid var(--primary,#b8960b);outline-offset:4px}
   .console-control.selected,.console-label.selected{outline:3px solid var(--console-select,#ffc968);outline-offset:4px}
   .console-control.editing{cursor:grab;touch-action:none}
+  /* Zijwaarts vegen met de vinger schakelt, op en neer scrollt; net als de gewone registerknoppen. */
+  .console-control.veegbaar{touch-action:pan-y}
   .console-control.editing:active{cursor:grabbing}
   .control-face{position:absolute;inset:7px 6px 8px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;padding:3px 5px;border:1px solid var(--console-face-border,#b9a17b);border-radius:4px;background:var(--console-face,#e8d2a7);color:var(--console-ink,#2b2014);box-shadow:inset 0 2px 1px #ffffff8c,inset 0 -5px 7px #5e341632,0 3px 2px #0008;text-shadow:0 1px #ffffff38;overflow:hidden;transition:transform 120ms,box-shadow 120ms;pointer-events:none}
   .control-name{font-size:clamp(calc(11px / var(--console-scale,1)),1em,calc(17px / var(--console-scale,1)));font-weight:600;line-height:1.05;text-align:center;overflow-wrap:anywhere;max-width:100%;white-space:pre-line;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex-shrink:1}

@@ -6,6 +6,10 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ## [Nog niet uitgebracht]
 
+### Bediening
+- **Vegen op je eigen speeltafel.** In een eigen indeling uit de Consolebouwer zet je registers, koppels, de tremulant en de effectknoppen nu ook vegend aan of uit, met de muis of zijwaarts met je vinger. Dat werkte alleen in de standaardindeling. In de ontwerper en het voorbeeld verandert niets.
+- **Registermechaniek op je eigen speeltafel.** Heeft een set opnamen van de registermechaniek, dan klinken die nu ook als je in een eigen indeling op een register klikt.
+
 ### Onder de motorkap
 - De integratieproef voor CODM-orgels volgt het gedrag sinds 0.9.49: pistons uit de set krijgen geen eigen knop en staan alleen in het importverslag. De proef verwachtte ze nog wel en meldde daardoor een fout; aan de app verandert niets.
 - Twee onderdelen bijgewerkt: `thiserror` 2 en de uploadactie voor de installatiebestanden (3.1.0).

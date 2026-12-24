@@ -10,7 +10,7 @@
   import CustomCouplers from './CustomCouplers.svelte';
   import OrganBuilder from './OrganBuilder.svelte';
   import ConsoleSurface from './ConsoleSurface.svelte';
-  import { normalizeConsoleLayout, missingConsoleTargets } from '../lib/consoleLayout.js';
+  import { BORD_GROEP, bordSleutel, normalizeConsoleLayout, missingConsoleTargets } from '../lib/consoleLayout.js';
   import LayoutSettings from './LayoutSettings.svelte';
   import VoicingPanel from './VoicingPanel.svelte';
   import MidiPlayer from './MidiPlayer.svelte';
@@ -5956,6 +5956,14 @@
       const divisie = organ?.divisions?.find(d => TREM_GROEP + d.name === groep);
       return divisie ? [{ id: groep, active: tremActive[divisie.name] === true, tremulantVan: divisie }] : [];
     }
+    if (groep.startsWith(BORD_GROEP)) {
+      // Een knop op het eigen bord. Het bord kan ook koppels dragen die in de koppelbalk verborgen zijn.
+      const is = (kind, id) => bordSleutel(kind, id) === groep;
+      const divisie = organ?.divisions?.find(d => is('tremulant', d.name));
+      if (divisie) return knoppenVan(TREM_GROEP + divisie.name);
+      return (isKoppelGroep(groep) ? (organ?.couplers || []).filter(c => is('coupler', c.id))
+        : (organ?.divisions || []).flatMap(d => d.stops || []).filter(s => is('stop', s.id))).slice(0, 1);
+    }
     if (!isKoppelSleutel(groep)) return organ?.divisions?.find(d => d.name === groep)?.stops || [];
     return koppelsVanGroep(organ?.couplers, visibleCouplers, groep.slice(koppelSleutel('').length), couplerPlacement, stopOrder);
   }
@@ -6051,7 +6059,8 @@
     knobDrag = knobDrag; // reactieve update voor de visuele feedback
   }
 
-  function knopStaatAan(groep, knop) { return !!(isKoppelSleutel(groep) || knop.tremulantVan ? knop.active : knop.drawn); }
+  function isKoppelGroep(groep) { return isKoppelSleutel(groep) || groep.startsWith(bordSleutel('coupler', '')); }
+  function knopStaatAan(groep, knop) { return !!(isKoppelGroep(groep) || knop.tremulantVan ? knop.active : knop.drawn); }
 
   // Zet een register of koppel in de gevraagde stand (één keer per sleep). De
   // stand wordt uit de huidige orgeldata gelezen; de opdracht draait hem om.
@@ -6062,7 +6071,7 @@
     if (knopStaatAan(groep, knop) === knobDrag.target) return;
     if (knop.tremulantVan) setTremActive(knop.tremulantVan, knobDrag.target);
     else if (knop.__toy) zetToy(knop.__toy_name, knobDrag.target);
-    else dispatch(isKoppelSleutel(groep) ? 'toggleCoupler' : 'toggleStop', knop.id);
+    else dispatch(isKoppelGroep(groep) ? 'toggleCoupler' : 'toggleStop', knop.id);
   }
 
   function knobPointerUp(e) {
@@ -7299,7 +7308,9 @@
           <ConsoleSurface fill
             layout={savedConsoleLayout} organInfo={consoleOrgan} pageId={consolePageId}
             on:pageChange={selectConsolePage}
+            on:knobdown={(e) => knobPointerDown(e.detail.event, e.detail.groep, 0)}
             on:toggle={(e) => {
+              if (knobDragJustEnded) return;
               if (e.detail.kind === 'tremulant') {
                 const d = displayOrgan.divisions.find(d => d.name === e.detail.targetId);
                 if (d) setTremActive(d, tremActive[d.name] !== true);
@@ -7335,7 +7346,9 @@
                   {/if}
                   {#if tremLos}
                     <button class="btn btn-secondary btn-sm" class:active={tremActive[division.name] === true}
-                      on:click={() => setTremActive(division, tremActive[division.name] !== true)}
+                      data-knob-div={TREM_GROEP + division.name} data-knob-idx={0}
+                      on:pointerdown={(e) => knobPointerDown(e, TREM_GROEP + division.name, 0)}
+                      on:click={() => { if (!knobDragJustEnded) setTremActive(division, tremActive[division.name] !== true); }}
                       use:midiLearn={{ disabled: simpleMode, onTrigger: () => { if (tremDivIdx >= 0) learnTremulantLfo(tremDivIdx); } }}
                       aria-pressed={tremActive[division.name] === true}>{$t('stops.tremulant')}</button>
                   {/if}
@@ -7344,7 +7357,9 @@
             {/each}
             {#each displayOrgan.divisions.filter(d => d.__toy_division) as division}
               <div class="console-auxiliary-group"><span>{division.display_name}</span>
-                {#each division.stops as stop}<button class="btn btn-secondary btn-sm" aria-pressed={stop.drawn} on:click={() => zetToy(stop.__toy_name, !toysAan[stop.__toy_name])}>{stop.name}</button>{/each}
+                {#each division.stops as stop, stopIdx}<button class="btn btn-secondary btn-sm" aria-pressed={stop.drawn}
+                  data-knob-div={division.name} data-knob-idx={stopIdx} on:pointerdown={(e) => knobPointerDown(e, division.name, stopIdx)}
+                  on:click={() => { if (!knobDragJustEnded) zetToy(stop.__toy_name, !toysAan[stop.__toy_name]); }}>{stop.name}</button>{/each}
               </div>
             {/each}
           </div>
