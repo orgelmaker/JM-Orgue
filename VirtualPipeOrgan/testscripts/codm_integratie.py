@@ -5,7 +5,7 @@ de test-API en controleert met opnames dat de engine doet wat de definitie zegt:
   1. importverslag / preflight (optioneel, met testen/codm/pitea-minimal als aanwezig)
   2. releases: kort/middel/lang op de toetsduurgrenzen, eerste cue-marker, losse release
   3. koppels: richting, 16'/8'/4', Unison Off, bas, melodie, rand, live wisselen
-  4. schakelaars: DefaultToEngaged, buiten de combinaties, pistons
+  4. schakelaars: DefaultToEngaged, buiten de combinaties, pistons alleen in het verslag
   5. willekeurige stemafwijking (aan/uit, tegen de voorspelde waarde)
   6. chimes: een WAV voor 37 toetsen op de juiste toonhoogte (optioneel, pitea-minimal)
 
@@ -14,7 +14,7 @@ Gebruik:  python codm_integratie.py [uitvoermap]
 Afsluitcode 0 = alles geslaagd. Wat niet kan (ontbrekende optionele fixture) wordt met reden
 overgeslagen en zo gemeld.
 """
-import math, os, shutil, sys, time
+import math, os, shutil, sys, time, urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -190,28 +190,21 @@ def schakelaars():
     drawn = [s['name'] for d in org['divisions'] for s in d['stops'] if s['drawn']]
     R.ok(actief == ["Sw to Gt 4'"], f'DefaultToEngaged koppel bij het eerste laden: {actief}')
     R.ok(len(drawn) == 1 and 'Gamba' in drawn[0], f'DefaultToEngaged register: {drawn}')
-    R.ok(len(sch['pistons']) == 3 and len(org['couplers']) == 2, 'drie pistons en geen extra registers of koppels')
+    R.ok(len(org['couplers']) == 2, 'pistons leveren geen extra koppels op')
     R.ok(len(sch['koppels_buiten_combinatie']) == 1, f"koppel buiten de combinaties: {sch['koppels_buiten_combinatie']}")
 
-    def koppel_aan(naam):
-        o = req('/organ')
-        for c in o['couplers']:
-            if (naam == '8' and ' '.join(c['name'].split()) == 'Sw to Gt') or (naam == '4' and "4'" in c['name']):
-                return c['active']
-
-    req('/pistons/0/druk?aan=1', 'POST'); req('/pistons/0/druk?aan=0', 'POST')
-    a = koppel_aan('8')
-    req('/pistons/0/druk?aan=1', 'POST'); req('/pistons/0/druk?aan=0', 'POST')
-    R.ok(a is True and koppel_aan('8') is False, 'omschakelende piston: 1e druk aan, 2e druk uit')
-    req('/pistons/1/druk?aan=1', 'POST'); req('/pistons/1/druk?aan=0', 'POST')
-    R.ok(koppel_aan('4') is True, 'vasthoud-piston op een koppel dat al aan stond: blijft aan')
-    req('/couplers/set', 'POST', {'ids': []}); time.sleep(0.2)
-    req('/pistons/1/druk?aan=1', 'POST'); a = koppel_aan('4')
-    req('/pistons/1/druk?aan=0', 'POST'); b = koppel_aan('4')
-    R.ok(a is True and b is False, f'vasthouden: aan zolang ingedrukt ({a}), uit na loslaten ({b})')
-    req('/pistons/2/druk?aan=1', 'POST'); req('/pistons/2/druk?aan=0', 'POST')
-    o = req('/organ')
-    R.ok([s['drawn'] for d in o['divisions'] for s in d['stops'] if 'Gamba' in s['name']][0] is False, 'piston op een register schakelt het om')
+    # Sinds 0.9.49 krijgen shortcutpistons bewust geen eigen knop: hun doel (register, koppel of
+    # tremulant) staat al als knop bij de juiste divisie. Alleen het importverslag noemt ze.
+    R.ok(sch['pistons'] == [], f"geen aparte pistons: {sch['pistons']}")
+    meldingen = [m['tekst'] for m in req('/import/report')['meldingen'] if m['object'] == 'pistons']
+    R.ok(len(meldingen) == 1 and meldingen[0].startswith('3 shortcutpistons'), f'importverslag noemt de drie pistons: {meldingen}')
+    try:
+        req('/pistons/0/druk?aan=1', 'POST')
+        R.ok(False, 'een piston die niet bestaat, had geweigerd moeten worden')
+    except urllib.error.HTTPError as e:
+        R.ok(e.code == 400, f'een piston die niet bestaat, wordt geweigerd (HTTP {e.code})')
+    na = req('/organ')
+    R.ok([c['active'] for c in na['couplers']] == [c['active'] for c in org['couplers']], 'de geweigerde druk verandert geen koppel')
 
 
 # ----------------------------------------------------------------------------- 5. willekeurige stemming

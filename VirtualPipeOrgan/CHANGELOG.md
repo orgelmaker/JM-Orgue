@@ -4,6 +4,12 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
+## [Nog niet uitgebracht]
+
+### Onder de motorkap
+- De integratieproef voor CODM-orgels volgt het gedrag sinds 0.9.49: pistons uit de set krijgen geen eigen knop en staan alleen in het importverslag. De proef verwachtte ze nog wel en meldde daardoor een fout; aan de app verandert niets.
+- Twee onderdelen bijgewerkt: `thiserror` 2 en de uploadactie voor de installatiebestanden (3.1.0).
+
 ## [1.1.8] - 2026-12-24
 
 ### Klank
