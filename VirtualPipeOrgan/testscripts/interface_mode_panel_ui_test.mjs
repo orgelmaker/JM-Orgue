@@ -58,9 +58,12 @@ try {
         case 'get_listening_position': return state.listeningPosition;
         case 'get_and_clear_misc_cc_pending': return {};
         case 'get_console_layout': return structuredClone(state.savedLayout);
-        case 'plugin:dialog|confirm':
+        // Sinds dialoogplugin 2.7 loopt confirm() via message en komt het opschrift van de gekozen knop terug.
+        case 'plugin:dialog|message': {
           if (!state.confirmAnswers.length) throw Error('Unexpected confirmation');
-          return state.confirmAnswers.shift();
+          const [ok, cancel] = args.buttons?.OkCancelCustom ?? ['Ok', 'Cancel'];
+          return state.confirmAnswers.shift() ? ok : cancel;
+        }
         case 'set_console_layout':
           if (args.organId !== organ.id || consoleLayoutError(args.layout) || missingConsoleTargets(args.layout, organ).length) {
             throw Error('Invalid organ or layout');

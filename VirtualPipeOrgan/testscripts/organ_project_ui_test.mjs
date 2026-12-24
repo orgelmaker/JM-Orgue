@@ -48,8 +48,13 @@ const catalogs = {
 window.__test = {dialogs:[],storage:{},calls:[],loadEvents:[],consoleEvents:0,dirty:false,saving:false,organ:null};
 window.__TAURI_INTERNALS__ = {invoke:async (command,args) => {
  const s=window.__test;s.calls.push({command,args:copy(args || {})});
- if(command==='plugin:dialog|open' || command==='plugin:dialog|save' || command==='plugin:dialog|confirm') {
+ if(command==='plugin:dialog|open' || command==='plugin:dialog|save' || command==='plugin:dialog|message') {
   if(!s.dialogs.length) throw new Error('Onverwachte testdialoog: '+command);
+  // Sinds dialoogplugin 2.7 loopt confirm() via message en komt het opschrift van de gekozen knop terug.
+  if(command==='plugin:dialog|message') {
+   const [ok,cancel]=args.buttons?.OkCancelCustom ?? ['Ok','Cancel'];
+   return s.dialogs.shift() ? ok : cancel;
+  }
   return s.dialogs.shift();
  }
  if(command==='inspect_organ_project_source') {

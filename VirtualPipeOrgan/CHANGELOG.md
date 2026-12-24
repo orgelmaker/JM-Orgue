@@ -9,6 +9,7 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Onder de motorkap
 - De integratieproef voor CODM-orgels volgt het gedrag sinds 0.9.49: pistons uit de set krijgen geen eigen knop en staan alleen in het importverslag. De proef verwachtte ze nog wel en meldde daardoor een fout; aan de app verandert niets.
 - Twee onderdelen bijgewerkt: `thiserror` 2 en de uploadactie voor de installatiebestanden (3.1.0).
+- Tauri 2.13 met de bijbehorende dialoog-, herstart- en updateonderdelen, en een reeks kleinere bibliotheken bijgewerkt. Klank en bediening blijven gelijk. Zelf bouwen vraagt nu Rust 1.94 of nieuwer.
 
 ## [1.1.8] - 2026-12-24
 
