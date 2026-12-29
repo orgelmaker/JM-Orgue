@@ -206,6 +206,35 @@ try {
     await vinger('touchEnd');
     await page.waitForTimeout(60);
     assert.deepEqual(await gewisseld(), ['k1', 'k2', 'k3'], 'bord: vegen met de vinger zet de koppels weer uit');
+    // Op en neer: schuift het scherm, dan scrollt de vinger; past alles, dan schakelt hij de knoppen onder elkaar.
+    if (!metTremulant) for (const past of [false, true]) {
+      await page.evaluate(async past => {
+        const s = window.fixture, p = s.bord.pages[0];
+        p.elements = p.elements.filter(e => e.kind === 'stop');
+        p.elements.forEach((e, i) => { e.x = 40; e.y = 40 + i * 110; });
+        p.height = 420;
+        document.querySelector('#vulling')?.remove();
+        document.querySelector('main').style.overflow = 'auto';
+        document.querySelector('main').insertAdjacentHTML('beforeend', past ? '' : '<div id="vulling" style="height:2000px"></div>');
+        s.maak();
+      }, past);
+      await page.setViewportSize({ width: 1440, height: past ? 2400 : 900 });
+      await bordKnop('Register r1').waitFor();
+      await page.waitForTimeout(150);
+      assert.equal(await bordKnop('Register r1').evaluate(e => getComputedStyle(e).touchAction), past ? 'none' : 'pan-y');
+      const [boven, onder] = [await plek('Register r1'), await plek('Register r3')];
+      assert(onder[1] - boven[1] > 100, 'proefbord staat niet onder elkaar');
+      const tik = (type, i) => cdp.send('Input.dispatchTouchEvent', { type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x: boven[0], y: boven[1] + (onder[1] - boven[1]) * i / stappen }] });
+      await tik('touchStart', 0);
+      for (let i = 1; i <= stappen; i++) await tik('touchMove', i);
+      await tik('touchEnd');
+      await page.waitForTimeout(80);
+      const uit = await gewisseld();
+      if (past) assert.deepEqual(uit, ['r1', 'r2', 'r3'], 'bord: op en neer vegen als alles past');
+      else assert(uit.length < 3, 'bord: op een schuivend scherm blijft op en neer scrollen, geschakeld: ' + uit);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
     console.log('OK eigen bord', metTremulant ? 'met tremulant op het bord' : 'met tremulant onder het bord');
   }
   await page.evaluate(oud => {

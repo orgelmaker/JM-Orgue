@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, onMount } from 'svelte';
+  import { afterUpdate, createEventDispatcher, onMount } from 'svelte';
   import ConsoleControl from './ConsoleControl.svelte';
   import { bordSleutel, boundedConsoleElement, consoleTargetMap } from '../lib/consoleLayout.js';
   import { snapConsoleElement } from '../lib/consoleSnap.js';
@@ -33,8 +33,26 @@
   onMount(() => {
     const observer = new ResizeObserver(entries => { availableWidth = entries[0].contentRect.width || 800; });
     observer.observe(viewport);
-    return () => observer.disconnect();
+    // Alles wat de scrollhoogte kan veranderen: de omhullende vlakken en wat daar naast het bord in staat.
+    const hoogte = new ResizeObserver(meetScrollen);
+    for (let el = viewport; el; el = el.parentElement) {
+      hoogte.observe(el);
+      for (const buur of el.parentElement?.children || []) hoogte.observe(buur);
+    }
+    return () => { observer.disconnect(); hoogte.disconnect(); };
   });
+  // Past alles op het scherm, dan valt er niets te scrollen en mag een vinger ook op en neer over de knoppen vegen.
+  let scrolt = true;
+  function meetScrollen() {
+    let nu = false;
+    for (let el = viewport; el && !nu; el = el.parentElement) {
+      const stijl = getComputedStyle(el).overflowY;
+      const schuift = stijl === 'auto' || stijl === 'scroll' || (el === document.documentElement && stijl !== 'hidden');
+      nu = schuift && el.scrollHeight > el.clientHeight + 1;
+    }
+    if (nu !== scrolt) scrolt = nu;
+  }
+  afterUpdate(() => { if (viewport && !editing) meetScrollen(); });
   function veegGroep(element, bekend, ontwerpen, stil) {
     return !ontwerpen && !stil && element.kind !== 'label' && bekend.has(`${element.kind}:${element.target_id}`)
       ? bordSleutel(element.kind, element.target_id) : null;
@@ -136,7 +154,7 @@
           {@const shown = transient?.id === element.id ? transient : element}
           <div class="console-element" class:is-label={element.kind === 'label'} class:anchor={editing && anchorIds.includes(element.id)} style="left:{shown.x}px;top:{shown.y}px;width:{shown.width}px;height:{shown.height}px;font-size:{Math.max(12, Math.min(17, element.width / 8))}px">
             <ConsoleControl {element} target={targets.get(`${element.kind}:${element.target_id}`)} {editing} {inert}
-              veegGroep={veegGroep(element, targets, editing, inert)}
+              veegGroep={veegGroep(element, targets, editing, inert)} alleRichtingen={!scrolt}
               selected={selectedId === element.id} on:activate={() => activate(element)} on:learn={() => learn(element)}
               on:pointerdown={(e) => start(e.detail, element)} on:keydown={(e) => key(e.detail, element)} />
             {#if editing && selectedId === element.id}

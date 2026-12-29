@@ -9,6 +9,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Klank
 - **De motor volgt de regelaar omlaag.** Zette je het motorvolume tijdens het spelen op nul, dan bleef de draaiende motor hoorbaar. Bij een heel lage stand duurde het lang voor hij zachter werd. Nu dooft hij in een fractie van een seconde uit naar de gekozen stand.
 
+### Bediening
+- **Op en neer vegen op je eigen speeltafel.** Past het bord uit de Consolebouwer in zijn geheel op het scherm, dan zet je met een vinger nu ook registers die onder elkaar staan in één beweging om. Moet je schuiven om alles te zien, dan blijft op en neer schuiven en zijwaarts vegen.
+
 ### Onder de motorkap
 - Svelte 5.63 en `thiserror` 2.0.24. Bij elke push controleert de bouwstraat nu ook of de Tauri-onderdelen in de interface en in de app dezelfde versie hebben; een verschil viel eerder pas op bij het bouwen van een uitgave.
 
