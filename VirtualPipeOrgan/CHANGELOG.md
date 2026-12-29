@@ -15,6 +15,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Bediening
 - **Op en neer vegen op je eigen speeltafel.** Past het bord uit de Consolebouwer in zijn geheel op het scherm, dan zet je met een vinger nu ook registers die onder elkaar staan in één beweging om. Moet je schuiven om alles te zien, dan blijft op en neer schuiven en zijwaarts vegen.
 
+### Handleiding
+- De handleiding beschrijft in alle zeven talen de schakelgeluiden, de ruimtelijke galm van de set en het op en neer vegen.
+
 ### Onder de motorkap
 - Svelte 5.63 en `thiserror` 2.0.24. Bij elke push controleert de bouwstraat nu ook of de Tauri-onderdelen in de interface en in de app dezelfde versie hebben; een verschil viel eerder pas op bij het bouwen van een uitgave.
 
