@@ -79,6 +79,9 @@ jobs:
         run: npm run build
         working-directory: VirtualPipeOrgan/ui
 
+      - name: Tauri-versies in npm en Rust gelijk
+        run: node testscripts/check_tauri_versies.mjs
+
       - name: Vertaalsleutels controleren (nl is de bron)
         run: python testscripts/check_i18n_keys.py
 
