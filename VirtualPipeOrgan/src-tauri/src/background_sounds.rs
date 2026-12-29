@@ -262,6 +262,16 @@ impl BackgroundEngine {
         if matches!(kind, BackgroundSoundKind::Blower) { motor_gain } else { 1.0 }
     }
 
+    /// Fadestap per frame. Normaal in verhouding tot het niveau `vg`. Staat de
+    /// stem daar nog boven (motorregelaar net omlaag), dan telt het niveau
+    /// zonder die regelaar: bij nul zou de stap anders nul zijn en de motor
+    /// voor altijd doorlopen.
+    #[inline]
+    fn fade_stap(huidig: f32, vg: f32, zonder_regelaar: f32) -> f32 {
+        let basis = if huidig > vg { vg.max(zonder_regelaar) } else { vg };
+        basis / FADE_FRAMES.max(1.0)
+    }
+
     /// Speelgoedregister aan of uit (0.7.98). Match op naam (case-insensitief);
     /// zonder match verandert er niets.
     pub fn set_toy(&mut self, name: &str, active: bool) {
@@ -324,7 +334,7 @@ impl BackgroundEngine {
                 if len_l == 0 { continue; }
                 let vg = v.voice.voice_gain * gg * Self::soort_gain(mg, v.voice.kind);
                 let effectief_doel = v.target_gain * vg;
-                let fade_step = vg / FADE_FRAMES.max(1.0);
+                let fade_step = Self::fade_stap(v.current_gain, vg, v.voice.voice_gain * gg);
                 if (v.current_gain - effectief_doel).abs() < fade_step {
                     v.current_gain = effectief_doel;
                 } else if v.current_gain < effectief_doel {
@@ -424,7 +434,7 @@ impl BackgroundEngine {
             let len_l = v.voice.data_l.len();
             if len_l == 0 { continue; }
             let voice_g = v.voice.voice_gain * gg * Self::soort_gain(mg, v.voice.kind);
-            let fade_step = voice_g / FADE_FRAMES.max(1.0);
+            let fade_step = Self::fade_stap(v.current_gain, voice_g, v.voice.voice_gain * gg);
             for i in 0..out_l.len() {
                 // Fade naar target_gain * voice_g (effectieve target in audio).
                 let effectief_doel = v.target_gain * voice_g;
@@ -480,6 +490,25 @@ mod tests {
             voice_gain: 1.0,
             loop_start: None,
             loop_end: None,
+        }
+    }
+
+    /// Een draaiende motor zakt binnen de fadetijd naar de nieuwe regelaarstand,
+    /// ook bij nul of bijna nul. Eerder schaalde de stap mee met die stand.
+    #[test]
+    fn draaiende_motor_volgt_de_regelaar_omlaag() {
+        for stand in [0.0f32, 0.01, 0.5] {
+            let mut e = BackgroundEngine::new();
+            e.global_gain = 1.0;
+            e.set_voices(vec![maak_mono(1000, 0.5)]);
+            let mut uit = vec![0.0f32; 40_000];
+            e.mix_interleaved(&mut uit, 0, 20_000, 2);
+            assert!((uit[39_999] - 0.5).abs() < 1e-3, "motor draait niet op vol niveau");
+            e.set_motor_gain(stand);
+            uit.fill(0.0);
+            e.mix_interleaved(&mut uit, 0, 20_000, 2);
+            assert!(uit[0] > 0.49, "stand {stand}: sprong bij het omlaag zetten");
+            assert!((uit[39_999] - 0.5 * stand).abs() < 1e-4, "stand {stand}: blijft op {}", uit[39_999]);
         }
     }
 

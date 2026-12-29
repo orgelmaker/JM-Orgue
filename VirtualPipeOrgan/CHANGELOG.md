@@ -4,6 +4,11 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
+## [1.1.10] - nog niet uitgebracht
+
+### Klank
+- **De motor volgt de regelaar omlaag.** Zette je het motorvolume tijdens het spelen op nul, dan bleef de draaiende motor hoorbaar. Bij een heel lage stand duurde het lang voor hij zachter werd. Nu dooft hij in een fractie van een seconde uit naar de gekozen stand.
+
 ## [1.1.9] - 2026-12-24
 
 ### Bediening
