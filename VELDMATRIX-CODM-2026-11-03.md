@@ -92,7 +92,7 @@ Het externe plan noemde `5272a67`; die commit bestaat hier niet. Deze matrix is 
 ## Harde grenzen
 - Beveiligde `.hbw` en binaire/versleutelde definities: herkend, niet decodeerbaar — niet omzeilen.
 - Piteå-pakketten 758/759 en Litomyšl commerciële samples niet aanwezig → geen klinkende validatie, geen "volledig ondersteund".
-- Geen omgebouwde SWOP-definities als bewijs of fixture.
+- Geen uit andere orgelsoftware omgebouwde definities als bewijs of fixture.
 
 ## Voorgestelde uitvoervolgorde (plan §5)
 **A → B** (importveiligheid + robuuste parser/validatie) · dan **C → D** (toonhoogte/gedeelde pijpen + releases) · dan **E → F** (klankvelden + bediening) · ten slotte **G** (tests/benchmark/docs). A–D vóór klank/UI, anders lijkt een half geladen of verkeerd gestemde set ten onrechte bruikbaar.

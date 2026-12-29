@@ -22,8 +22,11 @@ use tracing::{info, warn};
 /// Bovengrens voor het JSON-bestand (plan §2).
 pub const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
 pub const FORMAT_NEUTRAL: &str = "jm-orgue.acoustics";
-pub const FORMAT_LEGACY: &str = "jm-orgue.swop-acoustics";
 pub const SCHEMA_VERSION: u32 = 1;
+/// Oudere exporters zetten een eigen voorvoegsel voor `acoustics`; de inhoud is dezelfde.
+fn formaat_bekend(f: &str) -> bool {
+    f.strip_prefix("jm-orgue.").is_some_and(|r| r == "acoustics" || r.ends_with("-acoustics"))
+}
 /// Zwelkast-indices in `SetDivisionGain`/`SwellBinding` vanaf hier zijn
 /// kastslots (index − 128) in plaats van divisies. De engine vertaalt ze naar
 /// zijn kastbussen; zonder geregistreerde kasten worden ze genegeerd.
@@ -361,7 +364,7 @@ fn check_ref(waarde: &Option<String>, bekend: &HashSet<String>, wat: &str, error
 pub fn valideer(cfg: &AcousticsConfig, odf_stops: &HashMap<u32, Vec<usize>>) -> Validatie {
     let mut v = Validatie::default();
     let e = &mut v.errors;
-    if cfg.format != FORMAT_NEUTRAL && cfg.format != FORMAT_LEGACY {
+    if !formaat_bekend(&cfg.format) {
         e.push(format!("onbekend formaat '{}' (verwacht {})", cfg.format, FORMAT_NEUTRAL));
     }
     if cfg.schema_version != SCHEMA_VERSION {
@@ -631,7 +634,7 @@ mod tests {
     use super::*;
 
     fn basis_cfg() -> AcousticsConfig {
-        let mut c = AcousticsConfig { format: FORMAT_LEGACY.into(), schema_version: 1, ..Default::default() };
+        let mut c = AcousticsConfig { format: "jm-orgue.oud-acoustics".into(), schema_version: 1, ..Default::default() };
         c.enclosures.push(Enclosure { id: "14000".into(), name: "Pos".into(), ..Default::default() });
         c.ranks.push(Rank { id: "11000".into(), name: "GO - Principal 16".into(), enclosure_id: None, ..Default::default() });
         c.ranks.push(Rank { id: "11001".into(), name: "Pos - Bourdon 8".into(), enclosure_id: Some("14000".into()), ..Default::default() });
@@ -643,9 +646,10 @@ mod tests {
 
     #[test]
     fn sectie_uit_odf_wordt_gelezen() {
-        let txt = "[Organ]\nChurchName=X\n\n[JMOrgueAcoustics]\nFormat=jm-orgue.swop-acoustics\nSchemaVersion=1\nConfigurationFile=JM-ACOUSTICS.json\nActivation=ExportOnly\n";
+        let txt = "[Organ]\nChurchName=X\n\n[JMOrgueAcoustics]\nFormat=jm-orgue.oud-acoustics\nSchemaVersion=1\nConfigurationFile=JM-ACOUSTICS.json\nActivation=ExportOnly\n";
         let r = AcousticsRef::from_odf_text(txt).unwrap();
-        assert_eq!(r.format, FORMAT_LEGACY);
+        assert!(formaat_bekend(&r.format));
+        assert!(!formaat_bekend("anders.acoustics") && !formaat_bekend("jm-orgue.console"));
         assert_eq!(r.schema_version, 1);
         assert_eq!(r.configuration_file, "JM-ACOUSTICS.json");
         assert!(AcousticsRef::from_odf_text("[Organ]\nChurchName=X\n").is_none());
