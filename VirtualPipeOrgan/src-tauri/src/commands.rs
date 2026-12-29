@@ -590,7 +590,7 @@ pub fn get_zwelkast_voorstel(state: State<AppState>) -> Vec<crate::zwelkast_set:
 }
 
 /// Zet één vlag (`niveaus_van_set`, `overgangen_van_set`, `koppels_volgen_set`,
-/// `staart_afkap`, `zwelkast_van_set`, `koppels_klavier`, `windwerk_van_set`, `tremulant_golf_van_set`, `galm_stereo` of `natuurlijke_uitklank`)
+/// `staart_afkap`, `zwelkast_van_set`, `koppels_klavier`, `windwerk_van_set`, `tremulant_golf_van_set`, `galm_stereo`, `natuurlijke_uitklank`, `schakelgeluiden_van_set` of `ruimte_van_set`)
 /// voor het geladen orgel. De importers lezen ze bij het laden, dus de wijziging
 /// werkt na een herlaad; de natuurlijke uitklank werkt meteen. Wordt meteen in de opgeslagen instellingen van het orgel
 /// gezet als die al bestaan; een orgel zonder opgeslagen instellingen bewaart ze
@@ -5269,7 +5269,15 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
         crate::acoustics::laad_voor_odf(std::path::Path::new(path), &odf_stop_lagen)
     };
     let schakelaars = schakelaars_dto(&definition, &divisions, &couplers);
-    let organ_info = OrganInfoDto {
+    let mut bijgeluiden = definition.verzamel_bijgeluiden();
+    let mut schakelklikken = definition.stop_action_clicks.clone();
+    if let Some(c) = acoustics_cfg.as_ref().filter(|_| !is_project && state.orgel_vlaggen.read().schakelgeluiden_van_set) {
+        let koppels: Vec<&str> = couplers.iter().map(|c| c.id.as_str()).collect();
+        let klavieren = definition.manuals.iter()
+            .filter_map(|m| divisions.iter().position(|d| d.name == m.name).map(|i| (m.number, (i, m.name.clone())))).collect();
+        crate::ruimte::schakelgeluiden(c, &koppels, &klavieren, &mut schakelklikken, &mut bijgeluiden);
+    }
+    let mut organ_info = OrganInfoDto {
         id: path.to_string(),
         name: display_name,
         acoustics: acoustics_dto,
@@ -5294,7 +5302,7 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
         // een DTO (sampleset-interne info). Hauptwerk-sets geven nu een
         // lege lijst — HW's blower/ambient zit op switches, niet in stops.
         background_sounds: {
-            let bg = definition.verzamel_bijgeluiden();
+            let bg = bijgeluiden;
             if !bg.is_empty() {
                 info!("Bijgeluiden gevonden: {}", bg.iter()
                     .map(|b| format!("{:?} '{}'", b.kind, b.name)).collect::<Vec<_>>().join(", "));
@@ -5306,7 +5314,7 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
             // Registermechaniek (0.7.99): klik-WAV's per stop vooruit laden
             // in de audio-engine. Altijd sturen (ook leeg), zodat de klikken
             // van een vorig orgel niet blijven liggen.
-            laad_en_stuur_register_mechaniek(state, &definition.stop_action_clicks);
+            laad_en_stuur_register_mechaniek(state, &schakelklikken);
             // Toetsmechaniek (0.7.102): aanslag-klikken per klavier. Alleen
             // laden wanneer de voorkeur aan staat.
             laad_en_stuur_toetsmechaniek(state, &definition, path);
@@ -5322,7 +5330,7 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
             }).collect()
         },
         key_click_count: definition.keyboard_clicks.len(),
-        stop_click_count: definition.stop_action_clicks.len(),
+        stop_click_count: schakelklikken.len(),
     };
 
     // Koppels zoals de sampleset ze levert onthouden: vertrekpunt voor het
@@ -5376,6 +5384,14 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
     let stop_div_map = build_stop_division_map(&organ_info.divisions);
     // Zwelkasten per rank (0.8.92): ná de divisiekaart (die reset de kasten).
     let kast_kaart = acoustics_cfg.as_ref().map(|c| crate::acoustics::bouw_engine_kaart(c, &stop_div_map));
+    // Ruimtelijke galm van de set: hier opbouwen, zodat de audiothread alleen het kant-en-klare geheel overneemt.
+    let ruimte = match (&acoustics_cfg, &kast_kaart) {
+        (Some(c), Some(k)) if !is_project && state.orgel_vlaggen.read().ruimte_van_set && crate::ruimte::beschikbaar(c) => {
+            let sr = state.audio_player.read().as_ref().map(|p| *p.sample_rate.read()).filter(|&r| r > 0).unwrap_or(48_000);
+            Some(crate::ruimte::Ruimte::maak(c, &stop_div_map, k, sr))
+        }
+        _ => None,
+    };
     state.send_audio_command(AudioCommand::RegisterStopDivisionMap(stop_div_map));
     *state.acoustics.write() = acoustics_cfg.map(std::sync::Arc::new);
     if let Some(k) = kast_kaart {
@@ -5383,6 +5399,12 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
             info!("Zwelkasten uit de akoestische configuratie: {}", k.names.join(", "));
         }
         state.send_audio_command(AudioCommand::RegisterPipeEnclosures { kaart: std::sync::Arc::new(k.pipe_slots), ouder: k.parent_division });
+    }
+    if let (Some(uitkomst), Some(dto)) = (ruimte, organ_info.acoustics.as_mut()) {
+        match uitkomst {
+            Ok(r) => { dto.spatial_active = true; state.send_audio_command(AudioCommand::LaadRuimte(r)); }
+            Err(e) => { warn!("Ruimtelijke galm van de set niet actief: {}", e); dto.spatial_error = Some(e); }
+        }
     }
     let (wind_profielen, wind_pleno) = build_stop_wind_profiles(&organ_info.divisions);
     // Windwerk van de set (D4, fase 1): alleen met de vlag aan en een bruikbaar windwerk; anders niets.
@@ -9396,6 +9418,18 @@ fn tremulantruis_bijwerken(state: &AppState, o: &OrganInfoDto, division_name: &s
     }
 }
 
+/// Onthoudt de stand van de tremulant van een divisie. De klik (als de set die heeft) klinkt alleen bij een echte
+/// wijziging: de interface stuurt dezelfde stand soms langs twee wegen.
+fn zet_tremulantstand(state: &AppState, o: &OrganInfoDto, division_name: &str, active: bool) {
+    let vorige = state.tremulant_live.write().insert(division_name.to_string(), active).unwrap_or(false);
+    if vorige != active {
+        if let Some(i) = o.divisions.iter().position(|d| d.name == division_name) {
+            state.send_audio_command(AudioCommand::PlayStopClick { internal_stop_id: crate::ruimte::klik_tremulant(i), is_attack: active });
+        }
+    }
+    tremulantruis_bijwerken(state, o, division_name);
+}
+
 /// Kern van [`set_tremulant`], ook gebruikt door de test-API (POST /tremulant).
 /// Geeft het aantal registers terug waarvan de tremulant-OPNAMEN geschakeld
 /// zijn (0 = divisie bestaat, maar heeft geen trem-samples — dan doet alleen
@@ -9407,8 +9441,7 @@ pub fn do_set_tremulant(state: &AppState, division_name: &str, active: bool) -> 
         if let Some(div) = o.divisions.iter().find(|d| d.name == division_name) {
             // Spiegel voor de afstandsbediening (GET /state) — ook zonder
             // trem-samples: de Console-stand is dan tóch 'aan' via de LFO.
-            state.tremulant_live.write().insert(division_name.to_string(), active);
-            tremulantruis_bijwerken(state, o, division_name);
+            zet_tremulantstand(state, o, division_name, active);
             let stop_ids: Vec<u32> = div.stops.iter()
                 .filter(|s| s.has_tremulant)
                 .map(|s| s.internal_stop_id)
@@ -9715,6 +9748,10 @@ pub fn toggle_coupler_inner(state: &AppState, coupler_id: &str) -> Result<bool, 
     info!("Toggle coupler: {}", coupler_id);
     let couplers_before: Vec<String> = state.active_couplers.read().clone();
     let active = state.toggle_coupler(coupler_id);
+    // Schakelklik van de set, net als bij een register alleen bij los bedienen en niet bij het oproepen van een combinatie.
+    if let Some(plaats) = crate::ruimte::klik_koppel(coupler_id) {
+        state.send_audio_command(AudioCommand::PlayStopClick { internal_stop_id: plaats, is_attack: active });
+    }
     state.note_manual_change(coupler_id);
 
     // Update coupler active state in organ info
@@ -9822,8 +9859,7 @@ pub fn set_tremulant_lfo(state: State<AppState>, division: String, active: bool,
     if let Some(ref o) = *organ {
         if let Some(idx) = o.divisions.iter().position(|d| d.name == division) {
             // Spiegel voor de afstandsbediening (GET /state).
-            state.tremulant_live.write().insert(division.clone(), active);
-            tremulantruis_bijwerken(&state, o, &division);
+            zet_tremulantstand(&state, o, &division, active);
             state.send_audio_command(AudioCommand::SetTremulantLFO {
                 division_index: idx as u8,
                 active,
@@ -12336,6 +12372,8 @@ pub fn do_save_organ_settings(state: &AppState, presets: HashMap<String, PresetD
         tremulant_golf_van_set: None,
         galm_stereo: None,
         natuurlijke_uitklank: None,
+        schakelgeluiden_van_set: None,
+        ruimte_van_set: None,
         project_galm: state.project_galm_toegepast.read().clone(),
         niet_geladen_registers: state.niet_geladen_registers.read().clone(),
         listening_position: Some(*state.listening_position.read()),

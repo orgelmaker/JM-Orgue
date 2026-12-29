@@ -8,6 +8,7 @@
 #![recursion_limit = "256"]
 
 mod acoustics;
+mod ruimte;
 mod audio;
 mod audio_prefs_opslag;
 mod commando_log;

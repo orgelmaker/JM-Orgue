@@ -132,7 +132,14 @@ pub struct ImpulseResponse {
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
-pub struct MixInput { pub audio_group_id: Option<String>, pub source_fields: Value }
+pub struct MixInput {
+    pub audio_group_id: Option<String>,
+    /// Niveau (lineair) en looptijd voor een ruimtelijke route, zie `ruimte.rs`.
+    pub gain: Option<f32>,
+    pub delay_left_ms: Option<f32>,
+    pub delay_right_ms: Option<f32>,
+    pub source_fields: Value,
+}
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -140,6 +147,9 @@ pub struct MixGroup {
     pub id: String,
     pub name: String,
     pub impulse_response_id: Option<String>,
+    /// `dry`, `front` of `rear`; zonder deze rol speelt de route niet mee.
+    pub route: Option<String>,
+    pub route_gain: Option<f32>,
     pub inputs: Vec<MixInput>,
     pub source_fields: Value,
 }
@@ -163,9 +173,15 @@ pub struct SoundAsset {
     pub source_fields: Value,
 }
 
+/// Waar een schakelgeluid bij hoort: `coupler` + `CouplerNNN`, of `tremulant` + het klavier (`ManualNNN`).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct SwitchTarget { pub kind: String, pub section: String }
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SoundSwitch {
+    pub target: Option<SwitchTarget>,
     pub id: String,
     pub name: String,
     pub kind: String,
@@ -475,6 +491,12 @@ pub struct AcousticsSummaryDto {
     pub outputs: usize,
     pub effect_registers: usize,
     pub unresolved_references: usize,
+    /// Schakelaars met een opgegeven koppel of tremulant.
+    pub linked_switches: usize,
+    /// De set heeft ruimtelijke routes; `spatial_active` als ze nu klinken, anders eventueel de reden.
+    pub spatial_available: bool,
+    pub spatial_active: bool,
+    pub spatial_error: Option<String>,
 }
 
 /// Kaart voor de audio-engine: pijpsleutel → kastslot, plus per slot de
@@ -541,6 +563,8 @@ pub fn samenvatting(cfg: &AcousticsConfig, odf_stops: &HashMap<u32, Vec<usize>>)
     dto.outputs = cfg.outputs.len();
     dto.effect_registers = cfg.sound_switches.iter().filter(|s| s.kind == "effect_register").count();
     dto.unresolved_references = cfg.unresolved_references.len();
+    dto.linked_switches = crate::ruimte::gekoppelde_schakelaars(cfg);
+    dto.spatial_available = crate::ruimte::beschikbaar(cfg);
     dto.impulse_responses = cfg.impulse_responses.iter().map(|ir| {
         let vol = veilig_pad(&cfg.organ_dir, &ir.path).unwrap_or_default();
         ImpulseResponseDto {

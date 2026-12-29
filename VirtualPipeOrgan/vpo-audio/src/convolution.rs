@@ -80,6 +80,11 @@ pub struct ConvolutionReverb {
     /// indeling als `ir_re`/`ir_im`.
     hist_re: Vec<f32>,
     hist_im: Vec<f32>,
+    /// Aantal blokken in de ringbuffer dat sinds de laatste `reset` is geschreven. Oudere plekken tellen als stilte
+    /// en worden niet gelezen; daardoor hoeft `reset` de (bij een lange galm tientallen MB grote) ringbuffer niet te wissen.
+    geldig: usize,
+    /// Beginpositie binnen het blok, zie `met_fase`.
+    fase: usize,
 
     /// Index in de ringbuffer van het nieuwste invoerblok.
     hist_pos: usize,
@@ -219,6 +224,8 @@ impl ConvolutionReverb {
             hist_re: vec![0.0; num_partitions * bins],
             hist_im: vec![0.0; num_partitions * bins],
             hist_pos: 0,
+            geldig: 0,
+            fase: 0,
             acc_re: vec![0.0; bins],
             acc_im: vec![0.0; bins],
             // Nog geen blok in behandeling: "alles klaar".
@@ -416,6 +423,26 @@ impl ConvolutionReverb {
     /// van het zojuist volle blok. Allocatievrij.
     #[inline]
     pub fn process_wet_sample(&mut self, sample: f32) -> f32 {
+        self.verwerk_nat::<false>(sample)
+    }
+
+    /// Als `process_wet_sample`, met dezelfde uitvoer, maar het rekenwerk gelijkmatig over het hele blok. Bij grote
+    /// blokken met weinig partities valt het anders in de eerste paar honderd samples.
+    #[inline]
+    pub fn process_wet_gespreid(&mut self, sample: f32) -> f32 {
+        self.verwerk_nat::<true>(sample)
+    }
+
+    /// Laat de blokken `fase` samples eerder vol zijn. De uitvoer en de latentie blijven gelijk; alleen het moment van
+    /// de FFT verschuift, zodat meerdere galmen naast elkaar hun FFT niet in dezelfde sample doen.
+    pub fn met_fase(mut self, fase: usize) -> Self {
+        self.fase = fase % self.partition_size;
+        self.pos = self.fase;
+        self
+    }
+
+    #[inline]
+    fn verwerk_nat<const GESPREID: bool>(&mut self, sample: f32) -> f32 {
         let pos = self.pos;
         self.fft_input[pos] = sample;
 
@@ -424,7 +451,13 @@ impl ConvolutionReverb {
 
         // Eén portie MAC-werk voor het blok dat op de vorige grens is
         // getransformeerd; na de laatste portie meteen IFFT + overlap-add.
-        self.spread_step();
+        if GESPREID && self.num_partitions < self.partition_size
+            && self.macs_done * (self.partition_size - 1) > pos * self.num_partitions
+        {
+            self.macs_in_last_call = 0;
+        } else {
+            self.spread_step();
+        }
 
         self.pos = pos + 1;
         if self.pos >= self.partition_size {
@@ -456,6 +489,8 @@ impl ConvolutionReverb {
     /// acc += Σ_{k in from..to} X[hist_pos - k] · H[k] (complex, per bin).
     #[inline]
     fn mac_range(&mut self, from: usize, to: usize) {
+        // Wat voor de laatste reset is geschreven, geldt als stilte en draagt niets bij.
+        let to = to.min(self.geldig);
         let bins = self.bins;
         let n = self.num_partitions;
         let hist_pos = self.hist_pos;
@@ -540,21 +575,23 @@ impl ConvolutionReverb {
             self.hist_im[base + i] = c.im;
         }
 
+        self.geldig = (self.geldig + 1).min(self.num_partitions);
+
         // Spreiding voor dit blok starten.
         self.macs_done = 0;
     }
 
-    /// Maak de galmstaat schoon (geen staart van het vorige signaal).
+    /// Maak de galmstaat schoon (geen staart van het vorige signaal). Draait ook in de audio-callback, dus de kosten
+    /// hangen alleen van de blokgrootte af, niet van de lengte van de galm.
     pub fn reset(&mut self) {
-        self.hist_re.fill(0.0);
-        self.hist_im.fill(0.0);
+        self.geldig = 0;
         self.acc_re.fill(0.0);
         self.acc_im.fill(0.0);
         self.overlap.fill(0.0);
         self.output_buffer.fill(0.0);
         self.next_output.fill(0.0);
         self.fft_input.fill(0.0);
-        self.pos = 0;
+        self.pos = self.fase;
         self.hist_pos = 0;
         self.macs_done = self.num_partitions;
         self.macs_in_last_call = 0;
@@ -634,6 +671,47 @@ impl StereoConvolutionReverb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn witte_ruis(n: usize, zaad: u32) -> Vec<f32> {
+        let mut x = zaad;
+        (0..n).map(|_| { x = x.wrapping_mul(1664525).wrapping_add(1013904223); (x >> 8) as f32 / 8388608.0 - 1.0 }).collect()
+    }
+
+    /// Na `reset` klinkt er bit voor bit hetzelfde als uit een nieuwe galm, ook als de ringbuffer nog vol oude blokken staat.
+    #[test]
+    fn na_reset_gelijk_aan_een_nieuwe_galm() {
+        let ir = witte_ruis(1000, 1);
+        for fase in [0usize, 13] {
+            let mut gebruikt = ConvolutionReverb::new(&ir, 64).met_fase(fase);
+            for voorloop in [10usize, 700, 5000] {
+                for x in witte_ruis(voorloop, 2) { gebruikt.process_wet_sample(x * 100.0); }
+                gebruikt.reset();
+                let mut nieuw = ConvolutionReverb::new(&ir, 64).met_fase(fase);
+                for (i, x) in witte_ruis(3000, 3).into_iter().enumerate() {
+                    let (a, b) = (gebruikt.process_wet_sample(x), nieuw.process_wet_sample(x));
+                    assert_eq!(a.to_bits(), b.to_bits(), "fase {fase}, voorloop {voorloop}, sample {i}");
+                }
+            }
+        }
+    }
+
+    /// Spreiden verandert geen bit; een andere fase verandert de latentie niet.
+    #[test]
+    fn gespreid_en_met_fase_geven_dezelfde_uitvoer() {
+        for lengte in [5usize, 256, 3000, 20_000] {
+            let ir = witte_ruis(lengte, 4);
+            let mut gewoon = ConvolutionReverb::new(&ir, 256);
+            let mut gespreid = ConvolutionReverb::new(&ir, 256);
+            let mut fase = ConvolutionReverb::new(&ir, 256).met_fase(100);
+            for (i, x) in witte_ruis(30_000, 5).into_iter().enumerate() {
+                let a = gewoon.process_wet_sample(x);
+                assert_eq!(a.to_bits(), gespreid.process_wet_gespreid(x).to_bits(), "lengte {lengte}, sample {i}");
+                let b = fase.process_wet_gespreid(x);
+                assert!((a - b).abs() < 2e-3, "lengte {lengte}, sample {i}: {a} en {b}");
+            }
+            assert_eq!(gespreid.noodbursts() + fase.noodbursts(), 0);
+        }
+    }
 
     fn schrijf_wav(pad: &std::path::Path, kanalen: u16, rate: u32, monsters: &[f32]) {
         let spec = hound::WavSpec { channels: kanalen, sample_rate: rate, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };

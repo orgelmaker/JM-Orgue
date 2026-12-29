@@ -7585,7 +7585,13 @@
                   .replace('{mix}', organInfo.acoustics.mix_groups)
                   .replace('{outputs}', organInfo.acoustics.outputs)
                   .replace('{effects}', organInfo.acoustics.effect_registers)}</p>
-                <p class="settings-hint">{$t('acoustics.not_active')}</p>
+                {#if organInfo.acoustics.spatial_active}
+                  <p class="settings-hint" data-testid="ruimte-actief">{$t('acoustics.spatial_active')}</p>
+                {:else if organInfo.acoustics.spatial_error}
+                  <p class="settings-hint" style="color: var(--warning, #d9a441);">{$t('acoustics.spatial_error').replace('{error}', organInfo.acoustics.spatial_error)}</p>
+                {:else}
+                  <p class="settings-hint">{$t('acoustics.not_active')}</p>
+                {/if}
                 {#if organInfo.acoustics.impulse_responses.length}
                   <div class="swell-config-row"><span class="swell-config-label">{$t('acoustics.ir_title')}</span></div>
                   {#each organInfo.acoustics.impulse_responses as ir (ir.id)}
@@ -7716,11 +7722,16 @@
                   </button>
                 {/if}
               {/if}
+              {#if organInfo?.acoustics?.spatial_active}
+                <!-- De set levert de galm en de routes; alleen de menging is hier te kiezen. -->
+                <p class="settings-hint" style="margin: 0 0 0.4rem;">{$t('acoustics.spatial_active')}</p>
+              {:else}
               <!-- Type selector -->
               <div class="reverb-type-selector">
                 <button class="btn btn-sm" class:btn-active={reverbType === 'convolution'} on:click={() => switchReverbType('convolution')}>{$t('settings.reverb_type_convolution')}</button>
                 <button class="btn btn-sm" class:btn-active={reverbType === 'algorithmic'} on:click={() => switchReverbType('algorithmic')}>{$t('settings.reverb_type_algorithmic')}</button>
               </div>
+              {/if}
 
               <!-- Mix slider (shared) -->
               <div class="slider-control">
@@ -7734,7 +7745,9 @@
                 />
               </div>
 
-              {#if reverbType === 'convolution'}
+              {#if organInfo?.acoustics?.spatial_active}
+                <!-- Geen eigen impulsrespons of ruimte naast die van de set. -->
+              {:else if reverbType === 'convolution'}
                 <div class="reverb-ir-control">
                   <button class="midi-learn-btn" on:click={loadReverbIR}>
                     {reverbIrLoaded ? $t('settings.reverb_ir_change') : $t('settings.reverb_ir_load')}
@@ -8081,6 +8094,18 @@
                 <input type="checkbox" checked={orgelVlaggen.galm_stereo} on:change={async (e) => { await zetOrgelVlag('galm_stereo', e.target.checked); await applyReverbToBackend(); }} />
                 <span class="swell-toggle-label">{$t('settings.galm_stereo')}</span>
               </label>
+              {#if organInfo?.acoustics?.spatial_available}
+              <label class="swell-toggle" style="margin-bottom:0.4rem;" title={$t('acoustics.spatial_hint')}>
+                <input type="checkbox" data-testid="ruimte-van-set" checked={orgelVlaggen.ruimte_van_set} on:change={(e) => zetOrgelVlag('ruimte_van_set', e.target.checked)} />
+                <span class="swell-toggle-label">{$t('acoustics.spatial')}</span>
+              </label>
+              {/if}
+              {#if organInfo?.acoustics?.linked_switches}
+              <label class="swell-toggle" style="margin-bottom:0.4rem;" title={$t('acoustics.switch_sounds_hint')}>
+                <input type="checkbox" data-testid="schakelgeluiden-van-set" checked={orgelVlaggen.schakelgeluiden_van_set} on:change={(e) => zetOrgelVlag('schakelgeluiden_van_set', e.target.checked)} />
+                <span class="swell-toggle-label">{$t('acoustics.switch_sounds')}</span>
+              </label>
+              {/if}
               <label class="swell-toggle" style="margin-bottom:0.4rem;" title={$t('settings.staart_afkap_hint')}>
                 <input type="checkbox" checked={orgelVlaggen.staart_afkap} on:change={(e) => zetOrgelVlag('staart_afkap', e.target.checked)} />
                 <span class="swell-toggle-label">{$t('settings.staart_afkap')}</span>

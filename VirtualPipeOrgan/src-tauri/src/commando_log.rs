@@ -88,6 +88,7 @@ pub fn logregel(cmd: &AudioCommand) -> Option<String> {
         C::RegisterPipeEnclosures { kaart, ouder } => {
             format!("Zwelkasten per rank: {} kast(en), {} pijpsleutels", ouder.len(), kaart.len())
         }
+        C::LaadRuimte(r) => format!("Ruimtelijke galm van de set: {} pijpen", r.aantal_pijpen()),
         C::SetTemperament { fine_tune, retune, .. } => format!("Temperament set: fine_tune={} cents, retune={}", fine_tune, retune),
         C::SetAlgorithmicReverb { preset: Some(p), mix, .. } => format!("FDN reverb preset {} applied, mix={}", p, mix),
         C::SetAlgorithmicReverb { preset: None, rt60, pre_delay_ms, damping, room_size, mix } => format!(

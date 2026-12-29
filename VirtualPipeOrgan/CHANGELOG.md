@@ -8,6 +8,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 
 ### Klank
 - **De motor volgt de regelaar omlaag.** Zette je het motorvolume tijdens het spelen op nul, dan bleef de draaiende motor hoorbaar. Bij een heel lage stand duurde het lang voor hij zachter werd. Nu dooft hij in een fractie van een seconde uit naar de gekozen stand.
+- **Schakelgeluiden van koppels en tremulant.** Koppelt een set opnamen van het in- en uitschakelen aan een koppel of tremulant, dan hoor je die nu bij het bedienen. Het volume volgt de regelaar Registers. Voor een nieuw orgel staat dit aan; per orgel om te zetten bij het gedrag van de set.
+- **Ruimtelijke galm van de set (proef, standaard uit).** Levert een set een vierkanaals ruimteopname met de bijbehorende routes, dan kan de galm daaruit komen, met een eigen niveau en looptijd per klavier. De regelaar Nagalm bepaalt hoeveel je hoort. Het is een benadering; zet het per orgel aan bij het gedrag van de set.
+- **Geen hapering bij galm naar 0%.** Bij een lange impulsrespons kostte het wissen van de galm een paar milliseconden, genoeg voor een tik bij een kleine buffer. Dat gaat nu vrijwel zonder rekentijd; de klank is gelijk.
 
 ### Bediening
 - **Op en neer vegen op je eigen speeltafel.** Past het bord uit de Consolebouwer in zijn geheel op het scherm, dan zet je met een vinger nu ook registers die onder elkaar staan in één beweging om. Moet je schuiven om alles te zien, dan blijft op en neer schuiven en zijwaarts vegen.

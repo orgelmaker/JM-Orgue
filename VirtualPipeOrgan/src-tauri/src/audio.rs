@@ -1628,6 +1628,8 @@ pub enum AudioCommand {
     /// gebeurt op de command-thread (commands.rs) — voorheen draaide disk-I/O en
     /// een volledige FFT-opbouw ín de realtime audio-callback (auditbevinding 12).
     LoadImpulseResponse(Box<GalmIr>),
+    /// Ruimtelijke galm van de set, kant-en-klaar opgebouwd. Vervalt bij de volgende RegisterStopDivisionMap.
+    LaadRuimte(Box<crate::ruimte::Ruimte>),
     /// Configure algorithmic FDN reverb (preset=None means custom params)
     SetAlgorithmicReverb { preset: Option<u8>, rt60: f32, pre_delay_ms: f32, damping: f32, room_size: f32, mix: f32 },
     /// Switch reverb type: true=algorithmic, false=convolution
@@ -4603,6 +4605,9 @@ fn run_audio_thread(
     let mut bus_ouder: [usize; 32] = std::array::from_fn(|i| i);
     let mut enclosure_bus_base: usize = 0;
     let mut n_enclosure_buses: usize = 0;
+    // Ruimtelijke galm van de set (1.1.10): extra bussen per audiogroep, die verder alles van hun ouderbus volgen.
+    let mut ruimte: Option<Box<crate::ruimte::Ruimte>> = None;
+    let mut ruimte_invoer = [[0.0f32; 2]; 32];
     // Lopende pizzicatopulsen: vaste tabel, één keer aangemaakt (zie `pizzicato.rs`).
     let mut pulsen = crate::pizzicato::PulsTabel::nieuw();
     let mut puls_vorige_frames = 0u32;
@@ -5910,6 +5915,7 @@ fn run_audio_thread(
                             configs[division_index as usize] = (min_db, filter_cutoff_closed);
                             // Volume + cutoff bij de huidige stand herberekenen.
                             swell_dirty[division_index as usize] = true;
+                            if ruimte.is_some() { swell_dirty = [true; 32]; }
                         }
                     }
                     AudioCommand::SetTremulantLFO { division_index, active, rate, amp_depth, pitch_depth } => {
@@ -6069,6 +6075,7 @@ fn run_audio_thread(
                     }
                     AudioCommand::RegisterStopDivisionMap(map) => {
                         *stop_to_division_clone.write() = map;
+                        if let Some(oud) = ruimte.take() { gc.send_box(oud); }
                         // Kasten van het vorige orgel weg; het nieuwe orgel
                         // registreert de zijne hierna opnieuw.
                         let oud = std::mem::replace(&mut pipe_enclosures, lege_kasten.clone());
@@ -6113,6 +6120,10 @@ fn run_audio_thread(
                             cc.clear();
                             cc.resize(32, false);
                         }
+                    }
+                    AudioCommand::LaadRuimte(nieuw) => {
+                        if let Some(oud) = ruimte.replace(nieuw) { gc.send_box(oud); }
+                        swell_dirty = [true; 32];
                     }
                     AudioCommand::RegisterPipeEnclosures { kaart, ouder } => {
                         let n_div = stop_to_division_clone.read().values().map(|&d| d as usize + 1).max().unwrap_or(0);
@@ -6318,6 +6329,7 @@ fn run_audio_thread(
                 // inschakelen met een schone (stille) galm begint.
                 let reverb_audible = reverb_mix_now > 1e-6;
                 if !reverb_audible && reverb_was_audible {
+                    if let Some(r) = ruimte.as_deref_mut() { r.reset(); }
                     fdn_lock.clear();
                     if let Some(ref mut rev) = *conv_lock {
                         rev.reset();
@@ -6408,6 +6420,10 @@ fn run_audio_thread(
                             _ => voice.c_div,
                         }
                     };
+                    // Ook bij galm op 0%: van bus wisselen tijdens het klinken zou de zwelkastfilters laten verspringen.
+                    if let Some(bus) = ruimte.as_deref().and_then(|r| r.bus(voice.stop_id, voice.pipe_num & !RELEASE_KEY_MASK)) {
+                        voice.c_bus = bus;
+                    }
                     // Laadverzoek dat eerder niet in de wachtrij paste (vol bij
                     // een tutti) alsnog insturen — hooguit 8 per callback (0.8.92).
                     // Tot 0.8.91 bleef zo'n stem voorgoed op zijn startbuffer
@@ -6638,7 +6654,8 @@ fn run_audio_thread(
                     {
                         let alpha = swell_dsp::block_alpha(bn, sample_rate, swell_dsp::TAU_S);
                         for idx in 0..32 {
-                            let target = div_gains.get(idx).copied().unwrap_or(1.0);
+                            let bron = ruimte.as_deref().map_or(idx, |r| r.ouder(idx));
+                            let target = div_gains.get(bron).copied().unwrap_or(1.0);
                             let g_prev = swell_g[idx];
                             let moved = g_prev != target;
                             if moved {
@@ -6653,7 +6670,7 @@ fn run_audio_thread(
                                 // voelt als "onderaan niets, bovenaan ineens veel". 1500 Hz houdt
                                 // de voorgaande dB-mapping intact en laat het volume-effect eerder
                                 // doorkomen; HW/GO-conventie is overwegend dB-sturing.
-                                let (min_db, cutoff_closed) = swell_cfgs.get(idx).copied().unwrap_or((-20.0, 1500.0));
+                                let (min_db, cutoff_closed) = swell_cfgs.get(bron).copied().unwrap_or((-20.0, 1500.0));
                                 swell_vol[idx] = swell_dsp::volume(min_db, g);
                                 let bypass = g >= swell_dsp::BYPASS_ABOVE;
                                 swell_bypass[idx] = bypass;
@@ -6803,7 +6820,7 @@ fn run_audio_thread(
                     reduceer_deeltabellen(
                         &mut blk_div_l, &mut blk_div_r,
                         &blk_part_l, &blk_part_r,
-                        echte_stukken, (n_real_divs + n_enclosure_buses).clamp(1, 32), bn,
+                        echte_stukken, (n_real_divs + n_enclosure_buses).max(ruimte.as_deref().map_or(0, |r| r.eind())).clamp(1, 32), bn,
                     );
                     ns_pass[3] += t_pas.elapsed().as_nanos();
 
@@ -6822,6 +6839,7 @@ fn run_audio_thread(
                         // naar de toegewezen fysieke kanalen. Som ook tot mono voor de galm.
                         let mut sum_l = 0.0f32;
                         let mut sum_r = 0.0f32;
+                        if ruimte.is_some() { ruimte_invoer = [[0.0; 2]; 32]; }
                         for idx in 0..32 {
                             let l_raw = div_l[idx];
                             let r_raw = div_r[idx];
@@ -6837,7 +6855,7 @@ fn run_audio_thread(
                             // 'primen' zodat het zonder sprong invalt zodra de
                             // trede weer sluit.
                             // Kastbus: routing en wind van de ouderdivisie (0.8.92).
-                            let pidx = bus_ouder[idx];
+                            let pidx = bus_ouder[ruimte.as_deref().map_or(idx, |r| r.ouder(idx))];
                             let (lf, rf) = match swell_flt.get_mut(idx) {
                                 Some((fl, fr)) if swell_bypass[idx] => {
                                     fl.prime(l_raw);
@@ -6868,6 +6886,7 @@ fn run_audio_thread(
                             let vol = swell_vol[idx];
                             let l = lf * vol * gain;
                             let r = rf * vol * gain;
+                            if ruimte.is_some() { ruimte_invoer[idx] = [l, r]; }
                             sum_l += l;
                             sum_r += r;
 
@@ -6925,7 +6944,11 @@ fn run_audio_thread(
                         // mix 0 — puur weggegooid rekenwerk. Bij mix 0 is er ook geen
                         // staart om te bewaren, dus overslaan is klik-vrij.
                         if reverb_mix_now > 1e-6 {
-                            if use_algo || conv_lock.is_none() {
+                            if let Some(r) = ruimte.as_deref_mut() {
+                                let (l, r) = r.galm(&ruimte_invoer);
+                                wet_l = l * reverb_mix_now;
+                                wet_r = r * reverb_mix_now;
+                            } else if use_algo || conv_lock.is_none() {
                                 let (l, r) = fdn_lock.process_stereo(sum_l, sum_r);
                                 wet_l = l * reverb_mix_now;
                                 wet_r = r * reverb_mix_now;

@@ -553,6 +553,12 @@ pub struct OrganSettings {
     /// De galm in de opnamen sterft na een korte noot natuurlijk uit, zelfde regel (bestaand uit, nieuw aan).
     #[serde(default)]
     pub natuurlijke_uitklank: Option<bool>,
+    /// Schakelgeluiden van koppels en tremulanten uit de akoestische configuratie. Ontbreekt = uit.
+    #[serde(default)]
+    pub schakelgeluiden_van_set: Option<bool>,
+    /// Ruimtelijke galm uit de akoestische configuratie. Ontbreekt = uit.
+    #[serde(default)]
+    pub ruimte_van_set: Option<bool>,
     /// Registers die bij het laden van dit orgel worden overgeslagen (F2), als `"{manuaal}_{register}"`.
     /// Leeg = alles laden. Bestaande orgels hebben dit veld niet en laden dus alles.
     #[serde(default)]
