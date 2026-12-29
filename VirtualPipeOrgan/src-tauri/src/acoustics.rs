@@ -23,6 +23,10 @@ use tracing::{info, warn};
 pub const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
 pub const FORMAT_NEUTRAL: &str = "jm-orgue.acoustics";
 pub const SCHEMA_VERSION: u32 = 1;
+/// De naam voor beeld en logboek: van elk bekend formaat dezelfde.
+fn neutraal(f: &str) -> String {
+    if formaat_bekend(f) { FORMAT_NEUTRAL.into() } else { f.into() }
+}
 /// Oudere exporters zetten een eigen voorvoegsel voor `acoustics`; de inhoud is dezelfde.
 fn formaat_bekend(f: &str) -> bool {
     f.strip_prefix("jm-orgue.").is_some_and(|r| r == "acoustics" || r.ends_with("-acoustics"))
@@ -552,7 +556,7 @@ pub fn enclosure_index_from_name(name: &str, summary: Option<&AcousticsSummaryDt
 /// User organ projects share the source reader's validation and display rules.
 pub fn samenvatting(cfg: &AcousticsConfig, odf_stops: &HashMap<u32, Vec<usize>>) -> AcousticsSummaryDto {
     let mut dto = AcousticsSummaryDto::default();
-    dto.format = cfg.format.clone();
+    dto.format = neutraal(&cfg.format);
     dto.schema_version = cfg.schema_version;
     if !cfg.activation.mode.is_empty() { dto.activation_mode = cfg.activation.mode.clone(); }
     let v = valideer(&cfg, odf_stops);
@@ -596,7 +600,7 @@ pub fn samenvatting(cfg: &AcousticsConfig, odf_stops: &HashMap<u32, Vec<usize>>)
 pub fn laad_voor_odf(odf_path: &Path, odf_stops: &HashMap<u32, Vec<usize>>) -> (Option<AcousticsConfig>, Option<AcousticsSummaryDto>) {
     let Some(r) = AcousticsRef::from_odf(odf_path) else { return (None, None) };
     let organ_dir = odf_path.parent().unwrap_or(Path::new(".")).to_path_buf();
-    let mut dto = AcousticsSummaryDto { format: r.format.clone(), schema_version: r.schema_version, activation_mode: r.activation.clone(), ..Default::default() };
+    let mut dto = AcousticsSummaryDto { format: neutraal(&r.format), schema_version: r.schema_version, activation_mode: r.activation.clone(), ..Default::default() };
     let json_path = match veilig_pad(&organ_dir, &r.configuration_file) {
         Ok(p) => p,
         Err(msg) => { dto.error = Some(msg); warn!("Akoestische configuratie: {}", dto.error.as_deref().unwrap_or("")); return (None, Some(dto)); }
@@ -622,7 +626,7 @@ pub fn laad_voor_odf(odf_path: &Path, odf_stops: &HashMap<u32, Vec<usize>>) -> (
     }
     info!(
         "Akoestische configuratie geladen: {} (schema {}, {}): {} zwelkasten, {} ranks ({} in een kast), {} van {} pijpbindingen passend, {} impulsresponsen, {} mengroutes, {} uitgangen, {} effectregisters; {} opmerkingen",
-        cfg.format, cfg.schema_version, dto.activation_mode, dto.enclosures.len(), dto.ranks, dto.ranks_in_enclosure,
+        dto.format, cfg.schema_version, dto.activation_mode, dto.enclosures.len(), dto.ranks, dto.ranks_in_enclosure,
         dto.bound_pipes, dto.pipe_bindings, dto.impulse_responses.len(), dto.mix_groups, dto.outputs, dto.effect_registers, dto.warnings.len()
     );
     for w in &dto.warnings { warn!("Akoestische configuratie: {}", w); }
@@ -649,6 +653,7 @@ mod tests {
         let txt = "[Organ]\nChurchName=X\n\n[JMOrgueAcoustics]\nFormat=jm-orgue.oud-acoustics\nSchemaVersion=1\nConfigurationFile=JM-ACOUSTICS.json\nActivation=ExportOnly\n";
         let r = AcousticsRef::from_odf_text(txt).unwrap();
         assert!(formaat_bekend(&r.format));
+        assert_eq!(neutraal(&r.format), FORMAT_NEUTRAL);
         assert!(!formaat_bekend("anders.acoustics") && !formaat_bekend("jm-orgue.console"));
         assert_eq!(r.schema_version, 1);
         assert_eq!(r.configuration_file, "JM-ACOUSTICS.json");
