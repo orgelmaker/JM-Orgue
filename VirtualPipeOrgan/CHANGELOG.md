@@ -4,12 +4,15 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
-## [Nog niet uitgebracht]
+## [1.1.11] - 2026-12-30
 
 ### Bediening
 - **Setzerbalk inleren op het tabblad Knoppen inleren.** De cijfers 0–9 staan nu in dezelfde lijst als SET, +1, −1 en de geheugenniveaus. Druk je daarna op een ingeleerde knop, dan licht de regel op.
 - **Inleren van consoleknoppen reageert weer.** Het venster stond tijdens het wachten stil, zodat er niets te zien was, en knoppen via Bluetooth werden niet gehoord. Nu zie je de aanwijzing, of het gelukt is, en kun je annuleren. Dezelfde knop twee keer inleren voert de actie niet meer dubbel uit.
 - **Setzernummer gelijk op alle schermen.** Nummer, geheugenniveau en SET lopen op extra schermen mee met het hoofdscherm, en andersom. Op een smal scherm blijft het nummer in beeld. Ga je naar de instellingen en terug, dan staat het nummer er nog.
+
+### Handleiding
+- De handleiding beschrijft het inleren van de setzerknoppen in alle zeven talen.
 
 ## [1.1.10] - 2026-12-29
 
