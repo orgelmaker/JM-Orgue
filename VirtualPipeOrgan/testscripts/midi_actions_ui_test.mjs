@@ -34,7 +34,7 @@ window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
  if(command==='get_crescendo_claims') return [];
  if(command==='get_organ_info') return window.__test.backend??null;
  if(command==='toggle_stop'&&window.__test.traag) await new Promise(r=>setTimeout(r,args.stopId==='project_1'?120:0));
- if(command==='report_setzer_state') return null;
+ if(command==='report_setzer_state'||command==='get_setzer_state') return null;
  window.__test.calls.push({command,args:JSON.parse(JSON.stringify(args||{}))});return null;
 }};
 window.__organ={id:'C:/fixtures/Large.jmorgan',divisions:[{name:'Manual',stops}],couplers:Array.from({length:512},(_,i)=>({

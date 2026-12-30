@@ -1981,10 +1981,14 @@ pub struct MidiRecording {
     pub stopped_elapsed: Option<f64>,
 }
 
-/// Spiegel van de setzerstand in het hoofdvenster (SetzerBar rapporteert via
-/// report_setzer_state); gelezen door GET /state van de afstandsbediening.
+/// De gedeelde setzerstand. Elke SetzerBar (hoofdvenster en extra schermen) meldt
+/// een wijziging via report_setzer_state; de andere vensters nemen die over en
+/// GET /state van de afstandsbediening leest hem.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SetzerMirror {
+    /// Orgel waar deze stand bij hoort; leeg = nog geen stand gemeld.
+    #[serde(default)]
+    pub organ: String,
     pub level: u8,
     pub preset: i32,
     pub set_mode: bool,
@@ -1993,7 +1997,7 @@ pub struct SetzerMirror {
 
 impl Default for SetzerMirror {
     fn default() -> Self {
-        Self { level: 1, preset: -1, set_mode: false, data: vec![false; 10] }
+        Self { organ: String::new(), level: 1, preset: -1, set_mode: false, data: vec![false; 10] }
     }
 }
 
@@ -2649,84 +2653,42 @@ impl AppState {
                         tracing::info!("MIDI preset bindings updated");
                     }
                     MidiCommand::LearnPresetBinding(preset_num, response_tx) => {
-                        // Wacht op het eerste BRUIKBARE MIDI-bericht en leer dat als
-                        // piston-trigger. Een ControlChange telt alleen mee bij een
-                        // duidelijke knopwaarde (0 of 127): een zwel- of crescendo-
-                        // pedaal loopt door alle tussenwaarden en hoort geen piston
-                        // te worden. Tussenwaarden slaan we over en we blijven
-                        // luisteren tot de deadline, zodat een pedaalbeweging het
-                        // inleren niet meteen afbreekt.
-                        if let Some(ref rx) = midi_receiver {
-                            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-                            let mut trigger: Option<MidiPresetTrigger> = None;
-                            loop {
-                                let resterend = deadline.saturating_duration_since(std::time::Instant::now());
-                                if resterend.is_zero() { break; }
-                                match rx.recv_timeout(resterend) {
-                                    Ok(MidiMessage::NoteOn { channel, note, .. }) => {
-                                        trigger = Some(MidiPresetTrigger::Note { channel: Some(channel), note });
-                                        break;
-                                    }
-                                    Ok(MidiMessage::ControlChange { channel, controller, value }) => {
-                                        if value == 0 || value == 127 {
-                                            trigger = Some(MidiPresetTrigger::ControlChange {
-                                                channel: Some(channel),
-                                                controller,
-                                                value,
-                                            });
-                                            break;
-                                        }
-                                        tracing::debug!(
-                                            "Inleren piston {}: CC{} waarde {} overgeslagen (geen knopwaarde, lijkt een pedaal)",
-                                            preset_num, controller, value);
-                                    }
-                                    Ok(MidiMessage::ProgramChange { channel, program }) => {
-                                        trigger = Some(MidiPresetTrigger::ProgramChange {
-                                            channel: Some(channel),
-                                            program,
-                                        });
-                                        break;
-                                    }
-                                    // System Exclusive (0.7.47): speeltafels die hun
-                                    // registers en pistons zo melden zijn nu gewoon
-                                    // in te leren. Een leeg bericht negeren we —
-                                    // dat zijn statusvragen van de driver.
-                                    Ok(MidiMessage::SysEx(data)) => {
-                                        if !data.is_empty() {
-                                            trigger = Some(MidiPresetTrigger::SysEx { data });
-                                            break;
-                                        }
-                                    }
-                                    Ok(_) => {}
-                                    Err(_) => break,
-                                }
-                            }
+                        // Zelfde aanpak als LearnSingleNote: luisteren naar USB én Bluetooth/test,
+                        // releases van klinkende noten doorsturen en af te breken vanuit de UI.
+                        let forward = |m: MidiMessage| Self::handle_midi_message(
+                            m, &audio_player, &organ_definition, &loaded_organ_info, &drawn_stops,
+                            &midi_mappings, &active_couplers, &swell_bindings, &division_gains, &held_notes,
+                            false,
+                        );
+                        EEN_TOETS_STOP.store(false, std::sync::atomic::Ordering::Relaxed);
+                        EEN_TOETS_BEZIG.store(true, std::sync::atomic::Ordering::Relaxed);
+                        let trigger = Self::wacht_op_knop(
+                            midi_receiver.as_ref(), &ble_message_rx, std::time::Duration::from_secs(20),
+                            &forward, &EEN_TOETS_STOP,
+                        );
+                        EEN_TOETS_BEZIG.store(false, std::sync::atomic::Ordering::Relaxed);
+                        EEN_TOETS_STOP.store(false, std::sync::atomic::Ordering::Relaxed);
 
-                            if let Some(ref trig) = trigger {
-                                // If we learned a trigger, save the binding (max 4 per action)
-                                let mut bindings = preset_bindings.write();
-                                let count = bindings.iter().filter(|b| b.preset_num == preset_num).count();
-                                if count < 4 {
-                                    bindings.push(MidiPresetBinding {
-                                        preset_num,
-                                        trigger: trig.clone(),
-                                    });
-                                    tracing::info!("Learned MIDI binding {}/{} for action {}: {:?}", count + 1, 4, preset_num, trig);
-                                } else {
-                                    tracing::warn!("Max 4 MIDI bindings reached for action {}", preset_num);
-                                }
-                                drop(bindings);
-                                // Verse binding = verse flankstand.
-                                preset_cc_gate.reset();
+                        if let Some(ref trig) = trigger {
+                            let binding = MidiPresetBinding { preset_num, trigger: trig.clone() };
+                            let mut bindings = preset_bindings.write();
+                            let count = bindings.iter().filter(|b| b.preset_num == preset_num).count();
+                            if bindings.contains(&binding) {
+                                // Dezelfde knop nog eens: een tweede koppeling zou de actie dubbel uitvoeren.
+                                tracing::info!("MIDI-koppeling voor actie {} bestond al: {:?}", preset_num, trig);
+                            } else if count < 4 {
+                                bindings.push(binding);
+                                tracing::info!("Learned MIDI binding {}/{} for action {}: {:?}", count + 1, 4, preset_num, trig);
                             } else {
-                                tracing::info!("MIDI learn timed out for preset {}", preset_num);
+                                tracing::warn!("Max 4 MIDI bindings reached for action {}", preset_num);
                             }
-
-                            let _ = response_tx.send(trigger);
+                            drop(bindings);
+                            // Verse binding = verse flankstand.
+                            preset_cc_gate.reset();
                         } else {
-                            tracing::warn!("No MIDI connection for learning preset");
-                            let _ = response_tx.send(None);
+                            tracing::info!("MIDI learn timed out or cancelled for preset {}", preset_num);
                         }
+                        let _ = response_tx.send(trigger);
                     }
                     MidiCommand::LearnSwellPedal(division_name, division_index, response_tx) => {
                         tracing::info!("Learning swell pedal for {}: move pedal to lowest position", division_name);
@@ -3306,6 +3268,43 @@ impl AppState {
                     continue;
                 }
                 Err(_) => continue, // time-out van deze ronde: opnieuw proberen tot `timeout`
+            }
+        }
+        None
+    }
+
+    /// Wacht op de eerste BRUIKBARE knopdruk voor een consoleknop, via USB of Bluetooth. Een ControlChange telt
+    /// alleen mee bij een duidelijke knopwaarde (0 of 127): een zwel- of crescendopedaal loopt door alle
+    /// tussenwaarden en hoort geen piston te worden. Losgelaten toetsen gaan door naar de audio, anders blijven
+    /// klinkende noten hangen. Berichten van vóór het inleren tellen niet mee.
+    fn wacht_op_knop(
+        usb_rx: Option<&Receiver<MidiMessage>>,
+        ble_rx: &Receiver<MidiMessage>,
+        timeout: std::time::Duration,
+        forward: &dyn Fn(MidiMessage),
+        stop: &std::sync::atomic::AtomicBool,
+    ) -> Option<MidiPresetTrigger> {
+        let is_release = |m: &MidiMessage| matches!(m, MidiMessage::NoteOff { .. } | MidiMessage::NoteOn { velocity: 0, .. });
+        while let Ok(m) = Self::recv_any_midi(usb_rx, ble_rx, std::time::Duration::ZERO) {
+            if is_release(&m) { forward(m); }
+        }
+        let start = std::time::Instant::now();
+        while start.elapsed() < timeout {
+            if stop.load(std::sync::atomic::Ordering::Relaxed) { return None; }
+            match Self::recv_any_midi(usb_rx, ble_rx, std::time::Duration::from_millis(100)) {
+                Ok(m) if is_release(&m) => forward(m),
+                Ok(MidiMessage::NoteOn { channel, note, .. }) => {
+                    return Some(MidiPresetTrigger::Note { channel: Some(channel), note });
+                }
+                Ok(MidiMessage::ControlChange { channel, controller, value }) if value == 0 || value == 127 => {
+                    return Some(MidiPresetTrigger::ControlChange { channel: Some(channel), controller, value });
+                }
+                Ok(MidiMessage::ProgramChange { channel, program }) => {
+                    return Some(MidiPresetTrigger::ProgramChange { channel: Some(channel), program });
+                }
+                // Een leeg SysEx-bericht is een statusvraag van de driver.
+                Ok(MidiMessage::SysEx(data)) if !data.is_empty() => return Some(MidiPresetTrigger::SysEx { data }),
+                Ok(_) | Err(_) => {}
             }
         }
         None
@@ -5860,6 +5859,9 @@ mod rt_overloop_tests;
 mod crescendo_tests;
 
 
+#[cfg(test)]
+#[path = "state_tests/knop_inleren_tests.rs"]
+mod knop_inleren_tests;
 #[cfg(test)]
 #[path = "state_tests/piston_flank_tests.rs"]
 mod piston_flank_tests;

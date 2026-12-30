@@ -676,6 +676,7 @@
   $: GLOBAL_ACTIONS = [
     { code: 10, name: $t('pistons.set') },
     { code: 11, name: $t('pistons.general_cancel') },
+    ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ code: n, name: $t('pistons.digit').replace('{n}', String(n)) })),
     { code: 12, name: $t('pistons.preset_prev') },
     { code: 13, name: $t('pistons.preset_next') },
     { code: 14, name: $t('pistons.preset_minus_10') },
@@ -707,13 +708,39 @@
     } catch (e) {}
   }
 
+  // Terugmelding in de lijst: de uitslag van het inleren, en welke ingeleerde
+  // knop er net is ingedrukt (alleen te zien zolang de setzerbalk niet in beeld is).
+  let leerUitslag = null; // { code, gelukt }
+  let leerGeannuleerd = false;
+  let ingedrukteActie = null;
+  let ingedruktTimer = null;
+  function annuleerActieLeren() {
+    leerGeannuleerd = true;
+    invoke('cancel_keyboard_note_learn').catch(() => {});
+  }
+  onMount(() => {
+    let weg = false;
+    let stop = null;
+    listen('jm-orgue:midi-actie', ({ payload }) => {
+      ingedrukteActie = payload;
+      clearTimeout(ingedruktTimer);
+      ingedruktTimer = setTimeout(() => { ingedrukteActie = null; }, 900);
+    }).then((s) => { if (weg) s(); else stop = s; }).catch(() => {});
+    return () => { weg = true; stop?.(); clearTimeout(ingedruktTimer); };
+  });
+
   async function learnGlobalAction(actionCode) {
+    if ((actionBound[actionCode] || 0) >= 4) { alert(tx('midi.max_signals_alert')); return; }
     globalLearningAction = actionCode;
+    leerUitslag = null;
+    leerGeannuleerd = false;
     try {
-      await invoke('learn_preset_binding', { presetNum: actionCode });
+      const geleerd = await invoke('learn_preset_binding', { presetNum: actionCode });
       await refreshMidiBindingsFull();
+      if (!leerGeannuleerd) leerUitslag = { code: actionCode, gelukt: !!geleerd };
     } catch (e) {
       console.error('Global MIDI learn failed:', e);
+      leerUitslag = { code: actionCode, gelukt: false };
     } finally {
       globalLearningAction = null;
     }
@@ -10338,13 +10365,13 @@
                     {$t('pistons.learn_prompt')}
                   </p>
                 {/if}
-                <div class="fb-learn-list" style="margin-top: 0.4rem;">
+                <div class="fb-learn-list" style="margin-top: 0.4rem; max-height: 65vh;">
                   {#each GLOBAL_ACTIONS as a (a.code)}
-                    <div class="fb-learn-row" class:learning={globalLearningAction === a.code}>
+                    <div class="fb-learn-row" data-actie={a.code} class:learning={globalLearningAction === a.code} class:ingedrukt={ingedrukteActie === a.code}>
                       <span class="fb-learn-name">{a.name}</span>
-                      <span class="fb-learn-note">{actionBound[a.code] ? $t('pistons.learned') : '—'}</span>
-                      <button class="btn btn-ghost btn-sm" on:click={() => learnGlobalAction(a.code)} disabled={globalLearningAction != null}>
-                        {globalLearningAction === a.code ? '…' : $t('learn.learn')}
+                      <span class="fb-learn-note" class:mislukt={leerUitslag?.code === a.code && !leerUitslag.gelukt}>{leerUitslag?.code === a.code && !leerUitslag.gelukt ? $t('pistons.learn_none') : actionBound[a.code] ? $t('pistons.learned') : '—'}</span>
+                      <button class="btn btn-ghost btn-sm" on:click={() => globalLearningAction === a.code ? annuleerActieLeren() : learnGlobalAction(a.code)} disabled={globalLearningAction != null && globalLearningAction !== a.code}>
+                        {globalLearningAction === a.code ? $t('actions.cancel') : $t('learn.learn')}
                       </button>
                       <button class="btn btn-ghost btn-sm" on:click={() => clearGlobalAction(a.code)} disabled={!actionBound[a.code] || globalLearningAction != null} title={$t('pistons.clear_binding')}>×</button>
                     </div>

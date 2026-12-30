@@ -47,6 +47,53 @@
 
   // Context menu state
   let contextMenu = null; // { x, y, action }
+  // Terugmelding bij het inleren: { action, stand: 'wacht' | 'klaar' | 'niets' | 'fout' }
+  let leer = null;
+  let leerTimer = null;
+
+  // ---- Eén setzerstand voor alle schermen ----
+  // Hoofdvenster en extra schermen hebben elk een eigen setzerbalk. Een
+  // wijziging gaat via de backend naar de andere; een balk die in beeld komt
+  // haalt eerst de lopende stand op.
+  const venster = `${Date.now()}-${Math.random()}`;
+  let standOrgel = '';      // orgel waarvoor de stand is opgehaald; pas dan melden
+  let gemeldeStand = '';
+  let gemeldeData = '';
+  let stopStandSeintje = null;
+
+  function neemStandOver(stand) {
+    memoryLevel = stand.level;
+    currentPreset = stand.preset;
+    setMode = stand.set_mode;
+    if (setMode) copyMode = false;
+    gemeldeStand = JSON.stringify([organId, memoryLevel, currentPreset, setMode]);
+    // Een ander scherm kan een combinatie hebben opgeslagen.
+    loadPresetsFromKey(keyForLevel(memoryLevel));
+  }
+
+  async function haalStandOp(id) {
+    let stand = null;
+    try { stand = await invoke('get_setzer_state'); } catch (e) {}
+    if (vernietigd || id !== organId) return;
+    if (stand?.organ === id) neemStandOver(stand);
+    standOrgel = id;
+  }
+
+  function meldStand(id, level, preset, set, data) {
+    if (!id || standOrgel !== id) return;
+    const stand = JSON.stringify([id, level, preset, set]);
+    const bezet = JSON.stringify(data);
+    const alleenData = stand === gemeldeStand;
+    // Alleen het hoofdvenster meldt losse wijzigingen van de bezette cijfers.
+    if (alleenData && (!consumeMidiTriggers || bezet === gemeldeData)) return;
+    gemeldeStand = stand;
+    gemeldeData = bezet;
+    invoke('report_setzer_state', { organ: id, level, preset, setMode: set, data, bron: venster, alleenData }).catch(() => {});
+  }
+
+  function bijOpslagWijziging(e) {
+    if (e.key && e.key === storageKey) loadPresetsFromKey(storageKey);
+  }
 
   // Alleen het hoofdvenster consumeert MIDI-preset-triggers: het kanaal is
   // consumerend (try_recv), dus een tweede poller (extra registerpaneel) zou
@@ -140,6 +187,13 @@
   let balkEl;
   let volCompact = false;
   let nodigVol = 0;
+  // Breedte van de compacte volumeknop: het nummer blijft daar links van staan.
+  let volBreedte = 0;
+  async function meetVolumeknop() {
+    await tick();
+    volBreedte = (volCompact && balkEl?.querySelector('.volume.compact')?.offsetWidth) || 0;
+  }
+  $: meetVolumeknop(volCompact, volume);
   let balkObserver = null;
   // De balk is een (onzichtbaar) horizontaal schuifvlak, dus scrollWidth is
   // de breedte die de inhoud nodig heeft en clientWidth wat er is.
@@ -205,6 +259,10 @@
         .then((stop) => { if (vernietigd) stop(); else stopTriggerSeintje = stop; })
         .catch(() => {});
     }
+    listen('jm-orgue:setzer-stand', ({ payload }) => {
+      if (payload.bron !== venster && payload.stand.organ === organId) neemStandOver(payload.stand);
+    }).then((stop) => { if (vernietigd) stop(); else stopStandSeintje = stop; }).catch(() => {});
+    window.addEventListener('storage', bijOpslagWijziging);
     crescPollInterval = setInterval(pollCrescendoState, 100);
     // Close context menu on click elsewhere
     window.addEventListener('click', closeContextMenu);
@@ -218,6 +276,10 @@
   onDestroy(() => {
     vernietigd = true;
     if (stopTriggerSeintje) stopTriggerSeintje();
+    if (stopStandSeintje) stopStandSeintje();
+    if (leerTimer) clearTimeout(leerTimer);
+    if (leer?.stand === 'wacht') annuleerInleren();
+    window.removeEventListener('storage', bijOpslagWijziging);
     if (balkObserver) balkObserver.disconnect();
     if (pollInterval) clearInterval(pollInterval);
     if (crescPollInterval) clearInterval(crescPollInterval);
@@ -423,12 +485,9 @@
     return (p.stops && p.stops.length > 0) || (p.couplers && p.couplers.length > 0);
   });
 
-  // Spiegel voor de afstandsbediening (GET /state); alleen het hoofdvenster
-  // rapporteert (zelfde vlag als de MIDI-poll). Vuurt bij elke wijziging van
-  // niveau/preset/SET-stand/bezette cijfers.
-  $: if (consumeMidiTriggers && organId) {
-    invoke('report_setzer_state', { level: memoryLevel, preset: currentPreset, setMode, data: dataFlags }).catch(() => {});
-  }
+  // Voor de andere schermen en de afstandsbediening (GET /state). Vuurt bij
+  // elke wijziging van niveau/preset/SET-stand/bezette cijfers.
+  $: meldStand(standOrgel && organId, memoryLevel, currentPreset, setMode, dataFlags);
 
   // Context menu handling
   function showContextMenu(e, actionCode) {
@@ -441,6 +500,8 @@
   }
 
   function showContextMenuAt(actionCode) {
+    if (leer?.stand === 'wacht') return; // er loopt al een inleer
+    loadMidiBindingCounts(); // een ander scherm of tabblad kan hebben ingeleerd
     // Positie midden op scherm — werkt voor zowel rechtermuis als touch long-press
     contextMenu = {
       x: Math.round(window.innerWidth / 2 - 80),
@@ -461,15 +522,23 @@
       alert(tx('midi.max_signals_alert'));
       return;
     }
+    if (leerTimer) clearTimeout(leerTimer);
+    leer = { action: actionCode, stand: 'wacht' };
+    let stand = 'fout';
     try {
-      const result = await invoke('learn_preset_binding', { presetNum: actionCode });
-      if (result) {
-        midiBindings[actionCode] = (midiBindings[actionCode] || 0) + 1;
-        midiBindings = midiBindings; // trigger reactivity
-      }
+      stand = (await invoke('learn_preset_binding', { presetNum: actionCode })) ? 'klaar' : 'niets';
+      await loadMidiBindingCounts();
     } catch (e) {
       console.error('MIDI learn failed:', e);
     }
+    if (vernietigd || !leer) return; // geannuleerd
+    leer = { action: actionCode, stand };
+    leerTimer = setTimeout(() => { leer = null; }, 4000);
+  }
+
+  function annuleerInleren() {
+    leer = null;
+    invoke('cancel_keyboard_note_learn').catch(() => {});
   }
 
   // Clear MIDI bindings for an action
@@ -552,6 +621,8 @@
       loadMidiBindingCounts();
       currentPreset = -1;
       setMode = false;
+      standOrgel = '';
+      haalStandOp(organId);
     }
   }
 </script>
@@ -639,7 +710,7 @@
   </div>
 
   <!-- Digital display -->
-  <div class="setzer-display" title={$t('setzer.preset_number')}>
+  <div class="setzer-display" style="right: {volBreedte}px" title={$t('setzer.preset_number')}>
     {copyMode ? '>' + String(copyBank * 10).padStart(3, '0') : (currentPreset >= 0 ? String(currentPreset).padStart(3, '0') : '---')}
   </div>
 
@@ -713,7 +784,42 @@
   </div>
 {/if}
 
+{#if leer}
+  <div class="setzer-leer" role="status" data-testid="setzer-leer" class:fout={leer.stand === 'niets' || leer.stand === 'fout'}>
+    <span>{leer.stand === 'wacht' ? $t('pistons.learn_prompt') : leer.stand === 'klaar' ? $t('pistons.learned') : $t('pistons.learn_none')}</span>
+    {#if leer.stand === 'wacht'}<button on:click={annuleerInleren}>{$t('actions.cancel')}</button>{/if}
+  </div>
+{/if}
+
 <style>
+  .setzer-leer {
+    position: fixed;
+    left: 50%;
+    bottom: 70px;
+    transform: translateX(-50%);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    max-width: calc(100vw - 2rem);
+    padding: 0.7rem 1rem;
+    background: var(--menu-bg);
+    color: var(--menu-text);
+    border: 2px solid var(--primary);
+    border-radius: 6px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+    font-size: 0.9rem;
+  }
+  .setzer-leer.fout { border-color: #ff5050; }
+  .setzer-leer button {
+    padding: 0.35rem 0.8rem;
+    border: 1px solid var(--menu-border);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
   .setzer-bar {
     display: flex;
     align-items: center;
@@ -860,6 +966,11 @@
 
   /* Digital display */
   .setzer-display {
+    /* Op een smal extra scherm schuift de balk: het nummer blijft dan staan,
+       links van de compacte volumeknop (`right` volgt diens breedte). */
+    position: sticky;
+    z-index: 1;
+    flex-shrink: 0;
     min-width: 52px;
     height: 34px;
     display: flex;

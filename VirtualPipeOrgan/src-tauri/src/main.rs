@@ -533,6 +533,7 @@ fn main() {
             // eens per seconde, en mag zijn acties dan niet kwijtraken.
             {
                 let st = state.clone();
+                let app_handle = app.handle().clone();
                 std::thread::spawn(move || loop {
                     std::thread::sleep(std::time::Duration::from_millis(40));
                     let zichtbaar = st.preset_poll_seen.read().is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(1500));
@@ -540,6 +541,8 @@ fn main() {
                         continue;
                     }
                     while let Some(code) = st.poll_preset_trigger() {
+                        // De inleerlijst licht de regel van de ingedrukte knop op.
+                        let _ = tauri::Emitter::emit(&app_handle, "jm-orgue:midi-actie", code);
                         if let Err(e) = commands::midi_actie_zonder_setzer(&st, code) {
                             tracing::warn!("MIDI-actie {} zonder setzerbalk: {}", code, e);
                         }
@@ -573,6 +576,7 @@ fn main() {
             commands::restart_for_asio,
             // Afstandsbediening in het netwerk (0.7.38)
             commands::report_setzer_state,
+            commands::get_setzer_state,
             remote::get_remote_status,
             remote::set_remote_enabled,
             remote::new_remote_token,

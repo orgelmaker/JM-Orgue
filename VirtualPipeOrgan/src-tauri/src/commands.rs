@@ -2684,9 +2684,12 @@ pub fn get_midi_mappings(state: State<AppState>) -> Vec<MidiMappingDto> {
 }
 
 #[tauri::command]
-pub fn learn_midi_channel(state: State<AppState>, division: String) -> Result<Option<u8>, String> {
+pub async fn learn_midi_channel(state: State<'_, AppState>, division: String) -> Result<Option<u8>, String> {
     info!("Learning MIDI channel for division: {}", division);
-    state.learn_midi_channel(&division)
+    let st = state.inner().clone();
+    tokio::task::spawn_blocking(move || st.learn_midi_channel(&division))
+        .await
+        .map_err(|e| format!("Kanaal inleren mislukt: {}", e))?
 }
 
 /// Per MIDI-invoerapparaat een vast kanaal instellen (0.9.26): apparaatnaam →
@@ -2717,11 +2720,14 @@ pub struct LearnedKeyboardRangeDto {
 /// Learn keyboard range for a division (two-note)
 /// Press lowest key, then highest key
 #[tauri::command]
-pub fn learn_keyboard_range(state: State<AppState>, division: String, first_sample_note: u8) -> Result<Option<LearnedKeyboardRangeDto>, String> {
+pub async fn learn_keyboard_range(state: State<'_, AppState>, division: String, first_sample_note: u8) -> Result<Option<LearnedKeyboardRangeDto>, String> {
     info!("Learning keyboard range for division: {} (first_sample_note={})", division, first_sample_note);
     info!("Press the LOWEST key on your keyboard, then the HIGHEST key");
 
-    let result = state.learn_keyboard_range(&division, first_sample_note)?;
+    let st = state.inner().clone();
+    let result = tokio::task::spawn_blocking(move || st.learn_keyboard_range(&division, first_sample_note))
+        .await
+        .map_err(|e| format!("Klavierinleren mislukt: {}", e))??;
 
     Ok(result.map(|r| LearnedKeyboardRangeDto {
         channel: r.channel,
@@ -2890,9 +2896,13 @@ pub fn get_preset_bindings(state: State<AppState>) -> Vec<PresetBindingDto> {
 }
 
 #[tauri::command]
-pub fn learn_preset_binding(state: State<AppState>, preset_num: u32) -> Result<Option<String>, String> {
+pub async fn learn_preset_binding(state: State<'_, AppState>, preset_num: u32) -> Result<Option<String>, String> {
+    // Buiten de hoofdthread wachten: anders staat het venster stil en ziet de gebruiker de aanwijzing niet.
     info!("Learning MIDI binding for preset: {}", preset_num);
-    let result = state.learn_preset_binding(preset_num)?;
+    let st = state.inner().clone();
+    let result = tokio::task::spawn_blocking(move || st.learn_preset_binding(preset_num))
+        .await
+        .map_err(|e| format!("Knop inleren mislukt: {}", e))??;
     Ok(result.map(|_| "Learned".to_string()))
 }
 
@@ -2910,11 +2920,27 @@ pub fn poll_preset_trigger(state: State<AppState>) -> Option<u32> {
     state.poll_preset_trigger()
 }
 
-/// Setzerstand van het hoofdvenster spiegelen (voor GET /state van de
-/// afstandsbediening). Tauri 2 zet het camelCase-argument setMode om.
+/// Setzerstand van een venster vastleggen en aan de andere vensters melden. `bron` is het venster dat meldt, zodat
+/// het zijn eigen bericht kan overslaan. Met `alleen_data` zijn alleen de bezette cijfers veranderd (voor de
+/// afstandsbediening); dan blijft de stand zoals hij is en gaat er geen bericht uit.
 #[tauri::command]
-pub fn report_setzer_state(state: State<AppState>, level: u8, preset: i32, set_mode: bool, data: Vec<bool>) {
-    *state.setzer_mirror.write() = crate::state::SetzerMirror { level, preset, set_mode, data };
+#[allow(clippy::too_many_arguments)]
+pub fn report_setzer_state(app: tauri::AppHandle, state: State<AppState>, organ: String, level: u8, preset: i32,
+    set_mode: bool, data: Vec<bool>, bron: String, alleen_data: bool) {
+    use tauri::Emitter;
+    if alleen_data {
+        state.setzer_mirror.write().data = data;
+        return;
+    }
+    let stand = crate::state::SetzerMirror { organ, level, preset, set_mode, data };
+    *state.setzer_mirror.write() = stand.clone();
+    let _ = app.emit("jm-orgue:setzer-stand", serde_json::json!({ "stand": stand, "bron": bron }));
+}
+
+/// De gedeelde setzerstand, voor een setzerbalk die net in beeld komt.
+#[tauri::command]
+pub fn get_setzer_state(state: State<AppState>) -> crate::state::SetzerMirror {
+    state.setzer_mirror.read().clone()
 }
 
 // ============ Handmatig beheer van MIDI-koppelingen ============
@@ -5364,6 +5390,7 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
     state.held_notes.write().clear();
     *state.crescendo_active_stops.write() = Vec::new();
     *state.crescendo_stage.write() = 0;
+    *state.setzer_mirror.write() = Default::default();
     crate::state::CRESCENDO_HERSTART_VANAF_NUL.store(false, std::sync::atomic::Ordering::Relaxed);
     crate::state::zwel_nazending_leeg();
     crate::state::trede_filter_leeg();
@@ -11075,6 +11102,7 @@ pub fn do_load_samples_from_directory_locked(state: &AppState, directory: &str) 
     state.held_notes.write().clear();
     *state.crescendo_active_stops.write() = Vec::new();
     *state.crescendo_stage.write() = 0;
+    *state.setzer_mirror.write() = Default::default();
     crate::state::CRESCENDO_HERSTART_VANAF_NUL.store(false, std::sync::atomic::Ordering::Relaxed);
     crate::state::zwel_nazending_leeg();
     crate::state::trede_filter_leeg();
