@@ -1,6 +1,6 @@
-# Handleiding JM-Orgue 1.1.14
+# Handleiding JM-Orgue 1.1.15
 
-De handleiding voor versie 1.1.14 (december 2026) bestaat in alle zeven talen van het programma, met schermafdrukken in
+De handleiding voor versie 1.1.15 (december 2026) bestaat in alle zeven talen van het programma, met schermafdrukken in
 die taal. Open de PDF om te lezen of te printen.
 
 | Taal | PDF |
