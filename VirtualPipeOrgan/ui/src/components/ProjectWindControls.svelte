@@ -3,6 +3,7 @@
   // blok opnieuw getekend moet worden (testscripts/check_svelte_afhankelijkheden.mjs bewaakt dit).
   import { onMount, onDestroy, tick } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { t, vul } from '../lib/i18n.js';
   export let organId = '';
   export let sourceNames = {};
   export let stopNames = {};
@@ -55,34 +56,35 @@
   onMount(() => { const timer = setInterval(refresh, 1000); return () => clearInterval(timer); });
   onDestroy(() => { alive = false; ++request; });
   const percent = value => Math.round(Number(value || 0) * 100);
-  const sourceName = control => sourceNames[control.source_id] || `Bron ${[...new Set(controls.map(item => item.source_id))].indexOf(control.source_id) + 1}`;
+  const sourceName = (control, namen, alle, tekst) => namen[control.source_id]
+    || vul(tekst, { n: [...new Set(alle.map(item => item.source_id))].indexOf(control.source_id) + 1 });
 </script>
 
 {#if controls.length}
-  <section class="wind-controls" aria-label="Bronwindkleppen" data-testid="project-wind-controls">
-    <div class="heading"><div><span class="eyebrow">WINDVOORZIENING</span><h2>Bronwindkleppen</h2></div><span class="count">{controls.length} bedieningen</span></div>
-    <p>Registerkleppen volgen hun projectregister. Automatische regelaars volgen de bronbalg en besturingsketen. Zelfstandige klepstanden worden bij dit orgel bewaard.</p>
-    {#if !sourceModel}<p class="disabled-model">‘Windwerk van de set’ staat uit. Activeer dit in de orgelinstellingen en laad het orgel opnieuw om de kleppen te horen.</p>{/if}
+  <section class="wind-controls" aria-label={$t('organ_builder.wind.title')} data-testid="project-wind-controls">
+    <div class="heading"><div><span class="eyebrow">{$t('organ_builder.wind.eyebrow')}</span><h2>{$t('organ_builder.wind.title')}</h2></div><span class="count">{vul($t('organ_builder.wind.count'), { n: controls.length })}</span></div>
+    <p>{$t('organ_builder.wind.intro')}</p>
+    {#if !sourceModel}<p class="disabled-model">{$t('organ_builder.wind.model_off')}</p>{/if}
     <div class="controls">
       {#each controls as control (control.id)}
         {@const value = drafts[control.id] ?? values[control.id] ?? control.default_value}
         {@const linked = !!control.project_stop_ids?.length}
         <article data-control-id={control.id}>
-          <div class="control-title"><strong>{control.name}</strong><span>{control.kind === 'switch' ? 'Schakelaar' : 'Regelklep'}</span></div>
+          <div class="control-title"><strong>{control.name}</strong><span>{control.kind === 'switch' ? $t('organ_builder.wind.switch') : $t('organ_builder.wind.valve')}</span></div>
           {#if control.automatic}
-            <div class="automatic"><span>Automatische bronregeling</span><div class="automatic-value"><progress aria-label={control.name} max="1" value={value}></progress><output>{control.kind === 'switch' ? value >= .5 ? 'Aan' : 'Uit' : `${percent(value)}%`}</output></div></div>
+            <div class="automatic"><span>{$t('organ_builder.wind.automatic')}</span><div class="automatic-value"><progress aria-label={control.name} max="1" value={value}></progress><output>{control.kind === 'switch' ? value >= .5 ? $t('organ_builder.wind.on') : $t('organ_builder.wind.off') : `${percent(value)}%`}</output></div></div>
           {:else if linked}
-            <div class="linked"><span class:engaged={value >= .5} class="lamp"></span>{value >= .5 ? 'Ingeschakeld' : 'Uitgeschakeld'}<small title={control.project_stop_ids.map(id => stopNames[id] || 'Projectregister').join(', ')}>Volgt {control.project_stop_ids.length === 1 ? stopNames[control.project_stop_ids[0]] || 'projectregister' : `${control.project_stop_ids.length} projectregisters`}</small></div>
+            <div class="linked"><span class:engaged={value >= .5} class="lamp"></span>{value >= .5 ? $t('organ_builder.wind.engaged') : $t('organ_builder.wind.disengaged')}<small title={control.project_stop_ids.map(id => stopNames[id] || $t('organ_builder.wind.project_stop')).join(', ')}>{control.project_stop_ids.length === 1 ? vul($t('organ_builder.wind.follows'), { naam: stopNames[control.project_stop_ids[0]] || $t('organ_builder.wind.project_stop') }) : vul($t('organ_builder.wind.follows_many'), { n: control.project_stop_ids.length })}</small></div>
           {:else if control.kind === 'switch'}
-            <label class="switch"><input type="checkbox" aria-label={control.name} checked={value >= .5} disabled={busy} on:change={e => change(control, e.target.checked ? 1 : 0)}> Ingeschakeld</label>
+            <label class="switch"><input type="checkbox" aria-label={control.name} checked={value >= .5} disabled={busy} on:change={e => change(control, e.target.checked ? 1 : 0)}> {$t('organ_builder.wind.engaged')}</label>
           {:else}
             <label class="range"><span class="sr-only">{control.name}</span><input type="range" aria-label={control.name} min="0" max="1" step="0.01" value={value} disabled={busy} on:input={e => { drafts = { ...drafts, [control.id]: Number(e.target.value) }; }} on:change={e => change(control, e.target.value)}><output>{percent(value)}%</output></label>
           {/if}
-          <div class="control-footer"><small>{sourceName(control, sourceNames, controls)}</small>{#if !linked && !control.automatic}<button type="button" disabled={busy} on:click={() => change(control, control.default_value)}>Beginstand</button>{/if}</div>
+          <div class="control-footer"><small>{sourceName(control, sourceNames, controls, $t('organ_builder.wind.source_n'))}</small>{#if !linked && !control.automatic}<button type="button" disabled={busy} on:click={() => change(control, control.default_value)}>{$t('organ_builder.wind.reset')}</button>{/if}</div>
         </article>
       {/each}
     </div>
-    <p class="hint">De stand bedient de bronregelaar; een klep kan in de brondefinitie omgekeerd werken.</p>
+    <p class="hint">{$t('organ_builder.wind.hint')}</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if warning}<p class="disabled-model" role="status">{warning}</p>{/if}
   </section>

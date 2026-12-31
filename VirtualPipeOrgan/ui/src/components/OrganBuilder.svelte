@@ -4,7 +4,8 @@
   import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { confirm } from '@tauri-apps/plugin-dialog';
-  import { tx } from '../lib/i18n.js';
+  import { t, tx, vul } from '../lib/i18n.js';
+  import { vertaalBron } from '../lib/bronMelding.js';
   import ProjectWindControls from './ProjectWindControls.svelte';
   import { newOrganProject, cloneOrganProject, chooseProjectStop, withoutProjectSource,
     addProjectDivision, organProjectError, sameOrganProjectPath, ORGAN_PROJECT_MAX_SOURCES,
@@ -12,7 +13,10 @@
 
   export let organInfo = null;
   const dispatch = createEventDispatcher();
-  let project = newOrganProject();
+  // Beginnamen in de taal van de gebruiker; daarna zijn het gewoon namen van het project.
+  const nieuwProject = () => newOrganProject(undefined, {
+    orgel: tx('organ_builder.default_name'), pedaal: tx('organ_builder.default_pedal'), manuaal: tx('organ_builder.default_manual') });
+  let project = nieuwProject();
   let projectPath = '';
   let catalogs = {};
   let sourceErrors = {};
@@ -47,10 +51,11 @@
   onMount(() => {
     if (typeof organInfo?.id === 'string' && organInfo.id.toLocaleLowerCase().endsWith('.jmorgan')) openProject(organInfo.id);
   });
-  const describeError = e => String(e?.message || e);
+  // De eigen controles geven een sleutel, de Rust-kant Nederlandse tekst.
+  const describeError = e => { const s = String(e?.message || e); return s.startsWith('organ_builder.') ? tx(s) : vertaalBron(s, tx); };
   const selectedStop = (sourceId, stopId) => project.stops.find(stop => stop.source_id === sourceId && stop.source_stop_id === stopId);
   const catalogStop = selected => catalogs[selected.source_id]?.stops.find(stop => stop.id === selected.source_stop_id);
-  const sourceName = id => catalogs[id]?.name || 'Bronorgel';
+  const sourceName = id => catalogs[id]?.name || tx('organ_builder.source_fallback');
   const shortPath = path => String(path || '').split(/[\\/]/).pop();
   const countSourceStops = id => project.stops.filter(stop => stop.source_id === id).length;
   const perspectives = catalog => [...new Set((catalog?.stops || []).flatMap(stop => stop.perspectives || []))];
@@ -60,7 +65,7 @@
   function editSource(id, patch) { project = { ...project, sources: project.sources.map(source => source.id === id ? { ...source, ...patch } : source) }; error = ''; message = ''; }
   function editStop(id, patch) { project = { ...project, stops: project.stops.map(stop => stop.id === id ? { ...stop, ...patch } : stop) }; error = ''; message = ''; }
   function editDivision(id, patch) { project = { ...project, divisions: project.divisions.map(division => division.id === id ? { ...division, ...patch } : division) }; error = ''; message = ''; }
-  function requestAction(action, text = 'Je hebt niet-opgeslagen wijzigingen. Wil je die verwerpen?') {
+  function requestAction(action, text = tx('organ_builder.discard_question')) {
     if (busy) return;
     if (dirty) pendingAction = { action, text };
     else action();
@@ -73,15 +78,15 @@
     activeSource = project.sources[0]?.id || null; pendingRoot = '';
   }
   function makeNew() {
-    project = newOrganProject(); projectPath = ''; catalogs = {}; sourceErrors = {};
+    project = nieuwProject(); projectPath = ''; catalogs = {}; sourceErrors = {};
     baselineProject = cloneOrganProject(project); baselineCatalogs = {}; baselinePath = '';
     baseline = JSON.stringify(project); activeSource = null; error = ''; message = ''; query = ''; pendingRoot = '';
   }
   async function saveDiagnostic(reason) {
     try {
       const { save } = await import('@tauri-apps/plugin-dialog');
-      const path = await save({ defaultPath: 'JM-Orgue-orgelbouwer-log.txt', filters: [{ name: 'Tekstbestand', extensions: ['txt'] }] });
-      if (path) await invoke('save_text_file', { path, text: ['JM-Orgue · Orgelbouwer', new Date().toISOString(), reason].join('\n') });
+      const path = await save({ defaultPath: 'JM-Orgue-orgelbouwer-log.txt', filters: [{ name: tx('organ_builder.text_file'), extensions: ['txt'] }] });
+      if (path) await invoke('save_text_file', { path, text: ['JM-Orgue · ' + tx('organ_builder.title'), new Date().toISOString(), reason].join('\n') });
     } catch (e) { error = describeError(e) + ' — ' + reason; }
   }
 
@@ -91,17 +96,17 @@
   async function chooseSource(index) {
     if (busy) return;
     if (!project.sources[index] && project.sources.length >= ORGAN_PROJECT_MAX_SOURCES) {
-      error = `Een project ondersteunt maximaal ${ORGAN_PROJECT_MAX_SOURCES} bronorgels.`; return;
+      error = tx('organ_builder.err.max_sources'); return;
     }
     error = ''; message = '';
     try {
       const { open } = await import('@tauri-apps/plugin-dialog');
-      const path = await open({ title: `Kies bronorgel ${index + 1}`, multiple: false,
-        filters: [{ name: 'Orgeldefinities', extensions: ['organ', 'Organ_Hauptwerk_xml', 'CustomOrgan_Hauptwerk_xml', 'xml'] }] });
+      const path = await open({ title: vul(tx('organ_builder.pick_source_title'), { n: index + 1 }), multiple: false,
+        filters: [{ name: tx('organ_builder.definitions_filter'), extensions: ['organ', 'Organ_Hauptwerk_xml', 'CustomOrgan_Hauptwerk_xml', 'xml'] }] });
       if (!path || !alive) return;
       const existing = project.sources[index];
       if (project.sources.some((source, sourceIndex) => sourceIndex !== index && sameOrganProjectPath(source.path, path))) {
-        error = 'Deze definitie is al als bron gekozen. Kies een andere brondefinitie.'; return;
+        error = tx('organ_builder.already_chosen'); return;
       }
       busy = true;
       const packageRoot = existing && sameOrganProjectPath(existing.path, String(path))
@@ -129,9 +134,9 @@
         activeSource = source.id; error = ''; message = '';
       };
       if (same && existing.resources?.length) {
-        pendingAction = { action: apply, text: 'Deze bron opnieuw koppelen en de huidige bronbestanden bij opslaan opnieuw vastleggen? De registerkoppelingen blijven behouden. Controleer eventuele wijzigingen aan de samples voordat je doorgaat.' };
+        pendingAction = { action: apply, text: tx('organ_builder.relink_question') };
       } else if (existing && !same && countSourceStops(existing.id)) {
-        pendingAction = { action: apply, text: 'Dit is een andere bron. De geselecteerde registers uit de vorige bron worden uit dit project verwijderd. Doorgaan?' };
+        pendingAction = { action: apply, text: tx('organ_builder.other_source_question') };
       } else apply();
     } catch (e) { if (alive) error = describeError(e); }
     finally { if (alive) busy = false; }
@@ -141,7 +146,7 @@
     if (busy) return;
     try {
       const { open } = await import('@tauri-apps/plugin-dialog');
-      const path = await open({ title: 'Kies een impulsrespons', multiple: false, filters: [{ name: 'WAV-bestand', extensions: ['wav'] }] });
+      const path = await open({ title: tx('organ_builder.pick_ir_title'), multiple: false, filters: [{ name: tx('organ_builder.wav_file'), extensions: ['wav'] }] });
       if (path && alive) editProject({ room: { ir_path: String(path), mix: project.room?.mix ?? 30 } });
     } catch (e) { if (alive) error = describeError(e); }
   }
@@ -149,7 +154,7 @@
     if (busy) return;
     try {
       const { open } = await import('@tauri-apps/plugin-dialog');
-      const folder = await open({ title: 'Kies de map met bronpakketten', directory: true });
+      const folder = await open({ title: tx('organ_builder.pick_package_title'), directory: true });
       if (!folder || !alive) return;
       const source = project.sources[index];
       if (!source) { pendingRoot = String(folder); return; }
@@ -161,7 +166,7 @@
         editSource(source.id, { package_root: String(folder), resources: [] });
         sourceErrors = { ...sourceErrors, [source.id]: '' };
       };
-      if (source.resources?.length) pendingAction = { action: apply, text: 'Deze pakketmap gebruiken en de bijbehorende bronbestanden bij opslaan opnieuw vastleggen? Controleer of dit de juiste klankpakketten zijn.' };
+      if (source.resources?.length) pendingAction = { action: apply, text: tx('organ_builder.package_question') };
       else apply();
     } catch (e) { if (alive) error = describeError(e); }
     finally { if (alive) busy = false; }
@@ -173,7 +178,7 @@
       const catalog = await inspect(source.path, source.package_root);
       if (!alive) return;
       catalogs = { ...catalogs, [source.id]: catalog };
-      sourceErrors = { ...sourceErrors, [source.id]: source.fingerprint !== catalog.fingerprint ? 'De brondefinitie is gewijzigd. Koppel de bron opnieuw en controleer de selectie.' : '' };
+      sourceErrors = { ...sourceErrors, [source.id]: source.fingerprint !== catalog.fingerprint ? tx('organ_builder.source_changed') : '' };
     } catch (e) { if (alive) sourceErrors = { ...sourceErrors, [source.id]: describeError(e) }; }
     finally { if (alive) busy = false; }
   }
@@ -184,27 +189,27 @@
       let path = typeof existingPath === 'string' ? existingPath : null;
       if (!path) {
         const { open } = await import('@tauri-apps/plugin-dialog');
-        path = await open({ title: 'Open orgelproject', multiple: false, filters: [{ name: 'JM-Orgue orgelproject', extensions: ['jmorgan'] }] });
+        path = await open({ title: tx('organ_builder.open_title'), multiple: false, filters: [{ name: tx('organ_builder.project_filter'), extensions: ['jmorgan'] }] });
       }
       if (!path || !alive) return;
       busy = true;
       const result = await invoke('read_organ_project', { path: String(path) });
       if (!Array.isArray(result?.sources) || result.sources.length < 1 || result.sources.length > ORGAN_PROJECT_MAX_SOURCES) {
-        throw new Error(`Een project ondersteunt één tot ${ORGAN_PROJECT_MAX_SOURCES} bronorgels.`);
+        throw new Error('organ_builder.err.file_sources');
       }
       const nextCatalogs = {}, nextErrors = {};
       for (const source of result.sources) {
         try {
           const catalog = await inspect(source.path, source.package_root);
           nextCatalogs[source.id] = catalog;
-          if (source.fingerprint !== catalog.fingerprint) nextErrors[source.id] = 'De brondefinitie is gewijzigd. Koppel de bron opnieuw en controleer de selectie.';
+          if (source.fingerprint !== catalog.fingerprint) nextErrors[source.id] = tx('organ_builder.source_changed');
         } catch (e) { nextErrors[source.id] = describeError(e); }
       }
       if (!alive) return;
       project = result; projectPath = String(path); catalogs = nextCatalogs; sourceErrors = nextErrors;
       baselineProject = cloneOrganProject(project); baselineCatalogs = cloneOrganProject(catalogs); baselinePath = projectPath;
       baseline = JSON.stringify(project); activeSource = project.sources[0]?.id || null; query = ''; pendingRoot = '';
-      message = 'Project geopend. Controleer de bronnen en laad het orgel wanneer je klaar bent.';
+      message = tx('organ_builder.opened');
     } catch (e) { if (alive) error = describeError(e); }
     finally { if (alive) busy = false; }
   }
@@ -219,13 +224,13 @@
     if (busy) return;
     error = ''; message = '';
     const invalid = organProjectError(project, catalogs);
-    if (invalid || Object.values(sourceErrors).some(Boolean)) { error = invalid || 'Los eerst de bronproblemen op.'; return; }
+    if (invalid || Object.values(sourceErrors).some(Boolean)) { error = tx(invalid || 'organ_builder.solve_sources'); return; }
     try {
       let path = saveAs ? '' : projectPath;
       if (!path) {
         const { save } = await import('@tauri-apps/plugin-dialog');
-        path = await save({ title: 'Bewaar orgelproject', defaultPath: `${project.name.trim().replace(/[<>:"/\\|?*]/g, '_') || 'Mijn orgel'}.jmorgan`,
-          filters: [{ name: 'JM-Orgue orgelproject', extensions: ['jmorgan'] }] });
+        path = await save({ title: tx('organ_builder.save_title'), defaultPath: `${project.name.trim().replace(/[<>:"/\\|?*]/g, '_') || tx('organ_builder.default_name')}.jmorgan`,
+          filters: [{ name: tx('organ_builder.project_filter'), extensions: ['jmorgan'] }] });
       }
       if (!path || !alive) return;
       busy = true;
@@ -233,7 +238,7 @@
       if (!alive) return;
       project = saved; projectPath = String(path); baselineProject = cloneOrganProject(project);
       baselineCatalogs = cloneOrganProject(catalogs); baselinePath = projectPath; baseline = JSON.stringify(project);
-      message = 'Project veilig opgeslagen. De oorspronkelijke samplesets zijn niet gewijzigd.';
+      message = tx('organ_builder.saved_message');
       if (andLoad) {
         busy = false;
         await tick();
@@ -277,84 +282,84 @@
       catalogs = remainingCatalogs; sourceErrors = remainingErrors;
       if (activeSource === source.id) activeSource = project.sources[0]?.id || null;
       error = ''; message = '';
-    }, text: `Bron “${sourceName(source.id)}” en zijn ${countSourceStops(source.id)} geselecteerde registers uit het project verwijderen?` };
+    }, text: vul(tx('organ_builder.remove_source_question'), { naam: sourceName(source.id), n: countSourceStops(source.id) }) };
   }
-  function addDivision() { if (project.divisions.length < 8) { project = addProjectDivision(project); error = ''; message = ''; } }
+  function addDivision() { if (project.divisions.length < 8) { project = addProjectDivision(project, tx('organ_builder.default_manual')); error = ''; message = ''; } }
   function removeDivision(id) {
     if (project.stops.some(stop => stop.division_id === id) || project.divisions.length <= 1) return;
     project = { ...project, divisions: project.divisions.filter(division => division.id !== id) }; error = ''; message = '';
   }
 </script>
 
-<section class="organ-builder" data-testid="organ-builder" aria-label="Orgelbouwer">
+<section class="organ-builder" data-testid="organ-builder" aria-label={$t('organ_builder.title')}>
   <header class="project-heading">
-    <div><span class="eyebrow">JE EIGEN INSTRUMENT</span><h1>Orgelbouwer</h1><p>Combineer registers uit je samplesets en geef ze samen een eigen speeltafel.</p></div>
-    <div class="project-tally"><strong>{project.stops.length}</strong><span>registers uit {selectedSources} bronnen</span></div>
+    <div><span class="eyebrow">{$t('organ_builder.eyebrow')}</span><h1>{$t('organ_builder.title')}</h1><p>{$t('organ_builder.intro')}</p></div>
+    <div class="project-tally"><strong>{project.stops.length}</strong><span>{vul($t('organ_builder.tally'), { n: selectedSources })}</span></div>
   </header>
 
   <div class="project-toolbar">
-    <button type="button" class="btn btn-secondary btn-sm" disabled={locked} on:click={() => requestAction(makeNew)}>Nieuw</button>
-    <button type="button" class="btn btn-secondary btn-sm" disabled={locked} on:click={() => requestAction(openProject)}>Open project…</button>
-    <span class:dirty class="draft-state">{busy ? 'Bezig…' : dirty ? 'Niet opgeslagen' : projectPath ? 'Opgeslagen' : 'Nieuw project'}</span>
+    <button type="button" class="btn btn-secondary btn-sm" disabled={locked} on:click={() => requestAction(makeNew)}>{$t('organ_builder.new')}</button>
+    <button type="button" class="btn btn-secondary btn-sm" disabled={locked} on:click={() => requestAction(openProject)}>{$t('organ_builder.open')}</button>
+    <span class:dirty class="draft-state">{busy ? $t('organ_builder.state_busy') : dirty ? $t('organ_builder.state_dirty') : projectPath ? $t('organ_builder.state_saved') : $t('organ_builder.state_new')}</span>
     <div class="toolbar-actions">
-      <button type="button" class="btn btn-secondary btn-sm" disabled={locked || !dirty} on:click={resetDraft}>Wijzigingen herstellen</button>
-      <button type="button" class="btn btn-secondary btn-sm" disabled={locked || !!validationError || Object.values(sourceErrors).some(Boolean)} on:click={() => saveProject(false, true)}>Opslaan als…</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-testid="organ-project-save" disabled={locked || !!validationError || Object.values(sourceErrors).some(Boolean)} on:click={() => saveProject()}>Opslaan</button>
-      <button type="button" class="btn btn-primary btn-sm" data-testid="organ-project-load" disabled={locked || !!validationError || Object.values(sourceErrors).some(Boolean)} on:click={() => saveProject(true)}>Opslaan en laden</button>
+      <button type="button" class="btn btn-secondary btn-sm" disabled={locked || !dirty} on:click={resetDraft}>{$t('organ_builder.revert')}</button>
+      <button type="button" class="btn btn-secondary btn-sm" disabled={locked || !!validationError || Object.values(sourceErrors).some(Boolean)} on:click={() => saveProject(false, true)}>{$t('organ_builder.save_as')}</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-testid="organ-project-save" disabled={locked || !!validationError || Object.values(sourceErrors).some(Boolean)} on:click={() => saveProject()}>{$t('organ_builder.save')}</button>
+      <button type="button" class="btn btn-primary btn-sm" data-testid="organ-project-load" disabled={locked || !!validationError || Object.values(sourceErrors).some(Boolean)} on:click={() => saveProject(true)}>{$t('organ_builder.save_load')}</button>
     </div>
   </div>
 
-  {#if pendingAction}<div class="notice warning" role="alert"><span>{pendingAction.text}</span><div><button type="button" class="btn btn-secondary btn-sm" on:click={() => pendingAction = null}>Annuleren</button><button type="button" class="btn btn-primary btn-sm" on:click={confirmAction}>Doorgaan</button></div></div>{/if}
-  {#if error}<div class="notice error" role="alert">{error} <button type="button" on:click={() => saveDiagnostic(error)}>Log opslaan…</button></div>{/if}
+  {#if pendingAction}<div class="notice warning" role="alert"><span>{pendingAction.text}</span><div><button type="button" class="btn btn-secondary btn-sm" on:click={() => pendingAction = null}>{$t('organ_builder.cancel')}</button><button type="button" class="btn btn-primary btn-sm" on:click={confirmAction}>{$t('organ_builder.continue')}</button></div></div>{/if}
+  {#if error}<div class="notice error" role="alert">{error} <button type="button" on:click={() => saveDiagnostic(error)}>{$t('organ_builder.save_log')}</button></div>{/if}
   {#if message}<div class="notice success" role="status">{message}</div>{/if}
 
   <div class="project-settings">
-    <label class="project-name">Naam van je orgel<input value={project.name} maxlength="120" disabled={locked} on:input={e => editProject({ name: e.target.value })} data-testid="organ-project-name"></label>
-    <label>Gezamenlijke concerttoonhoogte A<input type="number" value={project.target_a4_hz} min="300" max="550" step="0.1" disabled={locked} on:input={e => editProject({ target_a4_hz: Number(e.target.value) })}><span class="field-hint">Hz · voor bronnen met ‘Gelijkmaken’</span></label>
-    {#if loaded && !dirty}<button type="button" class="btn btn-primary btn-sm console-link" disabled={locked} on:click={() => dispatch('console')}>Console indelen →</button>{/if}
+    <label class="project-name">{$t('organ_builder.name')}<input value={project.name} maxlength="120" disabled={locked} on:input={e => editProject({ name: e.target.value })} data-testid="organ-project-name"></label>
+    <label>{$t('organ_builder.concert_pitch')}<input type="number" value={project.target_a4_hz} min="300" max="550" step="0.1" disabled={locked} on:input={e => editProject({ target_a4_hz: Number(e.target.value) })}><span class="field-hint">{$t('organ_builder.concert_pitch_hint')}</span></label>
+    {#if loaded && !dirty}<button type="button" class="btn btn-primary btn-sm console-link" disabled={locked} on:click={() => dispatch('console')}>{$t('organ_builder.to_console')}</button>{/if}
   </div>
 
-  <div class="sources-heading"><div><h2>Samplesets</h2><span class="field-hint">{project.sources.length} van maximaal {ORGAN_PROJECT_MAX_SOURCES} bronnen · eigen stemming en pakketmap per bron</span></div><button type="button" class="btn btn-secondary btn-sm" disabled={locked || project.sources.length >= ORGAN_PROJECT_MAX_SOURCES} on:click={() => chooseSource(project.sources.length)}>Bron toevoegen…</button></div>
+  <div class="sources-heading"><div><h2>{$t('organ_builder.samplesets')}</h2><span class="field-hint">{vul($t('organ_builder.sources_hint'), { n: project.sources.length, max: ORGAN_PROJECT_MAX_SOURCES })}</span></div><button type="button" class="btn btn-secondary btn-sm" disabled={locked || project.sources.length >= ORGAN_PROJECT_MAX_SOURCES} on:click={() => chooseSource(project.sources.length)}>{$t('organ_builder.add_source')}</button></div>
   <div class="sources">
     {#each sourceSlots as index}
       {@const source = project.sources[index]}
       {@const catalog = source ? catalogs[source.id] : null}
       <article class="source-card" class:empty={!source} data-testid={`organ-project-source-${index + 1}`}>
-        <div class="source-top"><span class="source-letter">{organProjectSourceLabel(index)}</span><div><span class="eyebrow">BRON {index + 1}</span><h2>{catalog?.name || (source ? shortPath(source.path) : 'Voeg een sampleset toe')}</h2></div>{#if source}<span class="source-count">{countSourceStops(source.id, project)} gekozen</span>{/if}</div>
-        {#if source}<p class="source-path" title={source.path}>{source.path}</p>{:else}<p class="empty-description">Open de orgeldefinitie. De samples en instellingen van het bronorgel blijven behouden.</p>{/if}
-        <div class="source-buttons"><button type="button" class="btn btn-secondary btn-sm" disabled={locked} on:click={() => chooseSource(index)}>{source ? 'Andere definitie…' : 'Kies definitie…'}</button><button type="button" class="btn btn-ghost btn-sm" disabled={locked} on:click={() => choosePackageRoot(index)}>Pakketmap…</button>{#if source}<button type="button" class="btn btn-ghost btn-sm" disabled={locked} on:click={() => refreshSource(source)}>Controleer</button><button type="button" class="btn btn-ghost btn-sm remove" aria-label={`Bron ${index + 1} verwijderen`} disabled={locked} on:click={() => removeSource(source)}>×</button>{/if}</div>
-        {#if !source && pendingRoot}<p class="field-hint source-path">Pakketmap: {pendingRoot}</p>{/if}
+        <div class="source-top"><span class="source-letter">{organProjectSourceLabel(index)}</span><div><span class="eyebrow">{vul($t('organ_builder.source_n'), { n: index + 1 })}</span><h2>{catalog?.name || (source ? shortPath(source.path) : $t('organ_builder.add_sampleset'))}</h2></div>{#if source}<span class="source-count">{vul($t('organ_builder.chosen'), { n: countSourceStops(source.id, project) })}</span>{/if}</div>
+        {#if source}<p class="source-path" title={source.path}>{source.path}</p>{:else}<p class="empty-description">{$t('organ_builder.empty_source')}</p>{/if}
+        <div class="source-buttons"><button type="button" class="btn btn-secondary btn-sm" disabled={locked} on:click={() => chooseSource(index)}>{source ? $t('organ_builder.other_definition') : $t('organ_builder.choose_definition')}</button><button type="button" class="btn btn-ghost btn-sm" disabled={locked} on:click={() => choosePackageRoot(index)}>{$t('organ_builder.package_folder')}</button>{#if source}<button type="button" class="btn btn-ghost btn-sm" disabled={locked} on:click={() => refreshSource(source)}>{$t('organ_builder.check')}</button><button type="button" class="btn btn-ghost btn-sm remove" aria-label={vul($t('organ_builder.remove_source'), { n: index + 1 })} disabled={locked} on:click={() => removeSource(source)}>×</button>{/if}</div>
+        {#if !source && pendingRoot}<p class="field-hint source-path">{vul($t('organ_builder.package_folder_is'), { pad: pendingRoot })}</p>{/if}
         {#if source}
           <div class="source-tuning">
-            <label>Stemming<select aria-label="Stemming" value={source.tuning_policy} disabled={locked} on:change={e => editSource(source.id, { tuning_policy: e.target.value })}><option value="auto">Automatisch gelijkstemmen</option><option value="normalize" disabled={catalog?.supports_original_pitch === false}>Concerttoonhoogte gelijkmaken</option><option value="original" disabled={catalog?.supports_original_pitch === false}>Oorspronkelijk behouden</option></select></label>
-            <label>Opgenomen A (Hz)<input type="number" min="300" max="550" step="0.1" value={source.reference_a4_hz} disabled={locked || source.tuning_policy !== 'normalize'} on:input={e => editSource(source.id, { reference_a4_hz: Number(e.target.value) })}></label>
-            <label>Extra (cent)<input type="number" min="-1200" max="1200" step="0.1" value={source.tuning_cents} disabled={locked} on:input={e => editSource(source.id, { tuning_cents: Number(e.target.value) })}></label>
-            <label title="Maakt alle registers uit deze sampleset harder of zachter">Volume (dB)<input type="number" aria-label="Volume van deze bron in dB" min="-40" max="20" step="0.5" value={source.gain_db ?? 0} disabled={locked} on:input={e => editSource(source.id, { gain_db: Number(e.target.value) })}></label>
+            <label>{$t('organ_builder.tuning')}<select aria-label={$t('organ_builder.tuning')} value={source.tuning_policy} disabled={locked} on:change={e => editSource(source.id, { tuning_policy: e.target.value })}><option value="auto">{$t('organ_builder.tuning_auto')}</option><option value="normalize" disabled={catalog?.supports_original_pitch === false}>{$t('organ_builder.tuning_normalize')}</option><option value="original" disabled={catalog?.supports_original_pitch === false}>{$t('organ_builder.tuning_original')}</option></select></label>
+            <label>{$t('organ_builder.recorded_a')}<input type="number" min="300" max="550" step="0.1" value={source.reference_a4_hz} disabled={locked || source.tuning_policy !== 'normalize'} on:input={e => editSource(source.id, { reference_a4_hz: Number(e.target.value) })}></label>
+            <label>{$t('organ_builder.extra_cents')}<input type="number" min="-1200" max="1200" step="0.1" value={source.tuning_cents} disabled={locked} on:input={e => editSource(source.id, { tuning_cents: Number(e.target.value) })}></label>
+            <label title={$t('organ_builder.volume_hint')}>{$t('organ_builder.volume')}<input type="number" aria-label={$t('organ_builder.volume_aria')} min="-40" max="20" step="0.5" value={source.gain_db ?? 0} disabled={locked} on:input={e => editSource(source.id, { gain_db: Number(e.target.value) })}></label>
           </div>
-          <p class="field-hint tuning-hint">{source.tuning_policy === 'auto' ? 'Elke pijp wordt op zijn gemeten toonhoogte bijgestemd naar de gezamenlijke concerttoonhoogte, zodat bronnen onderling zuiver zijn. Bewust zwevende stemmen houden hun zweving.' : source.tuning_policy === 'normalize' ? 'De algemene toonhoogte verschuift; het karakter van de stemming en celestezweving blijven behouden. Vul de echte bronreferentie in: zonder de juiste waarde blijven bronnen onderling verschillen.' : 'De oorspronkelijke toonhoogte en stemming blijven behouden. Verschillende bronnen kunnen daardoor onderling zweven.'}</p>
+          <p class="field-hint tuning-hint">{source.tuning_policy === 'auto' ? $t('organ_builder.tuning_auto_hint') : source.tuning_policy === 'normalize' ? $t('organ_builder.tuning_normalize_hint') : $t('organ_builder.tuning_original_hint')}</p>
           <div class="source-room">
-            <label title="De galm die in de opnamen van deze bron zit, na het loslaten van een toets">Opgenomen galm<select aria-label="Opgenomen galm van deze bron" value={galmStand(source)} disabled={locked} on:change={e => editSource(source.id, { tail_ms: galmVoorStand(e.target.value) })}><option value="keep">Behouden</option><option value="short">Inkorten</option><option value="dry">Zo droog mogelijk</option></select></label>
-            {#if galmStand(source) === 'short'}<label>Uitgeklonken na (s)<input type="number" aria-label="Galm van deze bron in seconden" min="0.3" max="8" step="0.1" value={source.tail_ms / 1000} disabled={locked} on:change={e => { const ms = galmUitSeconden(e.target.value); e.target.value = ms / 1000; editSource(source.id, { tail_ms: ms }); }}></label>{/if}
+            <label title={$t('organ_builder.recorded_reverb_hint')}>{$t('organ_builder.recorded_reverb')}<select aria-label={$t('organ_builder.recorded_reverb_aria')} value={galmStand(source)} disabled={locked} on:change={e => editSource(source.id, { tail_ms: galmVoorStand(e.target.value) })}><option value="keep">{$t('organ_builder.reverb_keep')}</option><option value="short">{$t('organ_builder.reverb_short')}</option><option value="dry">{$t('organ_builder.reverb_dry')}</option></select></label>
+            {#if galmStand(source) === 'short'}<label>{$t('organ_builder.reverb_seconds')}<input type="number" aria-label={$t('organ_builder.reverb_seconds_aria')} min="0.3" max="8" step="0.1" value={source.tail_ms / 1000} disabled={locked} on:change={e => { const ms = galmUitSeconden(e.target.value); e.target.value = ms / 1000; editSource(source.id, { tail_ms: ms }); }}></label>{/if}
           </div>
-          {#if galmStand(source) !== 'keep'}<p class="field-hint tuning-hint">Kort de galm na het loslaten in. De ruimte die tijdens het aanhouden meeklinkt, zit in de toon zelf en blijft hoorbaar.</p>{/if}
-          {#if perspectives(catalog).length}<label class="perspective">Opnamepositie<select value={source.perspective || ''} disabled={locked} on:change={e => editSource(source.id, { perspective: e.target.value || null })}><option value="">Standaardpositie per register</option>{#each perspectives(catalog) as perspective}<option value={perspective}>{perspective}</option>{/each}</select></label>{/if}
-          {#if sourceErrors[source.id]}<div class="source-error" role="alert">{sourceErrors[source.id]} <button type="button" on:click={() => saveDiagnostic(sourceErrors[source.id])}>Log opslaan…</button></div>{/if}
-          {#if catalog?.warnings?.length}<details class="source-warnings"><summary>{catalog.warnings.length} aandachtspunt{catalog.warnings.length === 1 ? '' : 'en'} bij deze bron</summary><ul>{#each catalog.warnings as warning}<li>{warning}</li>{/each}</ul></details>{/if}
+          {#if galmStand(source) !== 'keep'}<p class="field-hint tuning-hint">{$t('organ_builder.reverb_hint')}</p>{/if}
+          {#if perspectives(catalog).length}<label class="perspective">{$t('organ_builder.position')}<select value={source.perspective || ''} disabled={locked} on:change={e => editSource(source.id, { perspective: e.target.value || null })}><option value="">{$t('organ_builder.position_default')}</option>{#each perspectives(catalog) as perspective}<option value={perspective}>{perspective}</option>{/each}</select></label>{/if}
+          {#if sourceErrors[source.id]}<div class="source-error" role="alert">{sourceErrors[source.id]} <button type="button" on:click={() => saveDiagnostic(sourceErrors[source.id])}>{$t('organ_builder.save_log')}</button></div>{/if}
+          {#if catalog?.warnings?.length}<details class="source-warnings"><summary>{catalog.warnings.length === 1 ? $t('organ_builder.warnings_one') : vul($t('organ_builder.warnings_many'), { n: catalog.warnings.length })}</summary><ul>{#each catalog.warnings as warning}<li>{vertaalBron(warning, $t)}</li>{/each}</ul></details>{/if}
         {/if}
       </article>
     {/each}
   </div>
 
-  <div class="acoustics-note"><span aria-hidden="true">◌</span><p><strong>Luister ook naar de ruimte.</strong> Droge of directe opnamen combineren het best. Kort per bron de opgenomen galm in en geef het hele orgel daarna één gezamenlijke ruimte. Gebruik ‘Pakketmap’ alleen als een bron losse klankpakketten nodig heeft.</p></div>
+  <div class="acoustics-note"><span aria-hidden="true">◌</span><p><strong>{$t('organ_builder.room_tip_title')}</strong> <span>{$t('organ_builder.room_tip')}</span></p></div>
 
   <div class="room-card" data-testid="organ-project-room">
-    <div class="room-title"><h2>Galm over het hele orgel</h2><span class="field-hint">{project.room ? 'Na het laden kun je de galm bijregelen bij Orgel-instellingen, Klank.' : 'Kies een impulsrespons (WAV) van een kerk of zaal. Zonder keuze blijft de galm staan zoals bij Orgel-instellingen, Klank.'}</span></div>
+    <div class="room-title"><h2>{$t('organ_builder.room_title')}</h2><span class="field-hint">{project.room ? $t('organ_builder.room_set_hint') : $t('organ_builder.room_none_hint')}</span></div>
     {#if project.room}
       <span class="room-name" title={project.room.ir_path}>{shortPath(project.room.ir_path)}</span>
-      <label class="room-mix">Sterkte ({Math.round(project.room.mix)}%)<input type="range" aria-label="Sterkte van de gezamenlijke galm" min="0" max="100" step="1" value={project.room.mix} disabled={locked} on:input={e => editProject({ room: { ...project.room, mix: Number(e.target.value) } })}></label>
+      <label class="room-mix">{vul($t('organ_builder.room_mix'), { n: Math.round(project.room.mix) })}<input type="range" aria-label={$t('organ_builder.room_mix_aria')} min="0" max="100" step="1" value={project.room.mix} disabled={locked} on:input={e => editProject({ room: { ...project.room, mix: Number(e.target.value) } })}></label>
     {/if}
-    <button type="button" class="btn btn-secondary btn-sm" disabled={locked} on:click={chooseRoom}>{project.room ? 'Andere ruimte…' : 'Kies ruimte…'}</button>
-    {#if project.room}<button type="button" class="btn btn-ghost btn-sm" disabled={locked} on:click={() => editProject({ room: null })}>Verwijderen</button>{/if}
+    <button type="button" class="btn btn-secondary btn-sm" disabled={locked} on:click={chooseRoom}>{project.room ? $t('organ_builder.other_room') : $t('organ_builder.choose_room')}</button>
+    {#if project.room}<button type="button" class="btn btn-ghost btn-sm" disabled={locked} on:click={() => editProject({ room: null })}>{$t('organ_builder.remove')}</button>{/if}
   </div>
 
   {#if loaded}<ProjectWindControls organId={organInfo.id}
@@ -363,41 +368,41 @@
 
   <div class="project-workspace">
     <section class="register-panel">
-      <div class="panel-heading"><div><span class="eyebrow">1 · KIES DE KLANKEN</span><h2>Registers uit de bronnen</h2></div><span class="small-count">{currentCatalog?.stops.length || 0} beschikbaar</span></div>
+      <div class="panel-heading"><div><span class="eyebrow">{$t('organ_builder.step1')}</span><h2>{$t('organ_builder.source_stops')}</h2></div><span class="small-count">{vul($t('organ_builder.available'), { n: currentCatalog?.stops.length || 0 })}</span></div>
       {#if project.sources.length}
         {#if project.sources.length <= 4}
-          <div class="source-tabs" role="group" aria-label="Bron kiezen">{#each project.sources as source, index}<button type="button" class:active={currentSource?.id === source.id} disabled={locked} on:click={() => { activeSource = source.id; query = ''; }}><span>{organProjectSourceLabel(index)}</span>{sourceName(source.id, catalogs)}</button>{/each}</div>
+          <div class="source-tabs" role="group" aria-label={$t('organ_builder.choose_source')}>{#each project.sources as source, index}<button type="button" class:active={currentSource?.id === source.id} disabled={locked} on:click={() => { activeSource = source.id; query = ''; }}><span>{organProjectSourceLabel(index)}</span>{sourceName(source.id, catalogs)}</button>{/each}</div>
         {:else}
-          <label class="source-picker">Bronorgel<select aria-label="Bron voor registerkeuze" value={currentSource?.id || ''} disabled={locked} on:change={e => { activeSource = e.target.value; query = ''; }}>{#each project.sources as source, index}<option value={source.id}>{organProjectSourceLabel(index)} · {sourceName(source.id, catalogs)} · {countSourceStops(source.id, project)} gekozen</option>{/each}</select></label>
+          <label class="source-picker">{$t('organ_builder.source_fallback')}<select aria-label={$t('organ_builder.choose_source_stops')} value={currentSource?.id || ''} disabled={locked} on:change={e => { activeSource = e.target.value; query = ''; }}>{#each project.sources as source, index}<option value={source.id}>{organProjectSourceLabel(index)} · {sourceName(source.id, catalogs)} · {vul($t('organ_builder.chosen'), { n: countSourceStops(source.id, project) })}</option>{/each}</select></label>
         {/if}
-        <div class="register-tools"><label class="search"><span class="sr-only">Zoek register</span><input type="search" placeholder="Zoek register of bronklavier…" bind:value={query}></label><label class="check-label"><input type="checkbox" bind:checked={showSelected}> Alleen gekozen</label><button type="button" class="btn btn-ghost btn-sm" disabled={locked || !visibleStops.length} on:click={selectVisible}>Kies zichtbare</button><button type="button" class="btn btn-ghost btn-sm" disabled={locked || !visibleStops.length} on:click={clearVisible}>Wis zichtbare</button><span class="field-hint">Shift + klik: reeks aan of uit</span></div>
-        <div class="register-scroll"><table><thead><tr><th class="check-column"><span class="sr-only">Kiezen</span></th><th>Bronregister</th><th>Doelklavier</th></tr></thead><tbody>
+        <div class="register-tools"><label class="search"><span class="sr-only">{$t('organ_builder.search')}</span><input type="search" placeholder={$t('organ_builder.search_placeholder')} bind:value={query}></label><label class="check-label"><input type="checkbox" bind:checked={showSelected}> {$t('organ_builder.only_chosen')}</label><button type="button" class="btn btn-ghost btn-sm" disabled={locked || !visibleStops.length} on:click={selectVisible}>{$t('organ_builder.choose_visible')}</button><button type="button" class="btn btn-ghost btn-sm" disabled={locked || !visibleStops.length} on:click={clearVisible}>{$t('organ_builder.clear_visible')}</button><span class="field-hint">{$t('organ_builder.shift_hint')}</span></div>
+        <div class="register-scroll"><table><thead><tr><th class="check-column"><span class="sr-only">{$t('organ_builder.choose')}</span></th><th>{$t('organ_builder.source_stop')}</th><th>{$t('organ_builder.target_manual')}</th></tr></thead><tbody>
           {#each visibleStops as stop (stop.id)}
             {@const selected = selectedStop(currentSource.id, stop.id, project)}
-            <tr class:selected={!!selected}><td><input type="checkbox" aria-label={`${stop.name} kiezen`} checked={!!selected} disabled={locked} on:click={e => { shiftDown = e.shiftKey; }} on:change={e => toggleRow(stop, e.target.checked)}></td><td><strong>{stop.name}</strong><small>{stop.manual_name} · MIDI {stop.first_midi_note}–{Math.min(127, stop.first_midi_note + stop.key_count - 1)}</small></td><td><select aria-label={`Doelklavier voor ${stop.name}`} value={selected?.division_id || ''} disabled={locked || !selected} on:change={e => editStop(selected.id, { division_id: Number(e.target.value) })}><option value="" disabled>Kies eerst</option>{#each project.divisions as division}<option value={division.id}>{division.name}</option>{/each}</select></td></tr>
-          {:else}<tr><td colspan="3" class="empty-table">{currentCatalog ? 'Geen registers voor deze zoekopdracht.' : 'Deze bron kon nog niet worden geanalyseerd.'}</td></tr>{/each}
+            <tr class:selected={!!selected}><td><input type="checkbox" aria-label={vul($t('organ_builder.choose_stop'), { naam: stop.name })} checked={!!selected} disabled={locked} on:click={e => { shiftDown = e.shiftKey; }} on:change={e => toggleRow(stop, e.target.checked)}></td><td><strong>{stop.name}</strong><small>{stop.manual_name} · MIDI {stop.first_midi_note}–{Math.min(127, stop.first_midi_note + stop.key_count - 1)}</small></td><td><select aria-label={vul($t('organ_builder.target_manual_for'), { naam: stop.name })} value={selected?.division_id || ''} disabled={locked || !selected} on:change={e => editStop(selected.id, { division_id: Number(e.target.value) })}><option value="" disabled>{$t('organ_builder.choose_first')}</option>{#each project.divisions as division}<option value={division.id}>{division.name}</option>{/each}</select></td></tr>
+          {:else}<tr><td colspan="3" class="empty-table">{currentCatalog ? $t('organ_builder.no_results') : $t('organ_builder.not_analysed')}</td></tr>{/each}
         </tbody></table></div>
-      {:else}<div class="workspace-empty"><span aria-hidden="true">♫</span><h3>Begin met een sampleset</h3><p>Voeg daarna zoveel bronnen toe als je nodig hebt en kies hier hun registers, met opnamen en releases.</p></div>{/if}
+      {:else}<div class="workspace-empty"><span aria-hidden="true">♫</span><h3>{$t('organ_builder.begin_title')}</h3><p>{$t('organ_builder.begin_text')}</p></div>{/if}
     </section>
 
     <aside class="instrument-panel">
-      <div class="panel-heading"><div><span class="eyebrow">2 · BOUW JE INSTRUMENT</span><h2>Klavieren en dispositie</h2></div></div>
+      <div class="panel-heading"><div><span class="eyebrow">{$t('organ_builder.step2')}</span><h2>{$t('organ_builder.manuals_title')}</h2></div></div>
       <div class="division-list">
         {#each project.divisions as division (division.id)}
           {@const assigned = project.stops.filter(stop => stop.division_id === division.id)}
           <article class="division-card">
-            <div class="division-title"><label><span class="sr-only">Klaviernaam</span><input aria-label="Klaviernaam" value={division.name} maxlength="60" disabled={locked} on:input={e => editDivision(division.id, { name: e.target.value })}></label><button type="button" class="remove-division" aria-label={`${division.name} verwijderen`} title={assigned.length ? 'Verplaats eerst de registers van dit klavier' : 'Klavier verwijderen'} disabled={locked || !!assigned.length || project.divisions.length <= 1} on:click={() => removeDivision(division.id)}>×</button></div>
-            <div class="division-fields"><label>MIDI<input type="number" min="1" max="16" value={division.midi_channel} disabled={locked} on:input={e => editDivision(division.id, { midi_channel: Number(e.target.value) })}></label><label>Eerste toets<input type="number" min="0" max="127" value={division.first_midi_note} disabled={locked} on:input={e => editDivision(division.id, { first_midi_note: Number(e.target.value) })}></label><label>Toetsen<input type="number" min="1" max="128" value={division.key_count} disabled={locked} on:input={e => editDivision(division.id, { key_count: Number(e.target.value) })}></label></div>
-            <label class="check-label pedal-choice"><input type="checkbox" checked={!!division.pedal} disabled={locked} on:change={e => { project = { ...project, divisions: project.divisions.map(item => ({ ...item, pedal: item.id === division.id ? e.target.checked : e.target.checked ? false : item.pedal })) }; changed(); }}> Pedaalklavier</label>
-            {#if assigned.length}<ul class="disposition">{#each assigned as selected (selected.id)}<li><span class="source-dot">{organProjectSourceLabel(project.sources.findIndex(source => source.id === selected.source_id))}</span><label><span class="sr-only">Naam van {catalogStop(selected, catalogs)?.name || 'register'}</span><input aria-label={`Projectnaam voor ${catalogStop(selected, catalogs)?.name || 'register'}`} placeholder={catalogStop(selected, catalogs)?.name || `Register ${selected.source_stop_id}`} value={selected.name || ''} maxlength="120" disabled={locked} on:input={e => editStop(selected.id, { name: e.target.value.trim() ? e.target.value : null })}></label><button type="button" aria-label={`${catalogStop(selected, catalogs)?.name || 'Register'} uit selectie verwijderen`} disabled={locked} on:click={() => { project = chooseProjectStop(project, selected.source_id, selected.source_stop_id, false); error = ''; message = ''; }}>×</button></li>{/each}</ul>{:else}<p class="empty-division">Nog geen registers toegewezen</p>{/if}
+            <div class="division-title"><label><span class="sr-only">{$t('organ_builder.manual_name')}</span><input aria-label={$t('organ_builder.manual_name')} value={division.name} maxlength="60" disabled={locked} on:input={e => editDivision(division.id, { name: e.target.value })}></label><button type="button" class="remove-division" aria-label={vul($t('organ_builder.remove_named'), { naam: division.name })} title={assigned.length ? $t('organ_builder.move_stops_first') : $t('organ_builder.remove_manual')} disabled={locked || !!assigned.length || project.divisions.length <= 1} on:click={() => removeDivision(division.id)}>×</button></div>
+            <div class="division-fields"><label>MIDI<input type="number" min="1" max="16" value={division.midi_channel} disabled={locked} on:input={e => editDivision(division.id, { midi_channel: Number(e.target.value) })}></label><label>{$t('organ_builder.first_key')}<input type="number" min="0" max="127" value={division.first_midi_note} disabled={locked} on:input={e => editDivision(division.id, { first_midi_note: Number(e.target.value) })}></label><label>{$t('organ_builder.keys')}<input type="number" min="1" max="128" value={division.key_count} disabled={locked} on:input={e => editDivision(division.id, { key_count: Number(e.target.value) })}></label></div>
+            <label class="check-label pedal-choice"><input type="checkbox" checked={!!division.pedal} disabled={locked} on:change={e => { project = { ...project, divisions: project.divisions.map(item => ({ ...item, pedal: item.id === division.id ? e.target.checked : e.target.checked ? false : item.pedal })) }; changed(); }}> {$t('organ_builder.pedal_manual')}</label>
+            {#if assigned.length}<ul class="disposition">{#each assigned as selected (selected.id)}<li><span class="source-dot">{organProjectSourceLabel(project.sources.findIndex(source => source.id === selected.source_id))}</span><label><span class="sr-only">{vul($t('organ_builder.name_of'), { naam: catalogStop(selected, catalogs)?.name || $t('organ_builder.stop') })}</span><input aria-label={vul($t('organ_builder.project_name_for'), { naam: catalogStop(selected, catalogs)?.name || $t('organ_builder.stop') })} placeholder={catalogStop(selected, catalogs)?.name || vul($t('organ_builder.stop_n'), { n: selected.source_stop_id })} value={selected.name || ''} maxlength="120" disabled={locked} on:input={e => editStop(selected.id, { name: e.target.value.trim() ? e.target.value : null })}></label><button type="button" aria-label={vul($t('organ_builder.remove_from_selection'), { naam: catalogStop(selected, catalogs)?.name || $t('organ_builder.stop') })} disabled={locked} on:click={() => { project = chooseProjectStop(project, selected.source_id, selected.source_stop_id, false); error = ''; message = ''; }}>×</button></li>{/each}</ul>{:else}<p class="empty-division">{$t('organ_builder.no_stops')}</p>{/if}
           </article>
         {/each}
       </div>
-      <button type="button" class="btn btn-secondary btn-sm add-division" disabled={locked || project.divisions.length >= 8} on:click={addDivision}>+ Klavier toevoegen</button>
-      <p class="field-hint">Brontoetsbereiken blijven behouden. Een groter doelklavier maakt geen ontbrekende pijpen aan. Na laden kun je de registerknoppen in de Consolebouwer plaatsen.</p>
+      <button type="button" class="btn btn-secondary btn-sm add-division" disabled={locked || project.divisions.length >= 8} on:click={addDivision}>{$t('organ_builder.add_manual')}</button>
+      <p class="field-hint">{$t('organ_builder.range_hint')}</p>
     </aside>
   </div>
-  <footer class="project-footer"><span>{validationError || (loaded && !dirty ? 'Dit project is geladen. Je kunt de console indelen en spelen.' : 'Het project is klaar om op te slaan en te laden.')}</span>{#if projectPath}<small title={projectPath}>{projectPath}</small>{/if}</footer>
+  <footer class="project-footer"><span>{validationError ? $t(validationError) : (loaded && !dirty ? $t('organ_builder.footer_loaded') : $t('organ_builder.footer_ready'))}</span>{#if projectPath}<small title={projectPath}>{projectPath}</small>{/if}</footer>
 </section>
 
 <style>

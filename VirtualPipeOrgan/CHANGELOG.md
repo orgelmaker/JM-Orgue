@@ -9,6 +9,9 @@ versies volgen [Semantic Versioning](https://semver.org/).
 ### Instellingen
 - **Waarschuwing bij het importeren van instellingen van een ander orgel.** De export noemt voortaan bij welk orgel hij hoort. Past een bestand niet bij het geladen orgel, dan vraagt de app eerst of je toch wilt importeren. Bij een bestand van een oudere versie vergelijkt de app de klavieren.
 
+### Orgelbouwer
+- **De Orgelbouwer spreekt alle zeven talen.** Knoppen, uitleg, controles, bronwindkleppen en de gewone aandachtspunten bij een bron volgen nu de gekozen taal. Alleen technische details over een windnetwerk dat niet overgenomen kan worden, en zeldzame foutmeldingen, blijven Nederlands. De handleidingen noemen de knoppen bij hun naam in de eigen taal.
+
 ## [1.1.13] - 2026-12-31
 
 ### Instellingen

@@ -143,8 +143,8 @@
   export async function magConsoleVerlaten() {
     if (organProjectSaving) return false;
     if (organDraftDirty) {
-      const discard = await confirm('Niet-opgeslagen wijzigingen in de Orgelbouwer verwerpen?', {
-        title: 'Orgelproject bewaren', kind: 'warning', okLabel: 'Verwerpen', cancelLabel: 'Terug',
+      const discard = await confirm(tx('organ_builder.leave_question'), {
+        title: tx('organ_builder.leave_title'), kind: 'warning', okLabel: tx('organ_builder.leave_ok'), cancelLabel: tx('organ_builder.leave_cancel'),
       });
       if (!discard) return false;
       organBuilder?.resetDraft();
@@ -7731,8 +7731,8 @@
                 />
               </div>
               {#if organInfo?.id?.toLowerCase().endsWith('.jmorgan')}
-                <p class="settings-hint">De stemming van dit project volgt de broninstellingen in de Orgelbouwer. Het oorspronkelijke temperament en bewuste zwevingen blijven behouden.</p>
-                <button class="btn btn-secondary btn-sm" on:click={() => dispatch('setView', 'orgelbouwer')}>Stemming per bron aanpassen</button>
+                <p class="settings-hint">{$t('organ_builder.project_tuning_hint')}</p>
+                <button class="btn btn-secondary btn-sm" on:click={() => dispatch('setView', 'orgelbouwer')}>{$t('organ_builder.project_tuning_button')}</button>
               {:else}
               <div class="slider-control">
                 <div class="slider-header">
@@ -8185,7 +8185,7 @@
                 <span class="swell-toggle-label">{$t('settings.windwerk_van_set')}</span>
               </label>
               {#if organInfo?.id?.toLowerCase().endsWith('.jmorgan')}
-                <p class="settings-hint">Registers met een eigen bronwindnetwerk volgen ‘Windwerk van de set’ na herladen. De gewone windgroepen regelen registers zonder bronwindnetwerk.</p>
+                <p class="settings-hint">{$t('organ_builder.project_wind_hint')}</p>
               {/if}
               <label class="swell-toggle" style="margin-bottom:0.4rem;" title={$t('settings.tremulant_golf_van_set_hint')}>
                 <input type="checkbox" checked={orgelVlaggen.tremulant_golf_van_set} on:change={(e) => zetOrgelVlag('tremulant_golf_van_set', e.target.checked)} />

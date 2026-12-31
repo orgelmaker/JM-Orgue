@@ -242,6 +242,43 @@ try {
   await page.getByRole('textbox', { name: 'Projectnaam voor Prestant 8' }).scrollIntoViewIfNeeded();
   assert(await page.getByRole('textbox', { name: 'Projectnaam voor Prestant 8' }).isVisible());
   report('compact venster behoudt alle inhoud zonder horizontale overloop');
+  // Alle zichtbare tekst volgt de gekozen taal: geen Nederlandse resten, en ook met langere woorden past het nog.
+  const vlak = (deel, voor = '') => Object.entries(deel).flatMap(([naam, tekst]) =>
+    typeof tekst === 'string' ? [[voor + naam, tekst]] : vlak(tekst, voor + naam + '.'));
+  const teksten = async taal => Object.fromEntries(vlak(JSON.parse(
+    await fs.readFile(path.join(ui, `src/lib/locales/${taal}.json`), 'utf8')).organ_builder));
+  const nederlands = await teksten('nl');
+  for (const taal of ['en', 'de', 'fr', 'it', 'es', 'pl']) {
+    const vertaald = await teksten(taal);
+    const gezien = await page.evaluate(async ({ taal, melding }) => {
+      const { locale, tx } = await import('/src/lib/i18n.js');
+      const { vertaalBron } = await import('/src/lib/bronMelding.js');
+      locale.set(taal);
+      await new Promise(klaar => requestAnimationFrame(() => requestAnimationFrame(klaar)));
+      const bouwer = document.querySelector('.organ-builder');
+      const teksten = [];
+      const loper = document.createTreeWalker(bouwer, NodeFilter.SHOW_TEXT);
+      while (loper.nextNode()) teksten.push(loper.currentNode.textContent.trim());
+      for (const element of bouwer.querySelectorAll('*')) for (const naam of ['aria-label', 'title', 'placeholder'])
+        if (element.hasAttribute(naam)) teksten.push(element.getAttribute(naam));
+      return { teksten, past: bouwer.scrollWidth <= bouwer.clientWidth + 1, melding: vertaalBron(melding, tx) };
+    }, { taal, melding: '3 van 4 registers geladen, 2 onleesbare samples, 0 ontbrekende klankpakketten' });
+    for (const [naam, tekst] of Object.entries(nederlands)) {
+      // Een melding van een eerdere handeling (opgeslagen, geopend) blijft staan in de taal van dat moment.
+      if (/^(default_|saved_message|opened)/.test(naam) || tekst === vertaald[naam]) continue;
+      // Een woord kan in twee talen gelijk zijn; dan is het in deze taal een geldige tekst van een andere sleutel.
+      if (Object.values(vertaald).includes(tekst)) continue;
+      assert(!gezien.teksten.includes(tekst), `${taal}: nog Nederlands: ${naam} = ${tekst}`);
+    }
+    assert(gezien.teksten.includes(vertaald.title), `${taal}: titel`);
+    assert(!gezien.teksten.some(tekst => /organ_builder\.|\{\w+\}/.test(tekst)), `${taal}: kale sleutel of plaatshouder`);
+    assert.equal(gezien.melding, vertaald['warn.partial'].replace('{a}', '3').replace('{b}', '4').replace('{c}', '2').replace('{d}', '0'));
+    assert(gezien.past, `${taal}: horizontale overloop bij 1024 px`);
+    await page.locator('.organ-builder').evaluate(element => element.scrollTop = 0);
+    await page.screenshot({ path: path.join(output, `orgelbouwer-${taal}.png`) });
+  }
+  await page.evaluate(async () => (await import('/src/lib/i18n.js')).locale.set('nl'));
+  report('orgelbouwer volledig vertaald in zes andere talen, zonder overloop');
   for (const width of [1280, 1024]) {
     await page.setViewportSize({ width, height: 768 });
     const buttons = await page.locator('.header').evaluate(header => {

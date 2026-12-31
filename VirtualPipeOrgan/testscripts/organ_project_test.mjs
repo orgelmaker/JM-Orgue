@@ -1,8 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { newOrganProject, chooseProjectStop, withoutProjectSource, addProjectDivision,
-  organProjectError, sameOrganProjectPath, ORGAN_PROJECT_MAX_SOURCES,
+  organProjectError as projectFout, sameOrganProjectPath, ORGAN_PROJECT_MAX_SOURCES,
   organProjectSourceLabel } from '../ui/src/lib/organProject.js';
+
+const talen = Object.fromEntries(['nl', 'en', 'de', 'fr', 'it', 'es', 'pl'].map(taal =>
+  [taal, JSON.parse(fs.readFileSync(new URL(`../ui/src/lib/locales/${taal}.json`, import.meta.url), 'utf8'))]));
+const zoek = (taal, sleutel) => sleutel.split('.').reduce((deel, naam) => deel?.[naam], talen[taal]);
+// De controle geeft een sleutel; hier de Nederlandse tekst, met de eis dat iedere taal de melding heeft.
+function organProjectError(...args) {
+  const sleutel = projectFout(...args);
+  if (sleutel === null) return null;
+  for (const taal of Object.keys(talen)) assert.equal(typeof zoek(taal, sleutel), 'string', `${taal}: ${sleutel}`);
+  return zoek('nl', sleutel);
+}
 
 const fixture = () => ({ ...newOrganProject('b866fd99-29e2-493f-a57c-d8d1c005831b'), sources: [
   { id: 'source-a', path: 'C:/sets/a.organ', fingerprint: 'a', reference_a4_hz: 415, tuning_policy: 'normalize', tuning_cents: 0 },
@@ -128,4 +140,13 @@ test('many-source reorder and middle-source replacement preserve other register 
 
 test('source labels distinguish C, Z, AA and BL within the supported 64 sources', () => {
   assert.deepEqual([0, 1, 2, 25, 26, 51, 52, 63].map(organProjectSourceLabel), ['A', 'B', 'C', 'Z', 'AA', 'AZ', 'BA', 'BL']);
+});
+
+test('bronmeldingen in de vertaling zijn nog gelijk aan de tekst in organ_project.rs', () => {
+  // Regelovergangen binnen een Rust-tekst (\\ aan het eind) tellen niet mee.
+  const rust = ['organ_project.rs', 'commands.rs'].map(naam =>
+    fs.readFileSync(new URL(`../src-tauri/src/${naam}`, import.meta.url), 'utf8')).join('\n').replace(/\\\r?\n\s*/g, '');
+  for (const [naam, tekst] of Object.entries(talen.nl.organ_builder.warn)) {
+    for (const deel of tekst.split(/\{\w+\}|\. /).map(stuk => stuk.replace(/\.$/, ''))) if (deel.trim().length > 3) assert(rust.includes(deel), `${naam}: ${deel}`);
+  }
 });

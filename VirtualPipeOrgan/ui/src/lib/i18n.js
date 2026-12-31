@@ -96,3 +96,8 @@ export function tx(key) {
 
 // Init <html lang>
 try { document.documentElement.setAttribute('lang', getInitialLocale()); } catch (e) {}
+
+// Waarden invullen in een vertaalde tekst: vul('{n} gekozen', { n: 3 }).
+export function vul(tekst, waarden) {
+  return String(tekst).replace(/\{(\w+)\}/g, (heel, naam) => naam in waarden ? String(waarden[naam]) : heel);
+}
