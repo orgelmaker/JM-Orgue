@@ -1,7 +1,7 @@
 <script>
   // Functies in de opmaak krijgen de toestand die ze lezen als extra argument mee: Svelte ziet anders niet dat het
   // blok opnieuw getekend moet worden (testscripts/check_svelte_afhankelijkheden.mjs bewaakt dit).
-  import { schrijfSetzer } from '../lib/setzerOpslag.js';
+  import { leesSetzer, vervangSetzer } from '../lib/setzerOpslag.js';
   import { createEventDispatcher, onMount, onDestroy, tick } from 'svelte';
   import { nogTeDownloaden, teUpdaten, waaromNiet, normPad } from '../lib/aanbod.js';
   import { bestandsNaam, speeltNu, afspeelStappen } from '../lib/midiSpeler.js';
@@ -2971,9 +2971,11 @@
     const id = organInfo?.id;
     if (!id) return;
     perspReloadHint = false;
-    const l = id.toLowerCase();
-    if (l.endsWith('.jmorgan') || l.endsWith('.organ') || l.endsWith('_hauptwerk_xml')) dispatch('loadOrgan', id);
-    else dispatch('scanFolder', id);
+    dispatch(orgelSoort(id) === 'organ' ? 'loadOrgan' : 'scanFolder', id);
+  }
+  // Een orgelbestand of een map met samples.
+  function orgelSoort(id) {
+    return /(\.jmorgan|\.organ|_hauptwerk_xml)$/i.test(id) ? 'organ' : 'folder';
   }
   function isChannelSelected(div, ch) { return getDivisionChannels(div).includes(ch); }
 
@@ -3850,7 +3852,12 @@
           if (pushToBackend) await invokeVoorHerstel('set_temperament', { noteOffsets: temperaments[idx].cents, fineTune, name: temperaments[idx].name, retune: !temperaments[idx].original });
         } else if (Array.isArray(t.custom_cents)) {
           customCents = [...t.custom_cents];
-          if (pushToBackend) await invokeVoorHerstel('set_temperament', { noteOffsets: t.custom_cents, fineTune, name: t.name || 'Aangepast', retune: true });
+          // Een stemming die deze pc niet kent (instellingen van een andere pc): ook in de keuzelijst tonen.
+          const naam = t.name || 'Aangepast';
+          temperaments.push({ name: naam, nameDutch: naam, category: 'custom', cents: [...t.custom_cents] });
+          temperaments = temperaments;
+          selectedTemperament = temperaments.length - 1;
+          if (pushToBackend) await invokeVoorHerstel('set_temperament', { noteOffsets: t.custom_cents, fineTune, name: naam, retune: true });
         }
       } else {
         // Geen opgeslagen stemming → default (Origineel, zoals opgenomen) toepassen i.p.v. die van het vorige orgel.
@@ -4086,10 +4093,13 @@
         defaultPath: 'jm-orgue-instellingen.json',
       });
       if (path) {
+        // Eerst de stand van nu bewaren: de export leest wat bij het orgel is opgeslagen.
+        if (organInfo?.id) await invoke('save_current_organ_settings', leesSetzer(organInfo.id));
         await invoke('export_settings', { path });
       }
     } catch (e) {
       console.error('Export failed:', e);
+      window.alert(String(e?.message ?? e));
     }
   }
 
@@ -4103,18 +4113,19 @@
       });
       if (path) {
         if (!id || organInfo?.id !== id || organLoadEpoch !== epoch) return;
+        if (!(await magConsoleVerlaten())) return;
         const nieuw = await invoke('import_settings', { path, organId: id });
-        // Anders zet de eerstvolgende opslag de oude setzercombinaties terug.
-        schrijfSetzer(id, { presets: nieuw?.presets, niveaus: nieuw?.preset_niveaus });
-        if (organInfo?.id === id && organLoadEpoch === epoch) {
-          await readConsoleLayout(id, epoch);
-          await emit('console-layout-changed', { organId: id, source: consoleEventSource });
-        }
-        // Refresh organ info to apply imported settings
-        dispatch('refresh');
+        vervangSetzer(id, { presets: nieuw?.presets, niveaus: nieuw?.preset_niveaus });
+        // Een volgorde op deze pc wint bij het laden altijd; zonder die sleutel komt de geïmporteerde door.
+        const rl = nieuw?.remote_layout;
+        if (rl && (rl.custom_stop_order || rl.stop_order)) localStorage.removeItem(`jm-orgue-stop-order-${id}`);
+        // Het orgel draait nog met de oude waarden, en de backend bewaart die niet meer. Opnieuw laden past alles
+        // in één keer toe, in alle vensters; dat doet het hoofdvenster, ook als hier een extra scherm staat.
+        await emit('jm-orgue:load-organ', { kind: orgelSoort(id), path: id, naImport: true });
       }
     } catch (e) {
       console.error('Import failed:', e);
+      window.alert(String(e?.message ?? e));
     }
   }
 

@@ -12938,16 +12938,26 @@ pub fn import_settings_inner(state: &AppState, path: &str, organ_id: &str) -> Re
         let loaded = state.loaded_organ_info.read();
         valideer_console_voor_orgel(&layout, loaded.as_ref().ok_or("Geen orgel geladen")?)?;
     }
+    // Vinkjes per orgel die het bestand nog niet kent, blijven zoals ze nu staan (niet bij een geforceerde proef).
+    if !state.vlag_overrides.read().contains_key(&library::pad_sleutel(loaded_id)) {
+        state.orgel_vlaggen.read().vul_ontbrekende_in(&mut settings);
+    }
     let _writer = ZIJBESTAND_SCHRIJVER.lock();
     let settings_key = settings_library_key(loaded_id).ok_or("Geen geldige projectidentiteit voor de instellingen")?;
     {
         let mut lib = state.organ_library.write();
+        // Importeren vervangt alles van dit orgel: eerst een reservekopie van de bibliotheek.
+        let bytes = serde_json::to_vec_pretty(&*lib).map_err(|e| e.to_string())?;
+        bewaar_migratie_reserve(&state.app_data_dir.join("organ_library.json"), &bytes)?;
         let mut updated = lib.clone();
         updated.settings.retain(|id, _| library::pad_sleutel(id) != library::pad_sleutel(&settings_key));
         updated.settings.insert(settings_key, settings.clone());
         library::probeer_bibliotheek_op_te_slaan(&state.app_data_dir, &updated)?;
         *lib = updated;
     }
+    // Het geladen orgel draait nog met de oude waarden. Tot het opnieuw is geladen mag geen enkele opslag
+    // (ook niet uit een ander venster) die over de import heen zetten. Nog onder de load-gate gezet.
+    migraties_in_afwachting().lock().insert(library::pad_sleutel(loaded_id));
     restore_project_wind_controls(state, loaded_id);
     info!("Imported settings from {}", path);
     Ok(settings)

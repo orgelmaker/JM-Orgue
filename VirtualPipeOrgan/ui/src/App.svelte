@@ -763,7 +763,8 @@
       panelUnlisteners.push(await listen('jm-orgue:load-organ', (e) => {
         const p = e?.payload || {};
         if (!p.path) return;
-        if (p.kind === 'folder') loadFromFolder(p.path);
+        if (p.naImport) herlaadNaImport(p);
+        else if (p.kind === 'folder') loadFromFolder(p.path);
         else loadOrgan(p.path);
       }));
       panelUnlisteners.push(await listen('jm-orgue:close-organ', () => { closeOrgan(); }));
@@ -1635,6 +1636,15 @@
     } else {
       loadFromFolder(pad, { legacyHandmatig: true });
     }
+  }
+
+  // Geïmporteerde instellingen gelden pas na opnieuw laden; tot dat gelukt is, bewaart niemand de oude waarden.
+  async function herlaadNaImport({ kind, path }) {
+    if (organInfo?.id !== path) return;
+    migratieBewaking.importGeslaagd();
+    if (kind === 'folder') await loadFromFolder(path);
+    else await loadOrgan(path, { zonderControle: true });
+    if (migratieBewaking.openstaand && !error) error = tx('settings.legacy_load_failed');
   }
 
   async function herstelUiNaOrgelLading() {

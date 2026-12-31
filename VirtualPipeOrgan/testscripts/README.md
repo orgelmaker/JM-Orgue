@@ -18,6 +18,7 @@ ontwikkelsessies van 0.7.36–0.7.38 en documenteren hoe de functies zijn geveri
 | `test_tredefilter_0745.py` | Tredefilter 0.7.45: losse uitschieter haalt de zwelkast niet, rustwiebel laat de kast stilstaan, echte beweging komt aan, losse waarden met pauzes gelden meteen, en helemaal dicht/open wordt exact gehaald. Zet de oorspronkelijke zwelkoppelingen terug. |
 | `setzer_schermen_ui_test.mjs` / `setzer_schermen_webview_test.py` | Setzerstand gelijk op alle schermen en consoleknoppen inleren: met twee nagebootste schermen, en in de echte app met MIDI-injectie. |
 | `inleren_bewaren_webview_test.py` / `check_setzer_opslag.mjs` | In de echte app: inleren en annuleren blokkeren niets, klankkeuzes en alle setzergeheugens worden bewaard, en een ander venster loopt mee. |
+| `instellingen_import_webview_test.py` | In de echte app: een geïmporteerd instellingenbestand geldt meteen, overleeft de volgende opslag en laat een reservekopie na; de export bevat de stand van nu. |
 | `test_midi_archive.py` | Automatisch MIDI-archief: start/stilte/min-noten/flush/lijst/speler. |
 | `test_jmrec_import.py` | Map-import met `.organ` (JM-Rec) vs. mapscan, bibliotheeknaam "Kerk - Bouwer - Plaats" en de gevonden orgelafbeelding. |
 | `maak_go_testtrem.py [map]` | Maakt `TestTrem.organ` + `TestTremWc.organ` (GrandOrgue-golfvormtremulant: trem-attack en trem-release met een eigen toonhoogte) in `%TEMP%\jm-orgue-testodf`. |

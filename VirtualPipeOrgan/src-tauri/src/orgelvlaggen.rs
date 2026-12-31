@@ -81,6 +81,12 @@ macro_rules! orgelvlaggen {
                 $( s.$naam = Some(self.$naam); )+
             }
 
+            /// Vult alleen de vlaggen aan die ontbreken: een geïmporteerd bestand van vóór een vlag
+            /// zet die niet stil uit, de huidige keuze voor dit orgel blijft.
+            pub fn vul_ontbrekende_in(&self, s: &mut OrganSettings) {
+                $( s.$naam.get_or_insert(self.$naam); )+
+            }
+
             /// Neemt de vlaggen over zoals ze in `bron` staan, ook een ontbrekende (None).
             fn kopieer_opgeslagen(bron: Option<&OrganSettings>, doel: &mut OrganSettings) {
                 $( doel.$naam = bron.and_then(|s| s.$naam); )+
@@ -208,6 +214,15 @@ mod tests {
         assert_eq!(OrgelVlaggen::bepaal(Some(&s), None), OrgelVlaggen::OUD);
         // Ook een volledig lege (Default) opgeslagen instelling telt als bestaand.
         assert_eq!(OrgelVlaggen::bepaal(Some(&OrganSettings::default()), None), OrgelVlaggen::OUD);
+    }
+
+    #[test]
+    fn import_vult_alleen_ontbrekende_vlaggen_aan() {
+        let mut s = instellingen(Some(false), None, None);
+        OrgelVlaggen::NIEUW.vul_ontbrekende_in(&mut s);
+        assert_eq!(s.niveaus_van_set, Some(false), "wat het bestand kent, wint");
+        assert_eq!(s.windwerk_van_set, Some(true), "wat het bestand niet kent, blijft zoals het was");
+        assert_eq!(s.zwelkast_van_set, Some(false));
     }
 
     #[test]

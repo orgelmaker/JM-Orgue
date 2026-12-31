@@ -219,6 +219,9 @@ def main():
         value = None
         while time.monotonic() < deadline:
             value = wind()
+            if value['controls'] and not value['control_values']:
+                time.sleep(.04)  # nog geen audioblok met dit project verwerkt
+                continue
             if predicate(value):
                 result['snapshots'][label] = value
                 return value

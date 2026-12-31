@@ -33,6 +33,15 @@ export function leesSetzer(organId, opslag = localStorage) {
   return { presets: lees(opslag, organId, 1) || {}, niveaus };
 }
 
+// Na het importeren van instellingen: het bestand vervangt wat hier stond, ook als het een geheugen leeg meegeeft.
+// Een bestand van vóór 1.1.12 kent alleen niveau 1; dan blijven de andere niveaus staan.
+export function vervangSetzer(organId, { presets, niveaus } = {}, opslag = localStorage) {
+  if (!organId) return;
+  opslag.setItem(setzerSleutel(organId, 1), JSON.stringify(presets || {}));
+  if (!niveaus || Object.keys(niveaus).length === 0) return;
+  for (let n = 2; n <= SETZER_NIVEAUS; n++) opslag.setItem(setzerSleutel(organId, n), JSON.stringify(niveaus[n] || {}));
+}
+
 // Bewaarde combinaties terugzetten. Wat het orgel niet kent (instellingen van vóór 1.1.12), blijft hier staan.
 export function schrijfSetzer(organId, { presets, niveaus } = {}, opslag = localStorage) {
   if (!organId) return;

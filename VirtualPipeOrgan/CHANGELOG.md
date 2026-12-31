@@ -4,6 +4,14 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
+## [Nog niet uitgebracht]
+
+### Instellingen
+- **Geïmporteerde instellingen gelden meteen en blijven staan.** De app speelde door met de oude volumes, galm, stemming en MIDI-koppelingen en zette die bij de volgende opslag weer over de import heen. Het orgel wordt nu direct opnieuw geladen met de geïmporteerde waarden. Van de vorige instellingen komt eerst een reservekopie in de gegevensmap van de app. Kent een ouder bestand een vinkje per orgel nog niet, dan blijft dat zoals het stond.
+- **De registervolgorde en onbekende stemmingen komen mee.** Een volgorde die al op deze pc stond, hield de geïmporteerde tegen. Een eigen stemming van een andere pc klonk wel, maar stond niet in de keuzelijst.
+- **De export bevat altijd de stand van nu,** met alle setzergeheugens, ook als er na een wijziging nog niets was opgeslagen.
+- **Een onbruikbaar bestand geeft een melding.** Eerder gebeurde er bij een mislukte import of export zichtbaar niets.
+
 ## [1.1.12] - 2026-12-31
 
 ### Bediening
