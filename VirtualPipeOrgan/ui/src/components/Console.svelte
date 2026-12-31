@@ -4113,6 +4113,14 @@
       });
       if (path) {
         if (!id || organInfo?.id !== id || organLoadEpoch !== epoch) return;
+        const { past, bron } = await invoke('check_settings_import', { path });
+        if (!past) {
+          const vraag = tx(bron ? 'settings.import_other_known' : 'settings.import_other_unknown')
+            .replace('{bron}', () => bron).replace('{orgel}', () => organInfo.name);
+          const toch = await confirm(vraag, { title: tx('settings.import_other_title'), kind: 'warning',
+            okLabel: tx('settings.import_other_ok'), cancelLabel: tx('settings.import_other_cancel') });
+          if (!toch || organInfo?.id !== id || organLoadEpoch !== epoch) return;
+        }
         if (!(await magConsoleVerlaten())) return;
         const nieuw = await invoke('import_settings', { path, organId: id });
         vervangSetzer(id, { presets: nieuw?.presets, niveaus: nieuw?.preset_niveaus });

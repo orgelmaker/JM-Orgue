@@ -4,6 +4,11 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
+## [Nog niet uitgebracht]
+
+### Instellingen
+- **Waarschuwing bij het importeren van instellingen van een ander orgel.** De export noemt voortaan bij welk orgel hij hoort. Past een bestand niet bij het geladen orgel, dan vraagt de app eerst of je toch wilt importeren. Bij een bestand van een oudere versie vergelijkt de app de klavieren.
+
 ## [1.1.13] - 2026-12-31
 
 ### Instellingen

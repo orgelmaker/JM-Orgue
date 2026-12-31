@@ -26,6 +26,7 @@ mod import_pakketroot;
 mod interface_mode;
 mod library;
 mod orgelbundel;
+mod import_herkomst;
 mod orgelvlaggen;
 mod library_online;
 mod logging;
@@ -753,6 +754,7 @@ fn main() {
             commands::defer_legacy_settings,
             commands::import_legacy_settings,
             commands::export_settings,
+            commands::check_settings_import,
             commands::import_settings,
             commands::set_crescendo_config,
             commands::set_crescendo_enabled,

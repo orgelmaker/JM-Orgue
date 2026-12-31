@@ -66,13 +66,19 @@ def main():
         page.evaluate("""window.inv = (c, a) => window.__TAURI_INTERNALS__.invoke(c, a || {});
             window.vraag = (naam, c, a) => { window[naam] = undefined; inv(c, a).then(r => { window[naam] = r ?? null; }, e => { window[naam] = 'FOUT ' + e; }); };
             window.klik = t => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === t); b?.click(); return !!b; };
-            window.gekozen = null; window.meldingen = []; window.geladen = 0;
+            window.gekozen = null; window.meldingen = []; window.geladen = 0; window.vragen = []; window.toch = false;
             window.alert = t => { window.meldingen.push(String(t)); };
             const echt = window.fetch.bind(window);
             window.fetch = async (url, opties) => {
               const naam = decodeURIComponent(String(url?.url || url)).split('/').pop();
               if (naam === 'plugin:dialog|open' || naam === 'plugin:dialog|save')
                 return new Response(JSON.stringify(window.gekozen), { status: 200, headers: { 'content-type': 'application/json', 'tauri-response': 'ok' } });
+              if (naam === 'plugin:dialog|message' || naam === 'plugin:dialog|confirm') {
+                window.vragen.push(typeof opties?.body === 'string' ? opties.body : new TextDecoder().decode(opties?.body));
+                const knop = JSON.parse(window.vragen.at(-1)).buttons?.OkCancelCustom;
+                return new Response(JSON.stringify(naam.endsWith('confirm') ? window.toch : knop ? knop[window.toch ? 0 : 1] : window.toch ? 'Ok' : 'Cancel'),
+                  { status: 200, headers: { 'content-type': 'application/json', 'tauri-response': 'ok' } });
+              }
               const r = await echt(url, opties);
               if (naam === 'load_organ') window.geladen++;
               return r;
@@ -130,6 +136,27 @@ def main():
             assert page.evaluate('window.geladen') == 0
             print('OK verkeerd bestand:', page.evaluate('window.meldingen[0]'), flush=True)
 
+        # Een bestand van een ander orgel: eerst vragen. Annuleren verandert niets, toch importeren mag.
+        if not opties.tegenproef:
+            assert data['orgel']['naam'] and str(work) not in export.read_text(encoding='utf8').split('"presets"')[0], data['orgel']
+            vreemd = work / 'vreemd.json'
+            vreemd.write_text(json.dumps({**data, 'orgel': {'naam': 'Dorpskerk', 'bestand': 'dorp.organ'}, 'master_volume_db': -21.0}), encoding='utf8')
+            kies(vreemd, 'Importeer instellingen...')
+            page.wait_for('window.vragen.length === 1', 5)
+            assert 'Dorpskerk' in page.evaluate('window.vragen[0]'), page.evaluate('window.vragen[0]')
+            time.sleep(1.5)
+            assert page.evaluate('window.geladen') == 0 and antwoord('get_organ_settings')['master_volume_db'] != -21.0
+            page.evaluate('window.toch = true; 0')
+            kies(vreemd, 'Importeer instellingen...')
+            page.wait_for('window.geladen === 1', 15)
+            time.sleep(2)
+            assert antwoord('get_organ_settings')['master_volume_db'] == -21.0
+            page.evaluate('window.toch = false; window.geladen = 0; 0')
+            page.function_key(2)
+            page.evaluate('klik("Alles")')
+            page.wait_for('[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Importeer instellingen...")', 6)
+            print('OK bestand van een ander orgel: waarschuwing, annuleren en toch importeren', flush=True)
+
         # 3. Importeren: alles geldt meteen, en de volgende opslag laat het staan.
         volgorde = [s['id'] for s in division['stops']][::-1]
         data.update(master_volume_db=-13.0, pitch_offset_cents=12.0, presets={}, preset_niveaus={'2': {'4': combinatie('nieuw')}},
@@ -165,6 +192,7 @@ def main():
         live = antwoord('get_midi_mappings')
         assert [m['channel'] for m in live if m['division'] == division['name']] == [6], live
         assert page.evaluate('window.geladen') == 1
+        assert page.evaluate('window.vragen.length') == (0 if opties.tegenproef else 2), 'onnodige vraag bij het eigen orgel'
         assert antwoord('get_orgel_vlaggen') == vlaggen, 'een ontbrekend vinkje is omgezet'
         page.function_key(2)
         page.wait_for('document.querySelector(".temperament-select")?.selectedOptions[0]?.textContent.trim() === "Vreemde stemming"', 6)

@@ -12890,15 +12890,32 @@ fn instellingen_voor_frontend(state: &AppState, mut settings: OrganSettings) -> 
 pub fn export_settings(state: State<AppState>, path: String) -> Result<(), String> {
     let organ_id = state.current_organ_id.read().clone()
         .ok_or("Geen orgel geladen")?;
+    let orgel = herkomst_geladen_orgel(&state)?.0;
     let lib = state.organ_library.read();
     let settings = instellingen_in_bibliotheek(&lib, &organ_id)
         .ok_or("Geen instellingen gevonden")?;
-    let json = serde_json::to_string_pretty(settings)
+    let json = serde_json::to_string_pretty(&crate::import_herkomst::Export { orgel, instellingen: settings })
         .map_err(|e| format!("Serialisatie fout: {}", e))?;
     crate::library::schrijf_atomair(Path::new(&path), &json)
         .map_err(|e| format!("Kan niet schrijven naar {}: {}", path, e))?;
     info!("Exported settings to {}", path);
     Ok(())
+}
+
+/// Herkomst en klaviernamen van het geladen orgel, om een instellingenbestand mee te vergelijken.
+fn herkomst_geladen_orgel(state: &AppState) -> Result<(crate::import_herkomst::Herkomst, Vec<String>), String> {
+    let loaded = state.loaded_organ_info.read();
+    let organ = loaded.as_ref().ok_or("Geen orgel geladen")?;
+    Ok((crate::import_herkomst::Herkomst::van(&organ.name, &organ.id),
+        organ.divisions.iter().map(|d| d.name.clone()).collect()))
+}
+
+/// Hoort dit instellingenbestand bij het geladen orgel? Verandert niets; de interface vraagt zo nodig bevestiging.
+#[tauri::command]
+pub fn check_settings_import(state: State<AppState>, path: String) -> Result<crate::import_herkomst::Oordeel, String> {
+    let json = lees_instellingenbestand(Path::new(&path))?;
+    let (huidig, divisies) = herkomst_geladen_orgel(&state)?;
+    crate::import_herkomst::beoordeel(&json, &huidig, &divisies)
 }
 
 /// Import settings from a JSON file
