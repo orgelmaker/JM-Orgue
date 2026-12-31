@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JM-Orgue handleiding · 1.1.14</title>
+<title>JM-Orgue handleiding · 1.1.15</title>
 <link rel="stylesheet" href="handleiding.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Handleiding voor versie 1.1.14 &middot; december 2026</div>
+  <div class="onder">Handleiding voor versie 1.1.15 &middot; december 2026</div>
 </header>
 
 <p>JM-Orgue is een virtueel pijporgel voor Windows, macOS en Linux. Het programma speelt Hauptwerk- en GrandOrgue-samplesets rechtstreeks af, ook grote surround-sets en Hauptwerk Custom Organ-definities, en je bespeelt het met een MIDI-klavier, een orgelconsole of de muis. Wat je speelt kan het meteen noteren, in gewoon notenschrift of in klavar, en afdrukken als PDF. Deze handleiding loopt het programma door; de schermafbeeldingen komen uit versie 0.9.16 en latere versies. De tekst omvat ook de nieuwe Consolebouwer.</p>
@@ -188,6 +188,7 @@
 <p><b>Galm.</b> Met <b>Opgenomen galm</b> kies je per bron wat er met de galm in de opnamen gebeurt: <b>Behouden</b>, <b>Inkorten</b> (0,3 tot 8 seconden) of <b>Zo droog mogelijk</b>. Dat werkt op de galm na het loslaten van een toets; de ruimte die tijdens het aanhouden meeklinkt, zit in de toon zelf en blijft. Droge of directe opnamen passen daarom het best bij elkaar. Onder <b>Galm over het hele orgel</b> kies je met <b>Kies ruimte…</b> een impulsrespons (WAV) en met <b>Sterkte</b> hoeveel je ervan hoort. Zo klinken alle bronnen in dezelfde ruimte. De keuze geldt na <b>Opslaan en laden</b>. Regel je de galm daarna bij onder Klank, dan blijft dat staan tot je de ruimte in de Orgelbouwer wijzigt. Bewaar het WAV-bestand bij het project. Een project met een van deze keuzes opent niet in versie 1.1.7 en ouder.</p>
 <figure><img src="afbeeldingen/orgelbouwer-galm.jpg" alt="Orgelbouwer: één galm over het hele orgel, met de gekozen ruimte en de sterkte."><figcaption>Orgelbouwer: één galm over het hele orgel, met de gekozen ruimte en de sterkte.</figcaption></figure>
 <p><b>Rankzwelkasten</b> uit JM-ACOUSTICS blijven behouden. Kasten uit verschillende bronnen werken onafhankelijk, ook op hetzelfde doelmanuaal. Er kunnen maximaal 16 daadwerkelijk gebruikte rankkasten actief zijn. Leer de kastpedalen in via de orgelinstellingen; bij herladen wordt iedere koppeling weer aan dezelfde bronkast verbonden.</p>
+<p><b>Zwelkast.</b> Heeft een bron eigen rankzwelkasten, dan kies je op de bronkaart onder <b>Zwelkast</b> welke kast geldt. Bij <b>Van de set</b> houdt elke kast een eigen trede. Bij <b>Van JM-Orgue</b> volgen alle registers van die bron de zwelkast van het klavier waarop je ze zet; dat klavier krijgt dan vanzelf een zwelkast als minstens de helft van zijn registers in een kast staat. De keuze geldt na <b>Opslaan en laden</b>. Leer daarna de trede van het klavier in. Een project met <b>Van JM-Orgue</b> opent niet in versie 1.1.14 en ouder.</p>
 <p><b>Aparte bronwindnetwerken</b> houden hun eigen compartimenten, balgen, verbindingen en pijpverbruik. Het JM-Orgue-model berekent hun druk afzonderlijk per bronpijp. Gebruik <b>Windwerk van de set</b> en herlaad het project om deze bronmodellen aan of uit te zetten; de gewone windgroepen regelen registers zonder bronnetwerk. Er zijn gezamenlijk maximaal 256 actieve broncompartimenten, 4.096 verbindingen en 4.096 windcontrollers.</p>
 <p><b>Bronwindkleppen</b> in de Orgelbouwer tonen de ondersteunde schakelaars en traploze regelaars van het geladen project. Hun beginstanden en eventuele omgekeerde schakelwerking komen uit de brondefinitie. Registerkleppen volgen hun gekoppelde projectregisters: staat minstens één gekoppeld register aan, dan is de bronschakelaar ingeschakeld. Zelfstandige kleppen bedien je met een schakelaar of schuif; <b>Beginstand</b> herstelt de bronwaarde. Iedere wijziging wordt direct bij dit project bewaard voordat de audiostand verandert. Een mislukte lokale opslag laat de vorige stand staan; kan alleen de kopie naast het project niet worden bijgewerkt, dan verschijnt een melding. Neem het eigen instellingenbestand mee bij verhuizen.</p>
 <p><b>Automatische bronregelingen</b> volgen hun complete besturingsketen: balgextensie, druk en doorstroming kunnen de kleppen terugregelen. Directe overdrachten, Willis-vertragingen, inertia, voorwaarden en drempelschakelaars worden meegenomen. De balg beweegt tussen zijn fysieke grenzen en reageert op druk en verbruik. Automatische bedieningen en expliciet verborgen bronconstanten zijn alleen uitleesbaar; bij handbediende ingangen blijven de schakelaar en schuif beschikbaar. Bronidentiteiten houden gelijke ID's uit verschillende samplesets gescheiden. Een orgel met het windwerk van de set begint na het laden meteen op druk: met draaiende ventilator en gevulde balgen.</p>

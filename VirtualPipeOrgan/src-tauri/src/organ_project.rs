@@ -36,6 +36,10 @@ fn next_division() -> u32 {
     4
 }
 
+fn is_default_swell(value: &SwellChoice) -> bool {
+    *value == SwellChoice::Set
+}
+
 fn is_zero_u32(value: &u32) -> bool {
     *value == 0
 }
@@ -53,6 +57,18 @@ pub enum TuningPolicy {
     /// bijstemmen" bij een gewoon orgel), daarna naar de projectreferentie.
     /// Bewust zwevende stemmen houden hun zweving.
     Auto,
+}
+
+/// Welke zwelkast de registers van een bron volgen. Alleen van belang voor bronnen met
+/// eigen rankzwelkasten; andere bronnen volgen altijd de kast van de divisie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SwellChoice {
+    /// De rankzwelkasten van de set, elk met een eigen trede.
+    #[default]
+    Set,
+    /// De zwelkast van JM-Orgue: één per divisie, voor alle registers erop.
+    Jm,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -117,6 +133,9 @@ pub struct ProjectSource {
     /// niet weggeschreven.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub tail_ms: u32,
+    /// Zwelkast van de set of van JM-Orgue. De set is de beginstand en wordt niet weggeschreven.
+    #[serde(default, skip_serializing_if = "is_default_swell")]
+    pub swell: SwellChoice,
     #[serde(default)]
     pub perspective: Option<String>,
     #[serde(default)]
@@ -210,6 +229,8 @@ pub struct SourceCatalog {
     pub valve_controls: Vec<vpo_sampler::windwerk::ValveControlDef>,
     pub warnings: Vec<String>,
     pub supports_original_pitch: bool,
+    /// Aantal rankzwelkasten van de set waar pijpen in staan; nul = er valt niets te kiezen.
+    pub rank_enclosures: usize,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -232,6 +253,9 @@ pub struct CompiledProject {
     pub resource_stamps: HashMap<String, Vec<ResourceStamp>>,
     pub acoustics: Option<crate::acoustics::AcousticsConfig>,
     pub wind: Option<crate::windwerk_set::ProjectWindPlan>,
+    /// Registers die in de set in een rankzwelkast staan, maar op verzoek de zwelkast van
+    /// JM-Orgue volgen. Hun divisie telt daardoor als divisie met een zwelkast.
+    pub jm_swell_stops: HashSet<u32>,
 }
 
 struct ParsedSource {
@@ -699,6 +723,9 @@ pub fn inspect_source(path: &str, package_root: Option<&str>) -> Result<SourceCa
         valve_controls: parsed.report.windwerk.as_ref().map(|wind| wind.controls.clone()).unwrap_or_default(),
         warnings,
         supports_original_pitch: !definition.organ.geen_originele_toonhoogte,
+        rank_enclosures: parsed.acoustics.as_ref().map_or(0, |cfg| {
+            source_rank_enclosures(cfg).into_values().map(|binding| binding.enclosure).collect::<HashSet<_>>().len()
+        }),
     })
 }
 
@@ -1117,6 +1144,7 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
     let mut project_enclosures = BTreeMap::new();
     let mut project_ranks = BTreeMap::new();
     let mut project_bindings = Vec::new();
+    let mut jm_swell_stops = HashSet::new();
     let wind_sources: Vec<_> = parsed
         .iter()
         .filter_map(|(source_id, parsed)| {
@@ -1304,6 +1332,11 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
                 ) else {
                     continue;
                 };
+                if source.swell == SwellChoice::Jm {
+                    // Zonder rankbinding loopt de pijp via de bus van haar divisie.
+                    jm_swell_stops.insert(stop.id);
+                    continue;
+                }
                 let configuration = value
                     .acoustics
                     .as_ref()
@@ -1492,7 +1525,7 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
     }
     definition.organ.number_of_windchest_groups = definition.windchests.len() as u32;
     if project_enclosures.len() > crate::acoustics::MAX_ENCLOSURES {
-        return Err(format!("Het project gebruikt {} rankzwelkasten; maximaal {} onafhankelijke kasten passen in de audio-engine. Kies minder kasten of andere registers", project_enclosures.len(), crate::acoustics::MAX_ENCLOSURES));
+        return Err(format!("Het project gebruikt {} rankzwelkasten; maximaal {} onafhankelijke kasten passen in de audio-engine. Kies minder kasten of andere registers, of kies bij een bron de zwelkast van JM-Orgue", project_enclosures.len(), crate::acoustics::MAX_ENCLOSURES));
     }
     project_bindings.sort_by_key(|binding| {
         (
@@ -1614,6 +1647,7 @@ pub fn compile_project(path: &str, project: &OrganProject) -> Result<CompiledPro
         resource_stamps,
         acoustics,
         wind,
+        jm_swell_stops,
     })
 }
 
@@ -1840,7 +1874,7 @@ mod tests {
                 id: source_id.clone(), path: catalog.path, fingerprint: catalog.fingerprint,
                 package_root: None, reference_a4_hz: 400.0 + f64::from(index),
                 tuning_policy: if index % 2 == 0 { TuningPolicy::Normalize } else { TuningPolicy::Original },
-                tuning_cents: index as f32 / 2.0, gain_db: 0.0, tail_ms: 0, perspective: None, resources: Vec::new(),
+                tuning_cents: index as f32 / 2.0, gain_db: 0.0, tail_ms: 0, swell: SwellChoice::Set, perspective: None, resources: Vec::new(),
             });
             let stop_id = project.next_stop_id;
             project.next_stop_id += 1;
@@ -1866,6 +1900,7 @@ mod tests {
                         tuning_cents: 0.0,
                         gain_db: 0.0,
                         tail_ms: 0,
+                        swell: SwellChoice::Set,
                         perspective: None,
                         resources: Vec::new(),
                     }
@@ -2529,6 +2564,39 @@ mod tests {
         update_custom_couplers(&fixture.path(), vec![ProjectCustomCoupler { destination_division_id: 99, ..koppel }]).unwrap();
         save_project(&fixture.path(), project).unwrap();
         assert!(load_project(&fixture.path()).unwrap().custom_couplers.is_empty());
+    }
+
+    #[test]
+    fn jm_swell_choice_drops_only_the_boxes_of_that_source() {
+        let fixture = Fixture::new();
+        let a_cfg = add_acoustics(&fixture, Some(1));
+        let mut b = OpenOptions::new().append(true).open(fixture.dir.join("B.organ")).unwrap();
+        writeln!(b, "[JMOrgueAcoustics]\nConfigurationFile=B-acoustics.json").unwrap();
+        fs::copy(a_cfg, fixture.dir.join("B-acoustics.json")).unwrap();
+        assert_eq!(inspect_source(&text_path(&fixture.dir.join("A.organ")), None).unwrap().rank_enclosures, 1);
+        let mut project = fixture.project();
+
+        // Beginstand: beide kasten van de set, en het veld staat niet in het bestand.
+        assert!(!serde_json::to_string(&project).unwrap().contains("swell"));
+        let set = compile_project(&fixture.path(), &project).unwrap();
+        assert_eq!(set.acoustics.unwrap().enclosures.len(), 2);
+        assert!(set.jm_swell_stops.is_empty());
+
+        // Alleen bron A naar JM-Orgue: de kast van B blijft, en alleen registers van A wisselen.
+        project.sources.iter_mut().find(|s| s.id == SOURCE_A).unwrap().swell = SwellChoice::Jm;
+        let van_a: HashSet<u32> = project.stops.iter().filter(|s| s.source_id == SOURCE_A).map(|s| s.id).collect();
+        let deels = compile_project(&fixture.path(), &project).unwrap();
+        let cfg = deels.acoustics.unwrap();
+        assert_eq!(cfg.enclosures.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), vec![format!("project:{SOURCE_B}:enclosure:box")]);
+        assert_eq!(deels.jm_swell_stops, van_a);
+
+        // Beide bronnen: geen rankkasten meer over.
+        project.sources.iter_mut().for_each(|s| s.swell = SwellChoice::Jm);
+        assert!(compile_project(&fixture.path(), &project).unwrap().acoustics.is_none());
+
+        // De keuze overleeft opslaan en opnieuw openen.
+        save_project(&fixture.path(), project).unwrap();
+        assert!(load_project(&fixture.path()).unwrap().sources.iter().all(|s| s.swell == SwellChoice::Jm));
     }
 
     #[test]

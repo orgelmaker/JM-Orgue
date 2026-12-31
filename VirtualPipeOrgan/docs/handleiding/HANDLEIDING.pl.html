@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Instrukcja JM-Orgue · 1.1.14</title>
+<title>Instrukcja JM-Orgue · 1.1.15</title>
 <link rel="stylesheet" href="handleiding.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 
 <header class="titel">
   <h1>JM-Orgue</h1>
-  <div class="onder">Instrukcja do wersji 1.1.14 &middot; grudzień 2026</div>
+  <div class="onder">Instrukcja do wersji 1.1.15 &middot; grudzień 2026</div>
 </header>
 
 <p>JM-Orgue to wirtualne organy piszcza&#322;kowe dla system&oacute;w Windows, macOS i Linux. Program odtwarza bezpo&#347;rednio zestawy sampli Hauptwerk i GrandOrgue, tak&#380;e du&#380;e zestawy surround i definicje Hauptwerk Custom Organ, a gra si&#281; na nim za pomoc&#261; klawiatury MIDI, sto&#322;u gry lub myszy. To, co grasz, program potrafi od razu zapisa&#263; nutami &mdash; w zwyk&#322;ej notacji albo w klavar &mdash; i wydrukowa&#263; jako PDF. Ta instrukcja przeprowadza przez program; zrzuty ekranu pochodz&#261; z wersji 0.9.16 i p&oacute;&#378;niejszych. Tekst obejmuje także nowego Projektanta kontuaru.</p>
@@ -186,6 +186,7 @@
 <p><b>Pogłos.</b> Za pomocą <b>Nagrany pogłos</b> wybierasz dla każdego źródła, co stanie się z pogłosem w nagraniach: <b>Zachowaj</b>, <b>Skróć</b> (od 0,3 do 8 sekund) lub <b>Jak najbardziej suchy</b>. Dotyczy to pogłosu po puszczeniu klawisza; wnętrze słyszalne podczas trzymania dźwięku jest częścią samego brzmienia i pozostaje. Dlatego najlepiej łączą się nagrania suche lub bezpośrednie. W polu <b>Pogłos całych organów</b> wybierasz odpowiedź impulsową (WAV) przyciskiem <b>Wybierz przestrzeń…</b>, a suwakiem <b>Poziom</b> jej poziom. Wszystkie źródła brzmią wtedy w tym samym wnętrzu. Wybór działa po zapisaniu i załadowaniu. Jeśli potem zmienisz pogłos na karcie Brzmienie, pozostanie on taki, dopóki nie zmienisz wnętrza w Kreatorze organów. Przechowuj plik WAV razem z projektem. Projekt z którymkolwiek z tych ustawień nie otworzy się w wersji 1.1.7 ani starszej.</p>
 <figure><img src="afbeeldingen/orgelbouwer-galm.jpg" alt="Kreator organów: jeden pogłos na całe organy, z wybranym wnętrzem i siłą."><figcaption>Kreator organów: jeden pogłos na całe organy, z wybranym wnętrzem i siłą.</figcaption></figure>
 <p><b>Szafki ekspresji rzędów</b> z JM-ACOUSTICS są zachowane. Szafki z różnych źródeł działają niezależnie, także na tym samym manuale docelowym. Aktywnych może być najwyżej 16 faktycznie używanych szafek rzędów. Naucz pedały ekspresji w ustawieniach organów; przy ponownym załadowaniu każde przypisanie jest znów łączone z tą samą szafką źródła.</p>
+<p><b>Szafa ekspresyjna.</b> Jeśli źródło ma własne szafy ekspresyjne rzędów, wybierz na karcie źródła w polu <b>Szafa ekspresyjna</b>, która szafa obowiązuje. Przy <b>Z zestawu</b> każda szafa zachowuje własny pedał. Przy <b>Z JM-Orgue</b> wszystkie głosy tego źródła podążają za szafą manuału, na którym je umieścisz; manuał otrzymuje szafę automatycznie, jeśli co najmniej połowa jego głosów stoi w szafie. Wybór działa po użyciu <b>Zapisz i wczytaj</b>. Następnie naucz pedał manuału. Projekt z ustawieniem <b>Z JM-Orgue</b> nie otwiera się w wersji 1.1.14 i starszych.</p>
 <p><b>Oddzielne sieci wiatru źródeł</b> zachowują własne komory, miechy, połączenia i zużycie powietrza przez piszczałki. Model JM-Orgue oblicza ich ciśnienie osobno dla każdej piszczałki źródła. Użyj <b>Układ wiatru zestawu</b> i załaduj projekt ponownie, aby włączyć lub wyłączyć te modele źródeł; zwykłe grupy wiatru sterują głosami bez sieci źródła. Łącznie jest najwyżej 256 aktywnych komór źródeł, 4 096 połączeń i 4 096 sterowników wiatru.</p>
 <p><b>Zawory wiatru źródeł</b> w Kreatorze organów pokazują obsługiwane przełączniki i ciągłe regulatory załadowanego projektu. Ich stany początkowe i ewentualne odwrócone przełączanie pochodzą z definicji źródła. Zawory głosów podążają za powiązanymi głosami projektu: jeśli włączony jest co najmniej jeden powiązany głos, przełącznik źródła jest włączony. Zawory samodzielne obsługujesz przełącznikiem lub suwakiem; <b>Położenie początkowe</b> przywraca wartość ze źródła. Każda zmiana jest zapisywana w tym projekcie, zanim zmieni się stan audio. Jeśli zapis lokalny się nie powiedzie, zostaje poprzedni stan; jeśli nie da się zaktualizować tylko kopii obok projektu, pojawia się komunikat. Przy przenosinach zabierz własny plik ustawień.</p>
 <p><b>Automatyczne regulacje źródeł</b> podążają za całym łańcuchem sterowania: rozciągnięcie miecha, ciśnienie i przepływ mogą cofać zawory. Uwzględniane są przeniesienia bezpośrednie, opóźnienia Willisa, bezwładność, warunki i przełączniki progowe. Miech porusza się między swoimi granicami fizycznymi i reaguje na ciśnienie oraz zużycie. Elementy automatyczne i wyraźnie ukryte stałe źródeł są tylko do odczytu; przy wejściach obsługiwanych ręcznie przełącznik i suwak pozostają dostępne. Tożsamości źródeł oddzielają takie same identyfikatory pochodzące z różnych zestawów sampli. Organy korzystające z systemu powietrza zestawu mają właściwe ciśnienie zaraz po załadowaniu: dmuchawa pracuje, a miechy są napełnione.</p>

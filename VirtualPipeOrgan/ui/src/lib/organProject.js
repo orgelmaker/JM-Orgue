@@ -64,6 +64,9 @@ export function addProjectDivision(project, manuaal = 'Manuaal') {
 
 // Opgenomen galm van een bron: 0 = behouden, 200 ms = zo droog mogelijk, daartussen ingekort.
 export const DROOG_MS = 200;
+// Zwelkast van een bron: de kasten van de set ('set', beginstand) of die van JM-Orgue ('jm'). Een set zonder eigen
+// kasten volgt altijd de kast van JM-Orgue; de bewaarde keuze blijft dan ongemoeid.
+export const zwelkastStand = (source, catalog) => catalog?.rank_enclosures === 0 || source.swell === 'jm' ? 'jm' : 'set';
 export const galmStand = source => !source.tail_ms ? 'keep' : source.tail_ms === DROOG_MS ? 'dry' : 'short';
 export const galmVoorStand = stand => stand === 'dry' ? DROOG_MS : stand === 'short' ? 1000 : 0;
 export function galmUitSeconden(waarde) {
@@ -92,6 +95,7 @@ export function organProjectError(project, catalogs = null) {
     if (source.gain_db != null && (!Number.isFinite(source.gain_db) || source.gain_db < -40 || source.gain_db > 20)) return 'organ_builder.err.gain';
     if (source.tail_ms && (!Number.isInteger(source.tail_ms) || source.tail_ms < 200 || source.tail_ms > 8000)) return 'organ_builder.err.tail';
     if (!['original', 'normalize', 'auto'].includes(source.tuning_policy)) return 'organ_builder.err.policy';
+    if (source.swell && !['set', 'jm'].includes(source.swell)) return 'organ_builder.err.swell';
     if (catalogs) {
       const catalog = catalogs[source.id];
       if (!catalog) return 'organ_builder.err.analyse';

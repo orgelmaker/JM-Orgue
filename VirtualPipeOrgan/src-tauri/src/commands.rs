@@ -4139,6 +4139,8 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
             .map(|(&stop, pitch)| (stop, pitch.source_index)).collect())
         .unwrap_or_default();
     let project_acoustics = compiled_project.as_mut().and_then(|project| project.acoustics.take());
+    // Registers die de zwelkast van JM-Orgue volgen in plaats van de rankkast van hun set.
+    let project_jm_zwel = compiled_project.as_mut().map(|project| std::mem::take(&mut project.jm_swell_stops)).unwrap_or_default();
     let project_wind_plan = compiled_project.as_mut().and_then(|project| project.wind.take());
     let project_wind_runtime = {
         let sample_rate = state.audio_player.read().as_ref().map(|player| *player.sample_rate.read()).unwrap_or(48_000);
@@ -4236,7 +4238,7 @@ pub fn do_load_organ_locked(state: &AppState, path: &str) -> Result<OrganInfoDto
                 .filter_map(|sid| definition.stops.iter().find(|s| s.id == *sid))
                 .filter(|s| !s.is_noise_or_mechanical())
                 .fold((0usize, 0usize), |(e, t), s| {
-                    let enc = definition.windchests.iter()
+                    let enc = project_jm_zwel.contains(&s.id) || definition.windchests.iter()
                         .any(|w| w.number == s.windchest_group && !w.enclosure_ids.is_empty());
                     (e + enc as usize, t + 1)
                 });

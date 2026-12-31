@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { newOrganProject, chooseProjectStop, withoutProjectSource, addProjectDivision,
   organProjectError as projectFout, sameOrganProjectPath, ORGAN_PROJECT_MAX_SOURCES,
-  organProjectSourceLabel } from '../ui/src/lib/organProject.js';
+  organProjectSourceLabel, zwelkastStand } from '../ui/src/lib/organProject.js';
 
 const talen = Object.fromEntries(['nl', 'en', 'de', 'fr', 'it', 'es', 'pl'].map(taal =>
   [taal, JSON.parse(fs.readFileSync(new URL(`../ui/src/lib/locales/${taal}.json`, import.meta.url), 'utf8'))]));
@@ -136,6 +136,18 @@ test('many-source reorder and middle-source replacement preserve other register 
   assert.deepEqual(project.stops.slice(0, -1), original.filter(stop => stop.source_id !== 'source-b'));
   assert(project.stops.at(-1).id > Math.max(...original.map(stop => stop.id)));
   assert.equal(organProjectError(project), null);
+});
+
+test('zwelkast: de set is de beginstand, een set zonder kasten volgt JM-Orgue', () => {
+  assert.equal(zwelkastStand({}, { rank_enclosures: 2 }), 'set');
+  assert.equal(zwelkastStand({ swell: 'jm' }, { rank_enclosures: 2 }), 'jm');
+  assert.equal(zwelkastStand({ swell: 'set' }, { rank_enclosures: 0 }), 'jm');
+  assert.equal(zwelkastStand({}, null), 'set');
+  const project = chooseProjectStop(chooseProjectStop(fixture(), 'source-a', 1, true), 'source-b', 1, true);
+  project.sources[0].swell = 'jm';
+  assert.equal(organProjectError(project), null);
+  project.sources[0].swell = 'anders';
+  assert.match(organProjectError(project), /zwelkast/);
 });
 
 test('source labels distinguish C, Z, AA and BL within the supported 64 sources', () => {

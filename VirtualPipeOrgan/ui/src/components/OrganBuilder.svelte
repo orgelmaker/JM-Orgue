@@ -9,7 +9,7 @@
   import ProjectWindControls from './ProjectWindControls.svelte';
   import { newOrganProject, cloneOrganProject, chooseProjectStop, withoutProjectSource,
     addProjectDivision, organProjectError, sameOrganProjectPath, ORGAN_PROJECT_MAX_SOURCES,
-    organProjectSourceLabel, galmStand, galmVoorStand, galmUitSeconden } from '../lib/organProject.js';
+    organProjectSourceLabel, zwelkastStand, galmStand, galmVoorStand, galmUitSeconden } from '../lib/organProject.js';
 
   export let organInfo = null;
   const dispatch = createEventDispatcher();
@@ -342,6 +342,10 @@
             {#if galmStand(source) === 'short'}<label>{$t('organ_builder.reverb_seconds')}<input type="number" aria-label={$t('organ_builder.reverb_seconds_aria')} min="0.3" max="8" step="0.1" value={source.tail_ms / 1000} disabled={locked} on:change={e => { const ms = galmUitSeconden(e.target.value); e.target.value = ms / 1000; editSource(source.id, { tail_ms: ms }); }}></label>{/if}
           </div>
           {#if galmStand(source) !== 'keep'}<p class="field-hint tuning-hint">{$t('organ_builder.reverb_hint')}</p>{/if}
+          <div class="source-room">
+            <label title={$t('organ_builder.swell_title')}>{$t('organ_builder.swell')}<select aria-label={$t('organ_builder.swell_aria')} value={zwelkastStand(source, catalog)} disabled={locked || catalog?.rank_enclosures === 0} on:change={e => editSource(source.id, { swell: e.target.value })}><option value="set">{$t('organ_builder.swell_set')}</option><option value="jm">{$t('organ_builder.swell_jm')}</option></select></label>
+          </div>
+          <p class="field-hint tuning-hint">{catalog?.rank_enclosures === 0 ? $t('organ_builder.swell_none_hint') : zwelkastStand(source, catalog) === 'jm' ? $t('organ_builder.swell_jm_hint') : $t('organ_builder.swell_set_hint')}</p>
           {#if perspectives(catalog).length}<label class="perspective">{$t('organ_builder.position')}<select value={source.perspective || ''} disabled={locked} on:change={e => editSource(source.id, { perspective: e.target.value || null })}><option value="">{$t('organ_builder.position_default')}</option>{#each perspectives(catalog) as perspective}<option value={perspective}>{perspective}</option>{/each}</select></label>{/if}
           {#if sourceErrors[source.id]}<div class="source-error" role="alert">{sourceErrors[source.id]} <button type="button" on:click={() => saveDiagnostic(sourceErrors[source.id])}>{$t('organ_builder.save_log')}</button></div>{/if}
           {#if catalog?.warnings?.length}<details class="source-warnings"><summary>{catalog.warnings.length === 1 ? $t('organ_builder.warnings_one') : vul($t('organ_builder.warnings_many'), { n: catalog.warnings.length })}</summary><ul>{#each catalog.warnings as warning}<li>{vertaalBron(warning, $t)}</li>{/each}</ul></details>{/if}

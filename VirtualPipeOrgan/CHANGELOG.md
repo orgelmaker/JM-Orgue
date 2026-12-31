@@ -4,6 +4,11 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
+## [1.1.15] - 2026-12-31
+
+### Orgelbouwer
+- **Per bron kies je de zwelkast van de set of die van JM-Orgue.** Staan registers in de set in eigen rankzwelkasten, dan hield elke kast altijd een eigen trede. Met "Van JM-Orgue" volgen de registers van die bron nu de zwelkast van het klavier waarop je ze zet. Bestaande projecten blijven de kasten van de set gebruiken. Een project met de nieuwe keuze opent niet in versie 1.1.14 en ouder.
+
 ## [1.1.14] - 2026-12-31
 
 ### Instellingen

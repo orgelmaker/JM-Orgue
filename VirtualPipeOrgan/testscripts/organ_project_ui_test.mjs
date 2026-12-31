@@ -38,10 +38,10 @@ import '/src/styles.css';
 const copy = value => JSON.parse(JSON.stringify(value));
 const a = 'C:/fixture/Samen/Orgel A.organ', b = 'C:/fixture/Samen/Orgel B.organ';
 const catalogs = {
- [a]: {path:a,name:'Atelier · Bron A',format:'grandorgue',fingerprint:'fingerprint-a',supports_original_pitch:true,warnings:[],stops:[
+ [a]: {path:a,name:'Atelier · Bron A',format:'grandorgue',rank_enclosures:2,fingerprint:'fingerprint-a',supports_original_pitch:true,warnings:[],stops:[
   {id:1,name:'Prestant 8',manual_id:1,manual_name:'Manuaal I',harmonic_number:8,first_midi_note:36,key_count:61,perspectives:[]},
   {id:2,name:'Octaaf 4',manual_id:1,manual_name:'Manuaal I',harmonic_number:16,first_midi_note:36,key_count:61,perspectives:[]}]},
- [b]: {path:b,name:'Kerkorgel · Bron B',format:'grandorgue',fingerprint:'fingerprint-b',supports_original_pitch:true,warnings:['Deze opname kan natuurlijke galm bevatten.'],stops:[
+ [b]: {path:b,name:'Kerkorgel · Bron B',format:'grandorgue',rank_enclosures:0,fingerprint:'fingerprint-b',supports_original_pitch:true,warnings:['Deze opname kan natuurlijke galm bevatten.'],stops:[
   {id:1,name:'Gedekt 8',manual_id:1,manual_name:'Manuaal II',harmonic_number:8,first_midi_note:36,key_count:61,perspectives:[]},
   {id:2,name:'Subbas 16',manual_id:0,manual_name:'Pedaal',harmonic_number:4,first_midi_note:36,key_count:30,perspectives:[]}]}
 };
@@ -232,6 +232,17 @@ try {
   galm = await bewaar();
   assert.deepEqual([galm.sources[0].tail_ms, galm.sources[1].tail_ms, galm.room], [0, 8000, null]);
   report('galm per bron inkorten en één ruimte over het hele orgel kiezen, bijregelen en verwijderen');
+  // Zwelkast: alleen te kiezen bij een set met eigen kasten; een andere set volgt altijd JM-Orgue.
+  const kastA = sourceA.getByLabel('Zwelkast van deze bron'), kastB = sourceB.getByLabel('Zwelkast van deze bron');
+  assert.deepEqual([await kastA.inputValue(), await kastA.isDisabled()], ['set', false]);
+  assert.deepEqual([await kastB.inputValue(), await kastB.isDisabled()], ['jm', true]);
+  await kastA.selectOption('jm');
+  await sourceA.getByText('De registers volgen de zwelkast van het klavier waarop je ze zet.').waitFor();
+  const metKast = await bewaar();
+  assert.deepEqual([metKast.sources[0].swell, metKast.sources[1].swell], ['jm', undefined]);
+  await kastA.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(output, 'orgelbouwer-zwelkast.png'), fullPage: false });
+  report('zwelkast van de set of van JM-Orgue per bron kiezen en bewaren');
   assert.deepEqual(pageErrors, []);
   await page.locator('.organ-builder').evaluate(element => element.scrollTop = 0);
   await page.screenshot({ path: path.join(output, 'orgelbouwer-project.png') });
