@@ -75,7 +75,7 @@
           <option value="none">{$t('notation.layer_channel')}: {$t('notation.layer_channel_none')}</option>
           {#each KANALEN as k}<option value={String(k)}>{$t('notation.layer_channel')} {k + 1}</option>{/each}
         </select>
-        <button class="btn btn-ghost btn-sm" disabled={leerKanaalBezig != null} on:click={() => doe('learnChannel', layer)} title={$t('notation.learn_channel_title')}>
+        <button class="btn btn-ghost btn-sm" disabled={leerKanaalBezig != null && leerKanaalBezig !== layer.id} on:click={() => doe('learnChannel', layer)} title={$t('notation.learn_channel_title')}>
           {leerKanaalBezig === layer.id ? $t('notation.learn_channel_waiting') : $t('notation.learn_channel')}
         </button>
         {#if bronTekst(layer, $t, routering)}<span class="bron">{bronTekst(layer, $t, routering)}</span>{/if}

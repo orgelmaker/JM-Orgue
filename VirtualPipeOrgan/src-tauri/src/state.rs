@@ -4267,7 +4267,10 @@ impl AppState {
                 // bijgeluiden-master. Komt vóór zwel/crescendo omdat deze
                 // bindings zich specifiek binden (anders dan de generieke
                 // zwel-CC's) en hun eigen trede-filter niet nodig hebben.
-                if let Some(doel) = { *misc_cc_learning().read() } {
+                // Eerst kopiëren: in de kop van de `if let` bleef het leesslot de hele tak vast, en wachtte de
+                // MIDI-thread bij het wissen hieronder voorgoed op zichzelf.
+                let te_leren = *misc_cc_learning().read();
+                if let Some(doel) = te_leren {
                     // Jitterfilter (0.8.1): een zweltrede die in rust ±2
                     // wiebelt (zie 0.7.45) stuurt CC's zonder dat iemand
                     // iets aanraakt; die mogen de binding niet kapen. Pas

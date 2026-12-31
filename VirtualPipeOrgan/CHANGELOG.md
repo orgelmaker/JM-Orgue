@@ -4,6 +4,18 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
+## [Nog niet uitgebracht]
+
+### Bediening
+- **Regelaar inleren voor luisterpositie of bijgeluiden legt MIDI niet meer stil.** Zodra de regelaar was herkend, reageerde de app op geen enkele toets of knop meer tot je hem opnieuw startte. De koppeling wordt nu ook meteen bewaard, en de knop springt terug als je dezelfde regelaar opnieuw inleert.
+- **Kanaal inleren bij Noteren zet de vensters niet meer stil.** Je kunt gewoon doorwerken tot je een toets speelt; nog een klik op de knop annuleert.
+- **Annuleren bij klavier inleren werkt meteen.** De app bleef daarna nog tot twintig seconden op een toets wachten; wat je in die tijd speelde, klonk niet. Dat geldt ook voor het stoppen met inleren van de terugkoppeling.
+
+### Instellingen
+- **Alle acht setzergeheugens worden bij het orgel bewaard.** Alleen geheugen 1 zat in de orgelinstellingen en dus in de export. De andere stonden alleen in de browseropslag van de app. Na het importeren van instellingen blijven de geïmporteerde combinaties nu ook staan.
+- **Galm, stemming en toonhoogte lopen gelijk op alle schermen.** Een ander scherm toonde de oude keuze en kon die weer terugzetten. Een nieuwe eigen stemming staat nu ook meteen in de keuzelijst.
+- **Galm, stemming en toonhoogte worden meteen bewaard,** niet pas bij het afsluiten of wisselen van orgel.
+
 ## [1.1.11] - 2026-12-30
 
 ### Bediening

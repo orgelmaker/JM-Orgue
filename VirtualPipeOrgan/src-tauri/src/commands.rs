@@ -1804,6 +1804,13 @@ pub fn misc_cc_learn_cancel(state: State<AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// Wacht de app nog op een regelaar? Ook onwaar als dezelfde regelaar opnieuw is ingeleerd en de koppeling dus
+/// gelijk bleef.
+#[tauri::command]
+pub fn misc_cc_learn_actief() -> bool {
+    crate::state::misc_cc_learning().read().is_some()
+}
+
 /// Wis de binding voor een doel.
 #[tauri::command]
 pub fn misc_cc_clear(state: State<AppState>, doel: String) -> Result<(), String> {
@@ -7517,9 +7524,10 @@ pub fn notation_set_layer_midi_channel(state: State<AppState>, app: tauri::AppHa
 /// Inleerknop per balk (0.9.22): wacht op één toetsaanslag en geeft het
 /// kanaal terug (0-15). Raakt de divisie-mapping niet aan; de UI zet het
 /// kanaal daarna met notation_set_layer_midi_channel.
+/// Wacht buiten de vensterthread: synchroon stonden alle vensters stil tot de toets of de time-out.
 #[tauri::command]
-pub fn notation_learn_midi_channel(state: State<AppState>) -> Result<Option<u8>, String> {
-    Ok(state.learn_single_note()?.map(|(ch, _note)| ch))
+pub async fn notation_learn_midi_channel(state: State<'_, AppState>) -> Result<Option<u8>, String> {
+    Ok(learn_keyboard_note(state).await?.map(|(ch, _note)| ch))
 }
 
 /// Selectie in de tijd verschuiven (µs, mag negatief; klemt op 0). De UI stuurt
@@ -12076,9 +12084,13 @@ use std::collections::HashMap;
 /// debounce) wacht tot 5 s op de load_switch_gate — dat was voorheen 5 s
 /// UI-freeze per autosave zodra er een load/wissel bezig was.
 #[tauri::command]
-pub async fn save_current_organ_settings(state: State<'_, AppState>, presets: HashMap<String, PresetData>) -> Result<(), String> {
+pub async fn save_current_organ_settings(
+    state: State<'_, AppState>,
+    presets: HashMap<String, PresetData>,
+    niveaus: Option<HashMap<String, HashMap<String, PresetData>>>,
+) -> Result<(), String> {
     let st = state.inner().clone();
-    tokio::task::spawn_blocking(move || do_save_organ_settings(&st, presets))
+    tokio::task::spawn_blocking(move || do_save_organ_settings(&st, presets, niveaus))
         .await
         .map_err(|e| format!("instellingen-opslaan-taak mislukt: {}", e))
 }
@@ -12098,8 +12110,12 @@ pub fn registration_without_crescendo(
 
 /// Kern van het opslaan van per-orgel instellingen — herbruikbaar buiten de Tauri-command
 /// (o.a. de test-API). Verzamelt de huidige state in OrganSettings en schrijft naar library
-/// + .jm-settings.json.
-pub fn do_save_organ_settings(state: &AppState, presets: HashMap<String, PresetData>) {
+/// + .jm-settings.json. `niveaus` = setzergeheugens 2 t/m 8.
+pub fn do_save_organ_settings(
+    state: &AppState,
+    presets: HashMap<String, PresetData>,
+    niveaus: Option<HashMap<String, HashMap<String, PresetData>>>,
+) {
     use crate::state::MidiPresetTrigger;
 
     // Serialiseer met orgel-loads/audio-wissels: een save die midden in een
@@ -12360,8 +12376,13 @@ pub fn do_save_organ_settings(state: &AppState, presets: HashMap<String, PresetD
     // Gedrag van de set (E1/D3/F7): wat nu staat, tenzij een proef via de test-API
     // het geforceerd heeft; zo'n geforceerde keuze wordt nooit bewaard.
     // De vlagvelden hieronder beginnen op None; `bewaar_in` zet ze na de opbouw.
+    // Een niveau dat niet meekomt, blijft bewaard: een lege browseropslag mag niets wissen. Een bewust leeggemaakt
+    // niveau komt als leeg mee.
+    let mut preset_niveaus = instellingen_uit_bibliotheek(state, &organ_id).map(|s| s.preset_niveaus).unwrap_or_default();
+    preset_niveaus.extend(niveaus.unwrap_or_default());
     let mut settings = OrganSettings {
         presets,
+        preset_niveaus,
         preset_bindings,
         project_midi_actions,
         project_midi_divisions,
@@ -13303,6 +13324,14 @@ pub fn get_saved_presets(state: State<AppState>) -> HashMap<String, PresetData> 
     };
     let lib = state.organ_library.read();
     instellingen_in_bibliotheek(&lib, &organ_id).map(|s| s.presets.clone()).unwrap_or_default()
+}
+
+/// Bewaarde setzergeheugens 2 t/m 8 van het geladen orgel.
+#[tauri::command]
+pub fn get_saved_preset_niveaus(state: State<AppState>) -> HashMap<String, HashMap<String, PresetData>> {
+    let Some(organ_id) = state.current_organ_id.read().clone() else { return HashMap::new() };
+    let lib = state.organ_library.read();
+    instellingen_in_bibliotheek(&lib, &organ_id).map(|s| s.preset_niveaus.clone()).unwrap_or_default()
 }
 
 #[tauri::command]

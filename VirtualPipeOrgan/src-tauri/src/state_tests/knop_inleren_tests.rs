@@ -49,3 +49,30 @@ fn knop_inleren_eindigt_bij_annuleren_en_time_out() {
     stop.store(false, Ordering::Relaxed);
     assert_eq!(AppState::wacht_op_knop(None, &ble_rx, KORT, &|_| {}, &stop), None);
 }
+
+/// Tot en met 1.1.11 wachtte de MIDI-thread hier voorgoed op zijn eigen slot: daarna was elk klavier stom.
+#[test]
+fn regelaar_inleren_zet_de_midi_verwerking_niet_vast() {
+    use std::sync::Arc;
+    use parking_lot::RwLock;
+    *misc_cc_learning().write() = Some(MiscCcTarget::BackgroundGain);
+    let (klaar, wacht) = crossbeam_channel::bounded(1);
+    std::thread::spawn(move || {
+        for value in [10, 60] {
+            AppState::handle_midi_message(
+                MidiMessage::ControlChange { channel: 3, controller: 20, value },
+                &Arc::new(RwLock::new(None)), &Arc::new(RwLock::new(None)), &Arc::new(RwLock::new(None)),
+                &Arc::new(RwLock::new(Vec::new())), &Arc::new(RwLock::new(Vec::new())), &Arc::new(RwLock::new(Vec::new())),
+                &Arc::new(RwLock::new(Vec::new())), &Arc::new(RwLock::new(Vec::new())), &Arc::new(RwLock::new(Vec::new())),
+                false,
+            );
+        }
+        let _ = klaar.send(());
+    });
+    wacht.recv_timeout(std::time::Duration::from_secs(5)).expect("MIDI-verwerking staat vast");
+    assert!(misc_cc_learning().read().is_none());
+    let gekoppeld = misc_cc_bindings().read().iter().any(|b| b.target == MiscCcTarget::BackgroundGain && b.channel == 3 && b.cc == 20);
+    assert!(gekoppeld);
+    misc_cc_bindings().write().retain(|b| b.target != MiscCcTarget::BackgroundGain);
+    misc_cc_pending().write().clear();
+}

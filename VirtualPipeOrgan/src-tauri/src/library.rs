@@ -428,12 +428,29 @@ mod remote_layout_opslag_tests {
         let leeg: RemoteLayoutSaved = serde_json::from_str(&serde_json::to_string(&nieuw).unwrap()).unwrap();
         assert_eq!(leeg.custom_stop_order, Some(HashMap::new()));
     }
+
+    #[test]
+    fn setzerniveaus_reizen_mee_en_ontbreken_in_oude_bestanden() {
+        use super::OrganSettings;
+        let oud: OrganSettings = serde_json::from_str(&serde_json::to_string(&OrganSettings::default()).unwrap()).unwrap();
+        assert!(oud.preset_niveaus.is_empty());
+        assert!(!serde_json::to_string(&oud).unwrap().contains("preset_niveaus"));
+        let mut nieuw = OrganSettings::default();
+        // Een bewust leeggemaakt niveau blijft als leeg herkenbaar.
+        nieuw.preset_niveaus.insert("3".into(), HashMap::new());
+        let terug: OrganSettings = serde_json::from_str(&serde_json::to_string(&nieuw).unwrap()).unwrap();
+        assert!(terug.preset_niveaus.contains_key("3"));
+    }
 }
 
 /// Per-organ saved settings
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct OrganSettings {
+    /// Setzercombinaties van geheugenniveau 1.
     pub presets: HashMap<String, PresetData>,
+    /// Setzercombinaties van geheugenniveau 2 t/m 8, per nummer. Ontbreekt in bestanden van vóór 1.1.12.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub preset_niveaus: HashMap<String, HashMap<String, PresetData>>,
     pub preset_bindings: Vec<PresetBindingSaved>,
     /// Orgelprojecten: blijvend doel-ID -> runtime MIDI-actiecode bij opslaan.
     /// Codes volgen de speelplanvolgorde; de doel-ID voorkomt dat een gewijzigde

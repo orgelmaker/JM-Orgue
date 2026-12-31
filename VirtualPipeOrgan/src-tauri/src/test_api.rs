@@ -2572,7 +2572,7 @@ fn handle_settings_save(state: &AppState) -> Value {
     let presets = organ_id.as_ref()
         .and_then(|id| crate::commands::instellingen_uit_bibliotheek(state, id).map(|s| s.presets))
         .unwrap_or_default();
-    crate::commands::do_save_organ_settings(state, presets);
+    crate::commands::do_save_organ_settings(state, presets, None);
     json!({ "ok": true })
 }
 

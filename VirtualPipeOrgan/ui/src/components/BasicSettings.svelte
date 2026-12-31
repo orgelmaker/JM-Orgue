@@ -58,6 +58,7 @@
 
   onDestroy(() => {
     mounted = false;
+    if (learning) invoke('cancel_keyboard_note_learn').catch(() => {});
     stopTone();
     if (ownedSwell !== null) closeSwell(ownedSwell);
   });

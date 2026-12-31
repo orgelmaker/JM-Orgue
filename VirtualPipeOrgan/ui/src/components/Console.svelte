@@ -1,6 +1,7 @@
 <script>
   // Functies in de opmaak krijgen de toestand die ze lezen als extra argument mee: Svelte ziet anders niet dat het
   // blok opnieuw getekend moet worden (testscripts/check_svelte_afhankelijkheden.mjs bewaakt dit).
+  import { schrijfSetzer } from '../lib/setzerOpslag.js';
   import { createEventDispatcher, onMount, onDestroy, tick } from 'svelte';
   import { nogTeDownloaden, teUpdaten, waaromNiet, normPad } from '../lib/aanbod.js';
   import { bestandsNaam, speeltNu, afspeelStappen } from '../lib/midiSpeler.js';
@@ -386,6 +387,8 @@
   // Eén register inleren: wacht op de eerstvolgende NoteOn van de console
   // (hergebruikt learn_keyboard_note, 20s timeout). De eerste inleer neemt ook
   // het kanaal van de console over.
+  // De MIDI-verwerking wacht tijdens het inleren op één toets; zonder dit seintje hoor je na Annuleren tot 20 s niets.
+  function stopToetsWachten() { invoke('cancel_keyboard_note_learn').catch(() => {}); }
   async function fbLearnOne(id) {
     if (fbLearningId) return false;
     if (!midiConnected) { alert(tx('midi.connect_first')); return false; }
@@ -408,7 +411,7 @@
   // Alles inleren, op volgorde van de lijst; nogmaals klikken stopt. Stopt ook
   // vanzelf bij een time-out (geen knop ingedrukt binnen 20s).
   async function fbLearnAllSeq() {
-    if (fbLearnAll) { fbLearnAll = false; return; }
+    if (fbLearnAll) { fbLearnAll = false; stopToetsWachten(); return; }
     fbLearnAll = true;
     for (const r of fbRegList) {
       if (!fbLearnAll) break;
@@ -1120,7 +1123,9 @@
   // Volume / Reverb / Tuning
   let volume = -6;
   let reverb = 30;
-  import { temperaments } from '../temperaments.js';
+  import { temperaments as alleStemmingen } from '../temperaments.js';
+  // Eigen variabele: aan een geïmporteerde lijst ziet Svelte een toevoeging niet, en dan mist de keuzelijst haar.
+  let temperaments = alleStemmingen;
   let selectedTemperament = 0; // index into temperaments array (0 = Origineel (zoals opgenomen), 1 = gelijkzwevend)
   let showCustomTemperament = false;
   let customCents = [0,0,0,0,0,0,0,0,0,0,0,0];
@@ -1151,6 +1156,7 @@
       cents: [...customCents],
     };
     temperaments.push(custom);
+    temperaments = temperaments;
     selectedTemperament = temperaments.length - 1;
     // Save customs to localStorage
     const customs = temperaments.filter(t => t.category === 'custom');
@@ -1195,6 +1201,7 @@
         temperaments.push(nieuw);
         selectedTemperament = temperaments.length - 1;
       }
+      temperaments = temperaments;
       const scalas = temperaments.filter((t) => t.category === 'scala');
       localStorage.setItem('jm-orgue-scala-temperaments', JSON.stringify(scalas));
       await onTemperamentChange();
@@ -1208,8 +1215,44 @@
     const name = temperaments[selectedTemperament]?.name || 'Aangepast';
     // Eigen cents = een echte stemming → hertemperen (zoals GrandOrgue).
     invoke('set_temperament', { noteOffsets: customCents, fineTune, name, retune: true }).catch(console.error);
+    meldKlank();
   }
   let fineTune = 0; // cents offset from A440
+
+  // ---- Galm, stemming en toonhoogte: meteen bewaren en in elk venster gelijk ----
+  // Elk venster houdt deze waarden zelf bij. Zonder dit seintje toonde een ander venster de oude keuze, en schreef
+  // het die bij de eerste eigen wijziging weer terug.
+  let klankTimer = null;
+  let unlistenKlank = null;
+  function meldKlank() {
+    clearTimeout(klankTimer);
+    const organ = organInfo?.id;
+    klankTimer = setTimeout(() => {
+      klankTimer = null;
+      if (!organ || organInfo?.id !== organ) return;
+      dispatch('refreshMidiMappings'); // autosave in App
+      emit('jm-orgue:klank-gewijzigd', {
+        bron: eigenVensterLabel, organ,
+        galm: { reverbType, reverbPreset, reverbRt60, reverbPreDelay, reverbDamping, reverbRoomSize, reverb, reverbIrPath, reverbIrLoaded, reverbIrName },
+        stemming: temperaments[selectedTemperament], customCents, fineTune, pitchOffsetCents,
+      }).catch(() => {});
+    }, 250);
+  }
+  // Alleen de stand tonen: de backend heeft hem al, opnieuw sturen zou de galmstaart wissen.
+  function neemKlankOver(p) {
+    if (!p || p.bron === eigenVensterLabel || p.organ !== organInfo?.id || klankTimer) return;
+    lastReverbAppliedKey = `${organInfo.name}|${p.galm.reverbType}`;
+    ({ reverbType, reverbPreset, reverbRt60, reverbPreDelay, reverbDamping, reverbRoomSize, reverb, reverbIrPath, reverbIrLoaded, reverbIrName } = p.galm);
+    if (p.stemming) {
+      const i = temperaments.findIndex(t => t.name === p.stemming.name && t.category === p.stemming.category);
+      if (i >= 0) { temperaments[i] = p.stemming; selectedTemperament = i; }
+      else { temperaments.push(p.stemming); selectedTemperament = temperaments.length - 1; }
+      temperaments = temperaments;
+    }
+    customCents = [...p.customCents];
+    fineTune = p.fineTune;
+    pitchOffsetCents = p.pitchOffsetCents;
+  }
   // Crescendo state
   let crescendoEnabled = false;
   let crescendoStages = [];
@@ -1861,6 +1904,7 @@
       mix: reverb,
       irPath: reverbIrPath,
     }).catch(console.error);
+    meldKlank();
   }
 
   // Reactief ($t) zodat de namen de taalkeuze volgen; de markup leest `.name`,
@@ -2629,10 +2673,10 @@
         }
         // Als er geleerd werd en nu niet meer: haal nieuwe bindings op.
         if (miscLerenDoel) {
-          const vers = await invoke('misc_cc_get_bindings');
-          if (JSON.stringify(vers) !== JSON.stringify(miscCcBindings)) {
-            miscCcBindings = vers;
+          if (!(await invoke('misc_cc_learn_actief'))) {
             miscLerenDoel = null;
+            await haalMiscCc();
+            dispatch('refreshMidiMappings'); // bewaart de koppeling (autosave in App)
           }
         }
       } catch (e) {}
@@ -3013,6 +3057,7 @@
     pitchOffsetTimer = setTimeout(() => {
       invoke('set_pitch_offset_cents', { cents: pitchOffsetCents }).catch(console.error);
     }, 60);
+    meldKlank();
   }
   async function saveDivisionOutputs(division, channels) {
     if (routingWritePending || audioProfileSwitching || !organInfo?.id) return;
@@ -3708,6 +3753,7 @@
       // retune: alles behalve "Origineel (zoals opgenomen)" hertempert per pijp
       // vanaf de gemeten toonhoogte (GrandOrgue-semantiek).
       await invoke('set_temperament', { noteOffsets: t.cents, fineTune: fineTune, name: t.name, retune: !t.original });
+      meldKlank();
     } catch (e) {
       console.error('Failed to set temperament:', e);
     }
@@ -4057,7 +4103,9 @@
       });
       if (path) {
         if (!id || organInfo?.id !== id || organLoadEpoch !== epoch) return;
-        await invoke('import_settings', { path, organId: id });
+        const nieuw = await invoke('import_settings', { path, organId: id });
+        // Anders zet de eerstvolgende opslag de oude setzercombinaties terug.
+        schrijfSetzer(id, { presets: nieuw?.presets, niveaus: nieuw?.preset_niveaus });
         if (organInfo?.id === id && organLoadEpoch === epoch) {
           await readConsoleLayout(id, epoch);
           await emit('console-layout-changed', { organId: id, source: consoleEventSource });
@@ -4286,6 +4334,7 @@
           if (typeof p.db === 'number' && p.db !== volume) volume = p.db;
         });
         eigenVensterLabel = eigenLabel;
+        unlistenKlank = await listen('jm-orgue:klank-gewijzigd', (e) => neemKlankOver(e.payload));
         unlistenOutEq = await listen('jm-orgue:output-eq-changed', (e) => {
           const p = e.payload || {};
           if (p.bron === eigenLabel) return;
@@ -4326,6 +4375,9 @@
     if (crescLivePoll) clearInterval(crescLivePoll);
     if (sharedPrefsInterval) clearInterval(sharedPrefsInterval);
     if (unlistenRemoteVol) unlistenRemoteVol();
+    if (unlistenKlank) unlistenKlank();
+    clearTimeout(klankTimer);
+    if (fbLearningId || kbLearnModal?.step === 1 || kbLearnModal?.step === 2) stopToetsWachten();
     if (unlistenBlower) { unlistenBlower(); unlistenBlower = null; }
     if (unlistenTrem) { unlistenTrem(); unlistenTrem = null; }
     if (libraryUpdatedListener) libraryUpdatedListener.then(un => { if (un) un(); });
@@ -5101,6 +5153,7 @@
 
   // Stapsgewijs klavier-inleren met echte terugkoppeling (popup):
   // stap 1 laagste toets → groen zodra herkend → stap 2 hoogste toets → klaar.
+  let kbLearnBeurt = 0; // een geannuleerde beurt mag een nieuwe niet meer bijwerken
   let kbLearnModal = null; // { division, step: 1|2|'klaar'|'fout', first, msg }
   // Minimaal aantal halve tonen tussen de laagste en hoogste toets (0.9.28).
   // Vangt de valkuil af waarbij twee toetsen vlak bij elkaar als volledig
@@ -5114,12 +5167,13 @@
       alert(tx('midi.connect_first'));
       return;
     }
+    const beurt = ++kbLearnBeurt;
     learningDivision = divisionName;
     learningStep = 1;
     kbLearnModal = { division: divisionName, step: 1, first: null, msg: '' };
     try {
       const first = await invoke('learn_keyboard_note');
-      if (!kbLearnModal || kbLearnModal.division !== divisionName) return; // geannuleerd
+      if (beurt !== kbLearnBeurt) return; // geannuleerd
       if (!first) {
         kbLearnModal = { ...kbLearnModal, step: 'fout', msg: tx('learn.key_timeout_first') };
         return;
@@ -5127,7 +5181,7 @@
       kbLearnModal = { ...kbLearnModal, step: 2, first: { channel: first[0], note: first[1] } };
       learningStep = 2;
       const second = await invoke('learn_keyboard_note');
-      if (!kbLearnModal || kbLearnModal.division !== divisionName) return;
+      if (beurt !== kbLearnBeurt) return;
       if (!second) {
         kbLearnModal = { ...kbLearnModal, step: 'fout', msg: tx('learn.key_timeout_second') };
         return;
@@ -5153,16 +5207,17 @@
       kbLearnModal = { ...kbLearnModal, step: 'klaar',
         msg: tx('learn.key_result').replace('{low}', noteName(res.first_note)).replace('{high}', noteName(res.last_note)).replace('{channel}', String(res.channel + 1)) };
       dispatch('refreshMidiMappings');
-      setTimeout(() => { if (kbLearnModal && kbLearnModal.step === 'klaar') closeKbLearn(); }, 2000);
+      setTimeout(() => { if (beurt === kbLearnBeurt) closeKbLearn(); }, 2000);
     } catch (e) {
-      if (kbLearnModal) kbLearnModal = { ...kbLearnModal, step: 'fout', msg: String(e) };
+      if (beurt === kbLearnBeurt) kbLearnModal = { ...kbLearnModal, step: 'fout', msg: String(e) };
     } finally {
-      learningDivision = null;
-      learningStep = 0;
+      if (beurt === kbLearnBeurt) { learningDivision = null; learningStep = 0; }
     }
   }
 
   function closeKbLearn() {
+    kbLearnBeurt++;
+    if (kbLearnModal?.step === 1 || kbLearnModal?.step === 2) stopToetsWachten();
     kbLearnModal = null;
     learningDivision = null;
     learningStep = 0;

@@ -1,4 +1,5 @@
 <script>
+  import { leesSetzer, schrijfSetzer } from './lib/setzerOpslag.js';
   import { onMount, tick } from 'svelte';
   import { fade } from 'svelte/transition';
   import { invoke } from '@tauri-apps/api/core';
@@ -1747,18 +1748,15 @@
     }
   }
 
-  // Restore saved presets from library to localStorage (so SetzerBar picks them up)
+  // De bij het orgel bewaarde setzercombinaties (alle geheugenniveaus) terugzetten, zodat de setzerbalk ze oppakt.
   async function restorePresetsToLocalStorage() {
     if (!organInfo) return;
+    const id = organInfo.id;
     try {
-      const presets = await invoke('get_saved_presets');
-      if (presets && Object.keys(presets).length > 0) {
-        const hash = hashCode(organInfo.id);
-        const storageKey = `jm-orgue-presets-${hash}-m1`;
-        localStorage.setItem(storageKey, JSON.stringify(presets));
-      }
+      const [presets, niveaus] = await Promise.all([invoke('get_saved_presets'), invoke('get_saved_preset_niveaus')]);
+      if (organInfo?.id === id) schrijfSetzer(id, { presets, niveaus });
     } catch (e) {
-      // Ignore - presets from localStorage will be used as fallback
+      // Niet erg: dan gelden de combinaties die hier al staan.
     }
   }
 
@@ -1926,30 +1924,10 @@
   async function persistOrganSettings(force = false) {
     if (!organInfo || !migratieBewaking.kanOpslaan(orgelwisselBezig, force)) return;
     try {
-      const hash = hashCode(organInfo.id);
-      // Zelfde sleutel als SetzerBar (geheugenniveau 1 = standaard): de oude
-      // suffix-loze sleutel bestond niet meer, waardoor setzer-presets nooit in
-      // de bibliotheek belandden (auditbevinding 26).
-      const storageKey = `jm-orgue-presets-${hash}-m1`;
-      let presets = {};
-      try {
-        const saved = localStorage.getItem(storageKey);
-        if (saved) presets = JSON.parse(saved);
-      } catch (e) {}
-      await invoke('save_current_organ_settings', { presets });
+      await invoke('save_current_organ_settings', leesSetzer(organInfo.id));
     } catch (e) {
       console.error('Failed to save organ settings:', e);
     }
-  }
-
-  function hashCode(str) {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      const char = str.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
-      hash |= 0;
-    }
-    return Math.abs(hash).toString(36);
   }
 
   // MIDI mapping functions

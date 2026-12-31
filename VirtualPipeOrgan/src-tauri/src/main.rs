@@ -658,6 +658,7 @@ fn main() {
             // MIDI-leren voor luisterpositie en bijgeluiden (0.7.104).
             commands::misc_cc_learn,
             commands::misc_cc_learn_cancel,
+            commands::misc_cc_learn_actief,
             commands::misc_cc_clear,
             commands::misc_cc_get_bindings,
             commands::get_and_clear_misc_cc_pending,
@@ -934,6 +935,7 @@ fn main() {
             commands::restore_preset_bindings,
             commands::restore_swell_bindings,
             commands::get_saved_presets,
+            commands::get_saved_preset_niveaus,
         ])
         .build(context)
         .expect("Error running application")

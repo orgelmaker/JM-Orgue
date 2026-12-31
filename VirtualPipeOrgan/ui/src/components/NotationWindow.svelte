@@ -1223,7 +1223,9 @@
   }
   // Inleerknop: wacht op één toets (max. 20 s) en zet dat kanaal op de balk.
   let leerKanaalBezig = null; // layer-id of 'wizard-<index>'
+  function stopKanaalLeren() { invoke('cancel_keyboard_note_learn').catch(() => {}); }
   async function leerKanaalVoor(layer) {
+    if (leerKanaalBezig === layer.id) { stopKanaalLeren(); return; } // nogmaals klikken = annuleren
     if (leerKanaalBezig != null) return;
     leerKanaalBezig = layer.id;
     try {
@@ -2619,6 +2621,7 @@
     if (metroAudioCtx) { try { metroAudioCtx.close(); } catch (e) {} metroAudioCtx = null; }
     for (const un of unlisteners) { try { un(); } catch (e) {} }
     stopVolgen();
+    if (leerKanaalBezig != null) stopKanaalLeren();
     // Live-opname + stapinvoer veilig stoppen bij sluiten.
     if (recording && scoreId != null) invoke('notation_stop_recording').catch(() => {});
     if (stepMode && scoreId != null) invoke('notation_set_step_input', { scoreId, enabled: false }).catch(() => {});
@@ -2708,7 +2711,7 @@
     {#key wizard}
       <NewScoreWizard mode={wizard.mode} initial={wizard.initial} {divisions} hasNotes={scoreHasEvents}
         showHand={viewMode === 'klavar'} splitOpties={SPLIT_OPTIES} {keyChoices} {gridChoices}
-        on:apply={onWizardApply} on:close={() => wizard = null} leerKanaal={leerKanaalLos}
+        on:apply={onWizardApply} on:close={() => { if (leerKanaalBezig != null) stopKanaalLeren(); wizard = null; }} leerKanaal={leerKanaalLos}
         on:previewTempo={(e) => previewTempo(e.detail.bpm, e.detail.beats, e.detail.unit)}
         recent={recentLijst} on:openProject={() => openProject()} on:openRecent={(e) => openProject(e.detail.path)} />
     {/key}

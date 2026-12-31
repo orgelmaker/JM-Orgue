@@ -1,4 +1,5 @@
 <script>
+  import { setzerSleutel } from '../lib/setzerOpslag.js';
   import { onMount, onDestroy, createEventDispatcher, tick } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
@@ -122,11 +123,11 @@
 
   $: midiActions = midiActionTargets(organInfo);
   $: organId = organInfo?.id || '';
-  $: storageKey = organId ? `jm-orgue-presets-${hashCode(organId)}-m${memoryLevel}` : '';
+  $: storageKey = setzerSleutel(organId, memoryLevel);
   $: currentBank = currentPreset >= 0 ? Math.floor(currentPreset / 10) : 0;
 
   function keyForLevel(level) {
-    return organId ? `jm-orgue-presets-${hashCode(organId)}-m${level}` : '';
+    return setzerSleutel(organId, level);
   }
 
   function switchMemoryLevel(level) {
@@ -148,16 +149,6 @@
       console.warn('Failed to load presets:', e);
       presets = {};
     }
-  }
-
-  function hashCode(str) {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      const char = str.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
-      hash |= 0;
-    }
-    return Math.abs(hash).toString(36);
   }
 
   // Crescendo live state
