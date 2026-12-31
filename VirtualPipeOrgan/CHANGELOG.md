@@ -4,7 +4,7 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
-## [Nog niet uitgebracht]
+## [1.1.12] - 2026-12-31
 
 ### Bediening
 - **Regelaar inleren voor luisterpositie of bijgeluiden legt MIDI niet meer stil.** Zodra de regelaar was herkend, reageerde de app op geen enkele toets of knop meer tot je hem opnieuw startte. De koppeling wordt nu ook meteen bewaard, en de knop springt terug als je dezelfde regelaar opnieuw inleert.
