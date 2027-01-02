@@ -4,6 +4,11 @@ Alle belangrijke wijzigingen van JM-Orgue worden hier bijgehouden.
 Format gebaseerd op [Keep a Changelog](https://keepachangelog.com/),
 versies volgen [Semantic Versioning](https://semver.org/).
 
+## [Niet uitgebracht]
+
+### Orgelbouwer
+- **Registers verplaats je nu in de Orgelbouwer zelf**, met slepen of met pijltjes. Dat is na opslaan ook de volgorde op het orgelscherm; een volgorde die je eerder bij Registersortering koos, neemt de Orgelbouwer bij het openen over. Een uitleg boven de klavieren laat ook zien dat je registers daar kunt hernoemen.
+
 ## [1.1.15] - 2026-12-31
 
 ### Orgelbouwer

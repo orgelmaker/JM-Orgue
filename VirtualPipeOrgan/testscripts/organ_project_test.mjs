@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { newOrganProject, chooseProjectStop, withoutProjectSource, addProjectDivision,
   organProjectError as projectFout, sameOrganProjectPath, ORGAN_PROJECT_MAX_SOURCES,
-  organProjectSourceLabel, zwelkastStand } from '../ui/src/lib/organProject.js';
+  organProjectSourceLabel, zwelkastStand, moveProjectStop, withStoredStopOrder, storedStopOrder } from '../ui/src/lib/organProject.js';
 
 const talen = Object.fromEntries(['nl', 'en', 'de', 'fr', 'it', 'es', 'pl'].map(taal =>
   [taal, JSON.parse(fs.readFileSync(new URL(`../ui/src/lib/locales/${taal}.json`, import.meta.url), 'utf8'))]));
@@ -148,6 +148,25 @@ test('zwelkast: de set is de beginstand, een set zonder kasten volgt JM-Orgue', 
   assert.equal(organProjectError(project), null);
   project.sources[0].swell = 'anders';
   assert.match(organProjectError(project), /zwelkast/);
+});
+
+test('registervolgorde: verplaatsen binnen een klavier, overnemen uit en teruggeven aan de sortering', () => {
+  const project = fixture();
+  project.stops = [[1, 2], [2, 1], [3, 2], [4, 2]].map(([id, division_id]) =>
+    ({ id, source_id: 'source-a', source_stop_id: id, division_id, name: null }));
+  const ids = value => value.stops.map(stop => stop.id);
+  const [pedaal, manuaal, leeg] = project.divisions.map(division => division.name);
+  assert.deepEqual(ids(moveProjectStop(project, 4, 1)), [4, 1, 2, 3]);
+  assert.deepEqual(ids(moveProjectStop(project, 1, 3)), [2, 3, 1, 4]);
+  assert.equal(moveProjectStop(project, 1, 2), project, 'niet naar een ander klavier');
+  assert.equal(moveProjectStop(project, 1, 99), project);
+  assert.deepEqual(ids(project), [1, 2, 3, 4], 'het origineel blijft gelijk');
+  // Register 1 staat niet in de sortering en komt achteraan; onbekende ID's tellen niet mee.
+  const sorted = withStoredStopOrder(project, { [manuaal]: ['project_4', 'project_77', 'project_3'] });
+  assert.deepEqual(ids(sorted), [4, 2, 3, 1]);
+  assert.deepEqual(withStoredStopOrder(project, null), project);
+  assert.deepEqual(storedStopOrder(sorted, { 'koppels:x': ['k1'], [manuaal]: ['oud'] }),
+    { 'koppels:x': ['k1'], [pedaal]: ['project_2'], [manuaal]: ['project_4', 'project_3', 'project_1'], [leeg]: [] });
 });
 
 test('source labels distinguish C, Z, AA and BL within the supported 64 sources', () => {

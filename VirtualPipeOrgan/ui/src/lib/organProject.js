@@ -45,6 +45,41 @@ export function chooseProjectStop(project, sourceId, sourceStopId, selected, div
   return next;
 }
 
+// Zet een register op de plaats van een ander register van hetzelfde klavier. De volgorde in project.stops is de
+// volgorde op de speeltafel; de ID's blijven gelijk, dus MIDI, combinaties en console ook.
+export function moveProjectStop(project, id, targetId) {
+  const from = project.stops.findIndex(stop => stop.id === id), to = project.stops.findIndex(stop => stop.id === targetId);
+  if (from < 0 || to < 0 || from === to || project.stops[from].division_id !== project.stops[to].division_id) return project;
+  const next = cloneOrganProject(project);
+  const [stop] = next.stops.splice(from, 1);
+  next.stops.splice(to, 0, stop);
+  return next;
+}
+
+// De volgorde uit Instellingen > Registersortering ({ klaviernaam: [registerId, ...] }) gaat op het scherm voor die van
+// het project. De Orgelbouwer neemt haar bij openen over, zodat hij toont wat op de speeltafel staat.
+const loadedStopId = stop => `project_${stop.id}`;
+export function withStoredStopOrder(project, order) {
+  const next = cloneOrganProject(project);
+  if (!order || typeof order !== 'object') return next;
+  for (const division of next.divisions) {
+    const ids = order[division.name];
+    if (!Array.isArray(ids)) continue;
+    const rank = new Map(ids.map((id, index) => [id, index]));
+    const place = stop => rank.get(loadedStopId(stop)) ?? ids.length;
+    const sorted = next.stops.filter(stop => stop.division_id === division.id).sort((a, b) => place(a) - place(b));
+    next.stops = next.stops.map(stop => stop.division_id === division.id ? sorted.shift() : stop);
+  }
+  return next;
+}
+// Omgekeerd na opslaan: de volgorde van het project wordt die van het scherm. Andere groepen (koppels) blijven staan.
+export function storedStopOrder(project, order) {
+  const next = order && typeof order === 'object' && !Array.isArray(order) ? { ...order } : {};
+  for (const division of project.divisions)
+    next[division.name] = project.stops.filter(stop => stop.division_id === division.id).map(loadedStopId);
+  return next;
+}
+
 export function withoutProjectSource(project, sourceId) {
   const next = cloneOrganProject(project);
   next.sources = next.sources.filter(source => source.id !== sourceId);

@@ -7,7 +7,7 @@
   import { t, tx, vul } from '../lib/i18n.js';
   import { vertaalBron } from '../lib/bronMelding.js';
   import ProjectWindControls from './ProjectWindControls.svelte';
-  import { newOrganProject, cloneOrganProject, chooseProjectStop, withoutProjectSource,
+  import { newOrganProject, cloneOrganProject, chooseProjectStop, moveProjectStop, withStoredStopOrder, storedStopOrder, withoutProjectSource,
     addProjectDivision, organProjectError, sameOrganProjectPath, ORGAN_PROJECT_MAX_SOURCES,
     organProjectSourceLabel, zwelkastStand, galmStand, galmVoorStand, galmUitSeconden } from '../lib/organProject.js';
 
@@ -47,7 +47,7 @@
   $: loaded = !!projectPath && sameOrganProjectPath(organInfo?.id, projectPath);
   $: selectedSources = project.sources.filter(source => project.stops.some(stop => stop.source_id === source.id)).length;
 
-  onDestroy(() => { alive = false; });
+  onDestroy(() => { alive = false; stopDragEnd(); });
   onMount(() => {
     if (typeof organInfo?.id === 'string' && organInfo.id.toLocaleLowerCase().endsWith('.jmorgan')) openProject(organInfo.id);
   });
@@ -65,6 +65,57 @@
   function editSource(id, patch) { project = { ...project, sources: project.sources.map(source => source.id === id ? { ...source, ...patch } : source) }; error = ''; message = ''; }
   function editStop(id, patch) { project = { ...project, stops: project.stops.map(stop => stop.id === id ? { ...stop, ...patch } : stop) }; error = ''; message = ''; }
   function editDivision(id, patch) { project = { ...project, divisions: project.divisions.map(division => division.id === id ? { ...division, ...patch } : division) }; error = ''; message = ''; }
+  // Registervolgorde. Eigen pointer-slepen, net als in Instellingen: HTML5-slepen werkt niet in WebView2.
+  let reordered = false;
+  let stopDrag = null; // { id, divisionId, overId }
+  const stopOrderKey = path => `jm-orgue-stop-order-${path}`;
+  function readStopOrder(path) {
+    try { return JSON.parse(localStorage.getItem(stopOrderKey(path))); } catch (e) { return null; }
+  }
+  function writeStopOrder(path) {
+    try {
+      const order = readStopOrder(path);
+      // Nooit gesorteerd: laat de sleutel weg, dan kan de volgorde uit het instellingenbestand nog worden overgenomen.
+      if (order || reordered) localStorage.setItem(stopOrderKey(path), JSON.stringify(storedStopOrder(project, order)));
+    } catch (e) { console.warn('registervolgorde bewaren:', e); }
+    reordered = false;
+  }
+  function moveStop(id, targetId) {
+    if (locked || targetId == null) return;
+    const next = moveProjectStop(project, id, targetId);
+    if (next === project) return;
+    project = next; reordered = true; error = ''; message = '';
+  }
+  async function stepStop(event, id, targetId) {
+    const button = event.currentTarget;
+    moveStop(id, targetId);
+    await tick();
+    // Het verplaatsen van de rij haalt de focus weg; zo kun je met het toetsenbord doorgaan.
+    (button.disabled ? button.parentElement?.querySelector('.step-stop:not(:disabled)') : button)?.focus();
+  }
+  function stopDragStart(event, stop) {
+    if (locked || event.button !== 0) return;
+    event.preventDefault();
+    stopDragEnd();
+    stopDrag = { id: stop.id, divisionId: stop.division_id, overId: null };
+    window.addEventListener('pointermove', stopDragMove);
+    window.addEventListener('pointerup', stopDragEnd);
+    window.addEventListener('pointercancel', stopDragEnd);
+  }
+  function stopDragMove(event) {
+    if (!stopDrag) return;
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-project-stop]');
+    const over = row && project.stops.find(stop => stop.id === Number(row.dataset.projectStop));
+    stopDrag = { ...stopDrag, overId: over && over.division_id === stopDrag.divisionId && over.id !== stopDrag.id ? over.id : null };
+  }
+  function stopDragEnd(event) {
+    window.removeEventListener('pointermove', stopDragMove);
+    window.removeEventListener('pointerup', stopDragEnd);
+    window.removeEventListener('pointercancel', stopDragEnd);
+    const drag = stopDrag;
+    stopDrag = null;
+    if (drag && event?.type === 'pointerup') moveStop(drag.id, drag.overId);
+  }
   function requestAction(action, text = tx('organ_builder.discard_question')) {
     if (busy) return;
     if (dirty) pendingAction = { action, text };
@@ -75,12 +126,12 @@
     if (busy) return;
     project = cloneOrganProject(baselineProject); catalogs = cloneOrganProject(baselineCatalogs);
     projectPath = baselinePath; sourceErrors = {}; error = ''; message = ''; pendingAction = null;
-    activeSource = project.sources[0]?.id || null; pendingRoot = '';
+    activeSource = project.sources[0]?.id || null; pendingRoot = ''; reordered = false;
   }
   function makeNew() {
     project = nieuwProject(); projectPath = ''; catalogs = {}; sourceErrors = {};
     baselineProject = cloneOrganProject(project); baselineCatalogs = {}; baselinePath = '';
-    baseline = JSON.stringify(project); activeSource = null; error = ''; message = ''; query = ''; pendingRoot = '';
+    baseline = JSON.stringify(project); activeSource = null; error = ''; message = ''; query = ''; pendingRoot = ''; reordered = false;
   }
   async function saveDiagnostic(reason) {
     try {
@@ -206,7 +257,7 @@
         } catch (e) { nextErrors[source.id] = describeError(e); }
       }
       if (!alive) return;
-      project = result; projectPath = String(path); catalogs = nextCatalogs; sourceErrors = nextErrors;
+      project = withStoredStopOrder(result, readStopOrder(String(path))); reordered = false; projectPath = String(path); catalogs = nextCatalogs; sourceErrors = nextErrors;
       baselineProject = cloneOrganProject(project); baselineCatalogs = cloneOrganProject(catalogs); baselinePath = projectPath;
       baseline = JSON.stringify(project); activeSource = project.sources[0]?.id || null; query = ''; pendingRoot = '';
       message = tx('organ_builder.opened');
@@ -238,6 +289,7 @@
       if (!alive) return;
       project = saved; projectPath = String(path); baselineProject = cloneOrganProject(project);
       baselineCatalogs = cloneOrganProject(catalogs); baselinePath = projectPath; baseline = JSON.stringify(project);
+      writeStopOrder(projectPath);
       message = tx('organ_builder.saved_message');
       if (andLoad) {
         busy = false;
@@ -391,6 +443,7 @@
 
     <aside class="instrument-panel">
       <div class="panel-heading"><div><span class="eyebrow">{$t('organ_builder.step2')}</span><h2>{$t('organ_builder.manuals_title')}</h2></div></div>
+      {#if project.stops.length}<p class="field-hint order-hint">{$t('organ_builder.order_hint')}</p>{/if}
       <div class="division-list">
         {#each project.divisions as division (division.id)}
           {@const assigned = project.stops.filter(stop => stop.division_id === division.id)}
@@ -398,7 +451,7 @@
             <div class="division-title"><label><span class="sr-only">{$t('organ_builder.manual_name')}</span><input aria-label={$t('organ_builder.manual_name')} value={division.name} maxlength="60" disabled={locked} on:input={e => editDivision(division.id, { name: e.target.value })}></label><button type="button" class="remove-division" aria-label={vul($t('organ_builder.remove_named'), { naam: division.name })} title={assigned.length ? $t('organ_builder.move_stops_first') : $t('organ_builder.remove_manual')} disabled={locked || !!assigned.length || project.divisions.length <= 1} on:click={() => removeDivision(division.id)}>×</button></div>
             <div class="division-fields"><label>MIDI<input type="number" min="1" max="16" value={division.midi_channel} disabled={locked} on:input={e => editDivision(division.id, { midi_channel: Number(e.target.value) })}></label><label>{$t('organ_builder.first_key')}<input type="number" min="0" max="127" value={division.first_midi_note} disabled={locked} on:input={e => editDivision(division.id, { first_midi_note: Number(e.target.value) })}></label><label>{$t('organ_builder.keys')}<input type="number" min="1" max="128" value={division.key_count} disabled={locked} on:input={e => editDivision(division.id, { key_count: Number(e.target.value) })}></label></div>
             <label class="check-label pedal-choice"><input type="checkbox" checked={!!division.pedal} disabled={locked} on:change={e => { project = { ...project, divisions: project.divisions.map(item => ({ ...item, pedal: item.id === division.id ? e.target.checked : e.target.checked ? false : item.pedal })) }; changed(); }}> {$t('organ_builder.pedal_manual')}</label>
-            {#if assigned.length}<ul class="disposition">{#each assigned as selected (selected.id)}<li><span class="source-dot">{organProjectSourceLabel(project.sources.findIndex(source => source.id === selected.source_id))}</span><label><span class="sr-only">{vul($t('organ_builder.name_of'), { naam: catalogStop(selected, catalogs)?.name || $t('organ_builder.stop') })}</span><input aria-label={vul($t('organ_builder.project_name_for'), { naam: catalogStop(selected, catalogs)?.name || $t('organ_builder.stop') })} placeholder={catalogStop(selected, catalogs)?.name || vul($t('organ_builder.stop_n'), { n: selected.source_stop_id })} value={selected.name || ''} maxlength="120" disabled={locked} on:input={e => editStop(selected.id, { name: e.target.value.trim() ? e.target.value : null })}></label><button type="button" aria-label={vul($t('organ_builder.remove_from_selection'), { naam: catalogStop(selected, catalogs)?.name || $t('organ_builder.stop') })} disabled={locked} on:click={() => { project = chooseProjectStop(project, selected.source_id, selected.source_stop_id, false); error = ''; message = ''; }}>×</button></li>{/each}</ul>{:else}<p class="empty-division">{$t('organ_builder.no_stops')}</p>{/if}
+            {#if assigned.length}<ul class="disposition">{#each assigned as selected, index (selected.id)}{@const naam = selected.name || catalogStop(selected, catalogs)?.name || $t('organ_builder.stop')}<li data-project-stop={selected.id} class:dragging={stopDrag?.id === selected.id} class:drop-before={stopDrag?.overId === selected.id && assigned.findIndex(stop => stop.id === stopDrag.id) > index} class:drop-after={stopDrag?.overId === selected.id && assigned.findIndex(stop => stop.id === stopDrag.id) < index}><span class="drag-stop" class:locked aria-hidden="true" title={vul($t('organ_builder.drag_stop'), { naam })} on:pointerdown={e => stopDragStart(e, selected)}>&#x2630;</span><span class="source-dot">{organProjectSourceLabel(project.sources.findIndex(source => source.id === selected.source_id))}</span><label><span class="sr-only">{vul($t('organ_builder.name_of'), { naam: catalogStop(selected, catalogs)?.name || $t('organ_builder.stop') })}</span><input aria-label={vul($t('organ_builder.project_name_for'), { naam: catalogStop(selected, catalogs)?.name || $t('organ_builder.stop') })} placeholder={catalogStop(selected, catalogs)?.name || vul($t('organ_builder.stop_n'), { n: selected.source_stop_id })} value={selected.name || ''} maxlength="120" disabled={locked} on:input={e => editStop(selected.id, { name: e.target.value.trim() ? e.target.value : null })}></label><button type="button" class="step-stop" aria-label={vul($t('organ_builder.move_stop_up'), { naam })} disabled={locked || index === 0} on:click={e => stepStop(e, selected.id, assigned[index - 1]?.id)}>▲</button><button type="button" class="step-stop" aria-label={vul($t('organ_builder.move_stop_down'), { naam })} disabled={locked || index === assigned.length - 1} on:click={e => stepStop(e, selected.id, assigned[index + 1]?.id)}>▼</button><button type="button" aria-label={vul($t('organ_builder.remove_from_selection'), { naam: catalogStop(selected, catalogs)?.name || $t('organ_builder.stop') })} disabled={locked} on:click={() => { project = chooseProjectStop(project, selected.source_id, selected.source_stop_id, false); error = ''; message = ''; }}>×</button></li>{/each}</ul>{:else}<p class="empty-division">{$t('organ_builder.no_stops')}</p>{/if}
           </article>
         {/each}
       </div>
@@ -438,9 +491,9 @@
   .register-tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.search{flex:1;min-width:170px}.check-label{display:flex;flex-direction:row;align-items:center;gap:7px;font-size:10px;font-weight:400}.register-scroll{overflow:auto;max-height:550px;margin:0 -5px}
   table{border-collapse:collapse;width:100%;font-size:11px;text-align:left}th{position:sticky;top:0;z-index:1;background:var(--bg-panel);color:var(--text-muted);font-size:10px;font-weight:500;padding:10px 7px;border-bottom:1px solid var(--stop-porcelain-border)}td{border-bottom:1px solid var(--stop-porcelain-border);padding:10px 7px;vertical-align:middle}.check-column{width:22px}td:nth-child(2){min-width:110px}td:nth-child(3){min-width:100px;width:35%}td strong{font-size:12px;font-weight:500;display:block;overflow-wrap:anywhere}td small{font-size:10px;display:block;margin-top:5px;color:var(--text-muted)}tr.selected td{background:var(--accent-soft-hover)}td select{font-size:11px;padding:6px}.empty-table{text-align:center;color:var(--text-muted);padding:25px 12px}
   .workspace-empty{text-align:center;color:var(--text-secondary);padding:50px 24px}.workspace-empty>span{font:400 38px/1 Georgia,serif;color:var(--primary)}.workspace-empty p{font-size:12px;line-height:1.7;max-width:330px;margin:0 auto}
-  .division-list{display:flex;flex-direction:column;gap:12px}.division-card{padding:12px;border:1px solid var(--stop-porcelain-border);background:var(--bg-dark);border-radius:7px}.division-title{display:flex;gap:8px;align-items:center;margin-bottom:10px}.division-title label{flex:1}.division-title input{font:500 15px/1.3 Georgia,serif;background:transparent;border-color:transparent;padding:3px 0;min-height:28px}.division-title input:focus{background:var(--bg-elevated);padding:3px 5px}.remove-division{border:0;background:transparent;color:var(--text-muted);font:inherit;font-size:20px;font-weight:400;line-height:1;cursor:pointer;padding:4px}.remove-division:disabled{opacity:.35;cursor:default}.division-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}.division-fields label{font-size:10px}.division-fields input{font-size:11px;min-height:30px;padding:6px}.pedal-choice{margin-top:10px}.disposition{list-style:none;padding:0;margin:12px 0 0}.disposition li{display:flex;align-items:center;gap:6px;border-top:1px solid var(--stop-porcelain-border);padding:6px 0}.source-dot{color:var(--primary);font:500 11px/1 Georgia,serif;border:1px solid var(--stop-porcelain-border);border-radius:3px;padding:3px 4px}.disposition label{flex:1}.disposition input{font-size:11px;background:transparent;border-color:transparent;padding:4px 3px;min-height:26px}.disposition input:focus{background:var(--bg-elevated);border-color:var(--stop-porcelain-border)}.disposition input::placeholder{color:var(--text-secondary);opacity:1}.disposition button{border:0;background:transparent;color:var(--text-muted);cursor:pointer;font-size:17px}.empty-division{font-size:10px;color:var(--text-muted);margin:12px 0 0;font-style:italic}.add-division{width:100%;margin:12px 0 0}.instrument-panel>.field-hint{margin:12px 0 0}
+  .division-list{display:flex;flex-direction:column;gap:12px}.division-card{padding:12px;border:1px solid var(--stop-porcelain-border);background:var(--bg-dark);border-radius:7px}.division-title{display:flex;gap:8px;align-items:center;margin-bottom:10px}.division-title label{flex:1}.division-title input{font:500 15px/1.3 Georgia,serif;background:transparent;border-color:transparent;padding:3px 0;min-height:28px}.division-title input:focus{background:var(--bg-elevated);padding:3px 5px}.remove-division{border:0;background:transparent;color:var(--text-muted);font:inherit;font-size:20px;font-weight:400;line-height:1;cursor:pointer;padding:4px}.remove-division:disabled{opacity:.35;cursor:default}.division-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}.division-fields label{font-size:10px}.division-fields input{font-size:11px;min-height:30px;padding:6px}.pedal-choice{margin-top:10px}.disposition{list-style:none;padding:0;margin:12px 0 0}.disposition li{display:flex;align-items:center;gap:6px;border-top:1px solid var(--stop-porcelain-border);padding:6px 0}.source-dot{color:var(--primary);font:500 11px/1 Georgia,serif;border:1px solid var(--stop-porcelain-border);border-radius:3px;padding:3px 4px}.disposition label{flex:1}.disposition input{font-size:11px;background:transparent;border-color:transparent;padding:4px 3px;min-height:26px}.disposition input:focus{background:var(--bg-elevated);border-color:var(--stop-porcelain-border)}.disposition input::placeholder{color:var(--text-secondary);opacity:1}.disposition button{border:0;background:transparent;color:var(--text-muted);cursor:pointer;font-size:17px}.disposition .step-stop{font-size:10px;padding:4px 3px}.disposition .step-stop:disabled{opacity:.3;cursor:default}.drag-stop{cursor:grab;touch-action:none;user-select:none;color:var(--text-muted);font-size:13px;padding:4px 2px}.drag-stop.locked{opacity:.3;cursor:default}.disposition li.dragging{opacity:.5}.disposition li.drop-before{box-shadow:inset 0 2px var(--primary)}.disposition li.drop-after{box-shadow:inset 0 -2px var(--primary)}.order-hint{margin:8px 0 10px}.empty-division{font-size:10px;color:var(--text-muted);margin:12px 0 0;font-style:italic}.add-division{width:100%;margin:12px 0 0}.instrument-panel>.field-hint{margin:12px 0 0}
   .notice{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;margin:12px 0;font-size:12px;line-height:1.6;border:1px solid var(--stop-porcelain-border);border-left:4px solid var(--warning);border-radius:6px;background:var(--bg-panel)}.notice>div{display:flex;gap:8px}.notice.error{border-left-color:var(--error)}.notice.success{border-left-color:var(--success)}.project-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 0;font-size:11px;color:var(--text-secondary)}.project-footer small{color:var(--text-muted);font-size:10px;overflow-wrap:anywhere}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   @media(max-width:1100px){.organ-builder{padding:16px}.toolbar-actions{margin-left:0}.project-workspace{grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr)}.source-tuning{grid-template-columns:1fr 1fr 1fr}.source-tuning>label:first-child{grid-column:1/-1}.source-count{display:none}}
   @media(max-width:850px){.sources,.project-workspace{grid-template-columns:1fr}.project-tally{display:none}.source-tuning{grid-template-columns:2fr 1fr 1fr 1fr}.source-tuning>label:first-child{grid-column:auto}.project-toolbar{position:static}.project-settings>label:not(.project-name){width:210px}.register-scroll{max-height:420px}}
-  @media(pointer:coarse){input:not([type=checkbox]),select{min-height:44px;font-size:16px}.source-tabs button{min-height:44px}.disposition button,.remove-division{min-width:40px;min-height:40px}.disposition input,.division-fields input{min-height:40px;font-size:14px}}
+  @media(pointer:coarse){input:not([type=checkbox]),select{min-height:44px;font-size:16px}.source-tabs button{min-height:44px}.disposition button,.remove-division{min-width:40px;min-height:40px}.drag-stop{padding:12px 10px}.disposition input,.division-fields input{min-height:40px;font-size:14px}}
 </style>

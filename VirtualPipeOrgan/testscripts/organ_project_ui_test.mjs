@@ -243,6 +243,65 @@ try {
   await kastA.scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(output, 'orgelbouwer-zwelkast.png'), fullPage: false });
   report('zwelkast van de set of van JM-Orgue per bron kiezen en bewaren');
+
+  // Registervolgorde: pijltjes, slepen, bewaren voor het orgelscherm en overnemen uit Registersortering.
+  const volgorde = () => page.evaluate(() => [...document.querySelectorAll('.division-card:nth-child(2) [data-project-stop]')].map(rij => Number(rij.dataset.projectStop)));
+  const volgordeSleutel = await page.evaluate(() => `jm-orgue-stop-order-${window.__test.organ.id}`);
+  const volgordePad = volgordeSleutel.replace('jm-orgue-stop-order-', '');
+  const schermVolgorde = () => page.evaluate(sleutel => JSON.parse(localStorage.getItem(sleutel)), volgordeSleutel);
+  const bewaarVolgorde = async () => {
+    await page.getByTestId('organ-project-save').click();
+    await page.waitForFunction(() => !window.__test.dirty && !window.__test.saving);
+  };
+  await page.evaluate(sleutel => localStorage.removeItem(sleutel), volgordeSleutel);
+  await page.evaluate(pad => {
+    const project = window.__test.storage[pad];
+    const model = project.stops[0];
+    const bronA = project.sources.find(bron => bron.path.includes('Orgel A')).id, bronB = project.sources.find(bron => bron.path.includes('Orgel B')).id;
+    project.stops = [[11, bronA, 1], [12, bronA, 2], [13, bronB, 1]].map(([id, source_id, source_stop_id]) => ({ ...model, id, source_id, source_stop_id, division_id: 2, name: null }));
+    project.next_stop_id = 14;
+    window.__mount();
+  }, volgordePad);
+  await page.locator('[data-project-stop="11"]').waitFor();
+  assert.deepEqual(await volgorde(), [11, 12, 13]);
+  assert(await page.getByRole('button', { name: 'Prestant 8 omhoog', exact: true }).isDisabled());
+  await page.getByRole('button', { name: 'Prestant 8 omlaag', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await volgorde(), [12, 11, 13]);
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Prestant 8 omlaag');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await volgorde(), [12, 13, 11]);
+  await page.getByRole('button', { name: 'Wijzigingen herstellen', exact: true }).click();
+  assert.deepEqual(await volgorde(), [11, 12, 13]);
+  await page.getByTestId('organ-project-name').fill('Alleen de naam');
+  await bewaarVolgorde();
+  assert.equal(await schermVolgorde(), null, 'zonder verplaatsing geen sortering vastleggen');
+  const sleep = async (van, naar) => {
+    await page.locator(`[data-project-stop="${van}"]`).scrollIntoViewIfNeeded();
+    const a = await page.locator(`[data-project-stop="${van}"] .drag-stop`).boundingBox(), b = await page.locator(`[data-project-stop="${naar}"]`).boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 60, b.y + b.height / 2, { steps: 5 });
+    assert.equal(await page.locator('.drop-before, .drop-after').count(), 1);
+    await page.screenshot({ path: path.join(output, 'orgelbouwer-slepen.png') });
+    await page.mouse.up();
+  };
+  await sleep(13, 11);
+  assert.deepEqual(await volgorde(), [13, 11, 12]);
+  await page.getByRole('textbox', { name: 'Projectnaam voor Gedekt 8' }).fill('Bourdon 8');
+  await bewaarVolgorde();
+  assert.deepEqual(await page.evaluate(pad => window.__test.storage[pad].stops.map(stop => [stop.id, stop.name]), volgordePad), [[13, 'Bourdon 8'], [11, null], [12, null]]);
+  assert.deepEqual(Object.values(await schermVolgorde()).filter(lijst => lijst.length), [['project_13', 'project_11', 'project_12']]);
+  await page.evaluate(sleutel => {
+    const opslag = JSON.parse(localStorage.getItem(sleutel));
+    for (const naam of Object.keys(opslag)) if (opslag[naam].length) opslag[naam] = ['project_12', 'project_13', 'project_11'];
+    localStorage.setItem(sleutel, JSON.stringify(opslag));
+    window.__mount();
+  }, volgordeSleutel);
+  await page.waitForFunction(() => document.querySelector('[data-project-stop]')?.dataset.projectStop === '12');
+  assert.deepEqual(await volgorde(), [12, 13, 11]);
+  assert.equal(await page.evaluate(() => window.__test.dirty), false);
+  report('registers hernoemen en verplaatsen; volgorde naar en van het orgelscherm');
   assert.deepEqual(pageErrors, []);
   await page.locator('.organ-builder').evaluate(element => element.scrollTop = 0);
   await page.screenshot({ path: path.join(output, 'orgelbouwer-project.png') });
